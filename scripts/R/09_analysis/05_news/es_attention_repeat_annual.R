@@ -2,38 +2,22 @@
 # Annual Repeat-Property Event Studies of the Near-Far Price Gap
 # ==============================================================================
 #
-# Purpose: Estimate the Annual Near-Far Price Profile: the price gap, by
-#          calendar year, between repeat-observed properties near to and far
-#          from the nearest sewage overflow (0-500m vs 1000-2000m). The model
-#          is
-#            log p_it = sum_{y != 2019} b_y Near_i x 1[year_t = y]
-#                       + property FE + year-month FE + MSOA x year FE,
-#          and the type robustness fits add type x year fixed effects. 2019 is
-#          the Price-Profile Reference Year. The profile is descriptive and
-#          does not assign the gap to a single intervention. Samples are
-#          full-history sales (1995-2024), common-property recent sales
-#          (2014-2024) and rentals (2014-2023). Effects are shown as
-#          100 * (exp(b) - 1) with 95% pointwise intervals from Conley
-#          standard errors (1 km cutoff) and t critical values.
+# Purpose: Estimate how the near-far price gap of repeat-observed properties
+#          (0-500m vs 1000-2000m) evolves by year relative to 2019, for
+#          sales and rentals, and plot the annual profiles.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#     (and the data/processed inputs of did_attention_repeat_extensive.R)
 #
 # Outputs:
 #   - output/tables/es_attention_repeat_annual.csv
-#       Read by es_attention_repeat_variation.R
 #   - output/figures/event_study_recent.pdf
-#       Frame pa-event-recent (slides/meetings/261022_meeting.tex)
 #   - output/figures/event_study_sales_full.pdf
-#       Frame pa-event-full (slides/meetings/261022_meeting.tex)
 #   - output/figures/event_study_sales_type_robustness.pdf
-#       Frame pa-event-types (slides/meetings/261022_meeting.tex)
 #   - output/figures/event_study_rentals_type_robustness.pdf
-#       Frame app-pa-event-types-rentals (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -57,8 +41,7 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   table_path = here::here("output", "tables", "es_attention_repeat_annual.csv"),
   figure_dir = here::here("output", "figures"),
-  # 2019 is the year before the Environment Agency first made the EDM
-  # dataset available.
+  # The year before the Environment Agency first made the EDM data available.
   reference_year = 2019L,
   confidence = 0.95,
   models = list(
@@ -94,8 +77,7 @@ fit_annual_event_study <- function(data, fixed_effects) {
   model
 }
 
-# Annual coefficients with the reference year as a zero row. Intervals use the
-# t distribution with the model's residual degrees of freedom.
+# Adds the reference year as a zero row. Intervals use t critical values.
 summarise_event_study <- function(model, data, model_id) {
   spec <- CONFIG$models[[model_id]]
   years <- sort(unique(data$year))

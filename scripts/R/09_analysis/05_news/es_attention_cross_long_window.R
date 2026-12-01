@@ -3,26 +3,19 @@
 # ==============================================================================
 #
 # Purpose: Plot the across-property near-far event studies (0-500m vs
-#          1000-2000m) fitted by did_attention_cross_long_window.R. The annual
-#          figure shows the price gap by calendar year relative to 2019 on the
-#          2014 and 2011 windows. The quarterly figure shows the 2021 windows
-#          relative to 2022 Q2, the quarter before the one containing the
-#          August 2022 Google Trends peak. Effects are shown as
-#          100 * (exp(b) - 1) with 95% intervals from Conley standard errors
-#          (1 km cutoff) and normal critical values.
+#          1000-2000m) fitted by did_attention_cross_long_window.R: annual
+#          on the 2014 and 2011 windows, quarterly on the 2021 windows.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - output/tables/did_attention_cross_long_window_event_study.csv
-#       (written by did_attention_cross_long_window.R, which must run first)
+#     (written by did_attention_cross_long_window.R, which must run first)
 #
 # Outputs:
 #   - output/figures/event_study_cross_long_run.pdf
-#       Frame pa-event-cross-annual (slides/meetings/261022_meeting.tex)
 #   - output/figures/event_study_cross_sectional.pdf
-#       Frame pa-event-cross-quarterly (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -58,8 +51,7 @@ CONFIG <- list(
   long_run_path = here::here("output", "figures", "event_study_cross_long_run.pdf"),
   quarterly_path = here::here("output", "figures", "event_study_cross_sectional.pdf"),
   font_family = "libertinus",
-  # 2019 is the year before the Environment Agency first made the EDM
-  # dataset available.
+  # The year before the Environment Agency first made the EDM data available.
   reference_year = 2019L,
   # Quarters are indexed from the peak quarter, 2022 Q3, so -1 is 2022 Q2.
   reference_quarter = -1L,
@@ -134,7 +126,6 @@ save_figure <- function(plot, path, width, height) {
 # 3. Event-Study Estimates
 # ==============================================================================
 
-#' Add percentage effects and 95% intervals with normal critical values
 add_percent_effects <- function(data) {
   critical <- stats::qnorm(0.975)
   data[, `:=`(
@@ -156,7 +147,7 @@ load_event_study <- function() {
   events
 }
 
-#' Annual coefficients with the normalised 2019 point added
+# Adds the reference year as a zero row.
 annual_profile <- function(events) {
   annual <- events[measure == "event_year"]
   reference <- unique(annual[, .(market, start_year, end_year, nobs)])[
@@ -227,7 +218,6 @@ plot_long_run <- function(events) {
   save_figure(p, CONFIG$long_run_path, width = 14, height = 6.2)
 }
 
-#' 2021 quarterly profile relative to 2022 Q2
 plot_quarterly <- function(events) {
   quarterly <- events[measure == "event_quarter"]
   reference <- unique(quarterly[, .(market, start_year, end_year, nobs)])[

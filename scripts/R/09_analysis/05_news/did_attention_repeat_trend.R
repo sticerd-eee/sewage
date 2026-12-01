@@ -3,35 +3,20 @@
 # ==============================================================================
 #
 # Purpose: Test whether the repeat-property near-far attention estimates
-#          survive a near-specific linear trend. The model is
-#            log p_it = b Near_i x A_t + g Near_i x (years since Aug 2022)
-#                       + property FE + year-month FE + location x year FE,
-#          with location MSOA or LSOA, each fitted with and without the trend.
-#          The trend is centred on the Google Trends peak (August 2022). A_t
-#          is either the post-peak indicator (Post, from August 2022) or the
-#          Cumulative Article Stock (log LexisNexis articles from March 1989).
-#          The post-peak indicator with the trend is also fitted with property
-#          and year-month fixed effects only. Samples are the pruned 0-500m vs
-#          1000-2000m repeat-property samples from
-#          attention_repeat_sample_utils.R (sales 1995-2024, rentals
-#          2014-2023). Standard errors are Conley with a 1 km cutoff.
+#          (0-500m vs 1000-2000m) survive a Near-specific linear trend in
+#          years since the August 2022 Google Trends peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#     (and the data/processed inputs of did_attention_repeat_extensive.R)
 #
 # Outputs:
 #   - output/tables/did_attention_repeat_extensive_trend_only.tex
-#       Frame pa-repeat-results (slides/short_pres.tex)
 #   - output/tables/did_attention_repeat_extensive_trend.tex
-#       Frame app-pa-repeat-both (slides/short_pres.tex)
 #   - output/tables/linear_trends_repeat_post.tex
-#       Frame pa-trend-repeat-results (slides/meetings/261022_meeting.tex)
 #   - output/tables/linear_trends_repeat_post_full.tex
-#       Frame app-pa-trend-repeat-full (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -67,8 +52,6 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# One market's estimation sample with near_trend, Near times the years since
-# August 2022.
 prepare_market_data <- function(market) {
   dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]
 
@@ -89,8 +72,6 @@ prepare_market_data <- function(market) {
 # 3. Specifications
 # ==============================================================================
 
-# Fitted specifications for one attention measure ("post" or "cumulative").
-# The property and year-month benchmark is fitted for "post" only.
 specifications <- function(measure) {
   main_specs <- tibble::tibble(
     specification = c(
@@ -132,7 +113,6 @@ model_formula <- function(measure, spec) {
 # 4. Estimation
 # ==============================================================================
 
-# Fit every specification for one market and extract the reported terms.
 estimate_market <- function(dat, market) {
   purrr::map_dfr(c("post", "cumulative"), function(measure) {
     specs <- specifications(measure)
@@ -185,9 +165,7 @@ significance_stars <- function(p_value) {
   ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
 }
 
-# Formatted cells for one term, sales columns then rentals. `specs` gives the
-# column order within each market, and `term` defaults to the attention
-# interaction.
+# Cells for one term, sales columns then rentals.
 table_cells <- function(results, measure, specs, statistic,
                         term = paste0("near_bin:", attention_variable(measure))) {
   unlist(lapply(c("sales", "rentals"), function(market_name) {
@@ -222,8 +200,6 @@ write_table <- function(rows, file_name) {
   invisible(path)
 }
 
-# Columns with and without the trend, under MSOA x year and LSOA x year
-# fixed effects.
 write_main_table <- function(results, measure, file_name) {
   specs <- c(
     "msoa_year_original", "msoa_year_trend",
@@ -264,7 +240,6 @@ write_main_table <- function(results, measure, file_name) {
   write_table(rows, file_name)
 }
 
-# All three post-peak specifications per market, each with the trend.
 write_full_table <- function(results) {
   specs <- c("property_month_trend", "msoa_year_trend", "lsoa_year_trend")
   cells <- function(statistic) table_cells(results, "post", specs, statistic)
@@ -295,8 +270,6 @@ write_full_table <- function(results) {
   write_table(rows, "linear_trends_repeat_post_full.tex")
 }
 
-# Cumulative Article Stock with the trend in every column, trend coefficient
-# shown.
 write_trend_only_table <- function(results) {
   specs <- c("msoa_year_trend", "lsoa_year_trend")
   cells <- function(statistic, term = "near_bin:log_cumulative_articles") {

@@ -3,19 +3,8 @@
 # ==============================================================================
 #
 # Purpose: Test whether the across-property near-far attention estimates
-#          survive a near-specific linear trend. The model is
-#            log p_it = b Near_i x A_t + g Near_i x (years since Aug 2022)
-#                       + a Near_i + controls + location FE + year-month FE,
-#          with location MSOA or LSOA, each fitted with and without the trend.
-#          The trend is centred on the Google Trends peak (August 2022). A_t
-#          is either the post-peak indicator (Post, from August 2022) or log
-#          cumulative LexisNexis articles from January 2021, which is not
-#          interchangeable with the Cumulative Article Stock from March 1989.
-#          The post-peak indicator with the trend is also fitted without
-#          fixed effects, and under each fixed-effect choice without controls.
-#          Samples are the 0-500m vs 1000-2000m extensive-margin samples from
-#          did_trends_prior_extensive.R (sales 2021-2024, rentals 2021-2023).
-#          Standard errors are Conley with a 1 km cutoff.
+#          (0-500m vs 1000-2000m) survive a Near-specific linear trend in
+#          years since the August 2022 Google Trends peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -31,11 +20,8 @@
 #
 # Outputs:
 #   - output/tables/linear_trends_cross_post.tex
-#       Frame pa-trend-cross-results (slides/meetings/261022_meeting.tex)
 #   - output/tables/linear_trends_cross_cumulative.tex
-#       Frame app-pa-trend-cross-cumulative-results (slides/meetings/261022_meeting.tex)
 #   - output/tables/linear_trends_cross_post_full.tex
-#       Frame app-pa-trend-cross-full (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -109,8 +95,7 @@ initialise_environment <- function() {
   }))
 }
 
-# The sample builder defines its own CONFIG, so it lives in a separate
-# environment rather than the global one.
+# Sourced into its own environment so its CONFIG does not mask this one.
 load_sample_builder <- function() {
   builder <- new.env(parent = globalenv())
   sys.source(CONFIG$sample_builder_path, envir = builder, keep.source = FALSE)
@@ -123,11 +108,7 @@ load_sample_builder <- function() {
 # 3. Data Preparation
 # ==============================================================================
 
-#' Log cumulative LexisNexis articles from January 2021, by sample month
-#'
-#' Months absent from the source count as zero articles.
-#'
-#' @return Tibble with `month_id` (1 = January 2021) and `log_articles`.
+# Log cumulative articles from January 2021. Absent months count as zero.
 build_article_calendar <- function() {
   monthly <- as.data.frame(arrow::read_parquet(
     CONFIG$article_path,
@@ -154,14 +135,6 @@ build_article_calendar <- function() {
   select(calendar, "month_id", "log_articles")
 }
 
-#' Build one market's estimation sample with the attention and trend terms
-#'
-#' @param market Either "sales" or "rentals".
-#' @param builder Environment holding the extensive-margin sample builder.
-#' @param comparison Validated comparison config.
-#' @param peak_info List returned by `load_google_trends_peak()`.
-#' @param calendar Tibble returned by `build_article_calendar()`.
-#' @return Data frame ready for estimation.
 prepare_market_data <- function(market, builder, comparison, peak_info, calendar) {
   dat <- if (market == "sales") {
     builder$prepare_sales_analysis_data(comparison, peak_info)
@@ -185,10 +158,6 @@ prepare_market_data <- function(market, builder, comparison, peak_info, calendar
 # 4. Specifications
 # ==============================================================================
 
-#' Fitted specifications for one attention measure
-#'
-#' @param measure Either "post" or "cumulative".
-#' @return Tibble with one row per specification.
 specifications <- function(measure) {
   main_specs <- tibble::tibble(
     specification = c("msoa_original", "msoa_trend", "lsoa_original", "lsoa_trend"),
@@ -222,8 +191,7 @@ model_formula <- function(market, measure, spec) {
   attention <- attention_variable(measure)
   interaction <- paste0("near_bin:", attention)
 
-  # Year-month fixed effects absorb the attention main effect, so it enters
-  # only when there are no fixed effects.
+  # Year-month fixed effects absorb the attention main effect.
   rhs <- if (spec$location == "none") {
     paste("near_bin +", attention, "+", interaction)
   } else {
@@ -244,11 +212,6 @@ model_formula <- function(market, measure, spec) {
 # 5. Estimation
 # ==============================================================================
 
-#' Fit every specification for one market and extract the reported terms
-#'
-#' @param dat Estimation sample from `prepare_market_data()`.
-#' @param market Either "sales" or "rentals".
-#' @return Tibble with one row per model and reported term.
 estimate_market <- function(dat, market) {
   purrr::map_dfr(c("post", "cumulative"), function(measure) {
     specs <- specifications(measure)
@@ -298,13 +261,7 @@ significance_stars <- function(p_value) {
   ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
 }
 
-#' Formatted cells for the attention coefficient, sales columns then rentals
-#'
-#' @param results Tibble returned by `estimate_market()` for both markets.
-#' @param measure Either "post" or "cumulative".
-#' @param specs Specification names in column order within each market.
-#' @param statistic One of "estimate", "std_error", "nobs", "adj_r2".
-#' @return Character vector of cells.
+# Attention-coefficient cells, sales columns then rentals.
 table_cells <- function(results, measure, specs, statistic) {
   attention_term <- paste0("near_bin:", attention_variable(measure))
 
@@ -340,7 +297,6 @@ write_table <- function(rows, file_name) {
   invisible(path)
 }
 
-#' Columns with and without the trend, under MSOA and LSOA fixed effects
 write_main_table <- function(results, measure) {
   specs <- c("msoa_original", "msoa_trend", "lsoa_original", "lsoa_trend")
   cells <- function(statistic) table_cells(results, measure, specs, statistic)
@@ -377,7 +333,6 @@ write_main_table <- function(results, measure) {
   write_table(rows, paste0("linear_trends_cross_", measure, ".tex"))
 }
 
-#' All six post-peak specifications per market, each with the trend
 write_full_table <- function(results) {
   specs <- c(
     "none_no_controls_trend", "none_controls_trend",

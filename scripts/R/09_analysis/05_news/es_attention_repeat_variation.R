@@ -3,30 +3,20 @@
 # ==============================================================================
 #
 # Purpose: Measure how much variation in each Near x year indicator of the
-#          full-history repeat-property sales event study (1995-2024, 0-500m
-#          vs 1000-2000m, 2019 reference) remains after conditioning on all
-#          other annual interactions and the fixed effects. The baseline
-#          fixed effects (property, year-month and MSOA x year) are compared
-#          with the type robustness set, which adds type x year. For
-#          interaction j the conditional residual sum of squares is
-#          1 / [(X'X)^-1]_jj on the fixed-effect-demeaned regressors. Both
-#          specifications divide by the same total centred sum of squares of
-#          the indicator, n_near * (1 - n_near / N). This measures statistical
-#          variation retained, not identification.
+#          full-history sales event study remains after conditioning on the
+#          other indicators and the fixed effects. This measures retained
+#          variation, not identification.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#     (and the data/processed inputs of did_attention_repeat_extensive.R)
 #   - output/tables/es_attention_repeat_annual.csv
-#       Written by es_attention_repeat_annual.R, which must run first. The
-#       refitted coefficients are checked against it.
+#     (written by es_attention_repeat_annual.R, which must run first)
 #
 # Outputs:
 #   - output/tables/event_study_variation.tex
-#       Frame app-pa-event-variation (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -49,13 +39,10 @@ CONFIG <- list(
   annual_path = here::here("output", "tables", "es_attention_repeat_annual.csv"),
   output_path = here::here("output", "tables", "event_study_variation.tex"),
   sample = "sales_full",
-  # 2019 is the year before the Environment Agency first made the EDM
-  # dataset available.
+  # The year before the Environment Agency first made the EDM data available.
   reference_year = 2019L,
   fixed_effects = c("baseline", "type_year"),
-  # Years up to this one fill the left half of the table.
   left_last_year = 2009L,
-  # Largest allowed gap between the refitted and the exported coefficients.
   coefficient_tolerance = 1e-8
 )
 
@@ -64,8 +51,7 @@ CONFIG <- list(
 # 2. Conditional Variation
 # ==============================================================================
 
-# Conditional sum of squares of each Near x year indicator under one
-# fixed-effect set. The refit must reproduce the exported coefficients.
+# The refit must reproduce the exported coefficients.
 conditional_variation <- function(data, fixed_effects, annual) {
   formula <- stats::as.formula(paste0(
     "log_price ~ i(year, near_bin, ref = ", CONFIG$reference_year, ") | ",

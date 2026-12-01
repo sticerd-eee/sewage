@@ -3,30 +3,18 @@
 # ==============================================================================
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
-#          (0-500m vs 1000-2000m) already shifts at dates before public
-#          attention to sewage spills. Each sample ends in December 2020.
-#          Cutting the window can leave a property with a single transaction,
-#          so the repeat rule (two or more distinct dates) is re-imposed. The
-#          model is
-#            log p_it = b Near_i x Placebo_t + property FE + year-month FE
-#                       + MSOA x year FE,
-#          with Placebo_t = 1 from January 2016, 2017 or 2018, one regression
-#          per date. Samples are common-property recent sales (2014-2020),
-#          full-history sales (1995-2020), full-history sales from 2011
-#          (2011-2020) and rentals (2014-2020). Standard errors are Conley
-#          with a 1 km cutoff.
+#          (0-500m vs 1000-2000m) shifts at placebo dates before public
+#          attention: January 2016, 2017 and 2018.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#     (and the data/processed inputs of did_attention_repeat_extensive.R)
 #   - scripts/R/09_analysis/05_news/long_run_repeat_panel_utils.R
 #
 # Outputs:
 #   - output/tables/placebo_dates.tex
-#       Frame pa-placebo-results (slides/meetings/261022_meeting.tex)
 #
 # ==============================================================================
 
@@ -52,8 +40,7 @@ CONFIG <- list(
   output_path = here::here("output", "tables", "placebo_dates.tex"),
   placebo_years = 2016:2018,
   end_year = 2020L,
-  # Table columns in order. nobs and properties are the expected counts in
-  # each fit, checked after estimation.
+  # Table columns in order, with the expected counts of each fit.
   samples = list(
     sales_recent = list(sample = "sales_recent", start_year = 2014L,
                         label = "Sales, 2014--2020", nobs = 685100L, properties = 329604L),
@@ -71,8 +58,7 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
-# Transactions within the sample years, kept for properties still observed on
-# two or more distinct dates.
+# Cutting the window can leave single sales, so the repeat rule is re-imposed.
 cut_sample <- function(data, start_year) {
   data <- data[year >= start_year & year <= CONFIG$end_year]
   data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))]

@@ -2,28 +2,11 @@
 # Across-Property Attention DiD and Event Studies by Estimation Window
 # ==============================================================================
 #
-# Purpose: Estimate the across-property near-far attention specifications by
-#          estimation window. Sales windows start in 2021, 2014 and 2011 and
-#          end in 2024. Rental windows start in 2021 and 2014 and end in 2023.
-#          Samples come from the extensive-margin builder in
-#          did_trends_prior_extensive.R, with transactions read from the
-#          Long-Run Transaction History and distances from the Long-Run
-#          Nearest Site Lookup, joined on coordinates. On the 2014 and 2011
-#          windows the model is
-#            log p_it = b Near_i x A_t [+ g Near_i x (years since Aug 2022)]
-#                       + a Near_i + controls + location FE + year-month FE,
-#          with location MSOA or LSOA. A_t is the post-peak indicator (Post,
-#          from August 2022) or the Cumulative Article Stock (from March
-#          1989), and the trend is centred on August 2022 on every window. On
-#          the 2014 window A_t is also the twelve-month Windowed Article
-#          Count, and both article measures are also fitted without fixed
-#          effects and with an added district x year fixed effect. The event
-#          studies replace Near x A_t with Near x calendar year (2019
-#          reference) on the 2014 and 2011 windows and with Near x quarter
-#          (2022 Q2 reference) on the 2021 windows, under LSOA and year-month
-#          fixed effects with controls. The 2021 windows fit only the
-#          quarterly event study. es_attention_cross_long_window.R plots the
-#          event studies. Standard errors are Conley with a 1 km cutoff.
+# Purpose: Estimate the across-property near-far attention specifications
+#          (0-500m vs 1000-2000m) on estimation windows starting in 2021,
+#          2014 and 2011, with and without a Near-specific linear trend,
+#          and the annual and quarterly event studies plotted by
+#          es_attention_cross_long_window.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -39,19 +22,12 @@
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive_trend_2014_full.tex
-#       Frame app-pa-extensive-m2-results (slides/short_pres.tex)
 #   - output/tables/did_articles_prior_extensive_trend_2014.tex
-#       Frame app-pa-extensive-both (slides/short_pres.tex)
 #   - output/tables/did_trends_prior_extensive_trend_2014.tex
-#       Frame app-pa-extensive-post-2014 (slides/short_pres.tex)
 #   - output/tables/did_articles_12m_prior_extensive_trend_2014_full.tex
-#       Frame app-pa-extensive-12m (slides/short_pres.tex)
 #   - output/tables/linear_trends_cross_post_long_run.tex
-#       Frame pa-trend-cross-results-long (slides/meetings/261022_meeting.tex)
 #   - output/tables/linear_trends_cross_cumulative_long_run.tex
-#       Frame app-pa-trend-cross-cumulative-long (slides/meetings/261022_meeting.tex)
 #   - output/tables/did_attention_cross_long_window_event_study.csv
-#       Read by es_attention_cross_long_window.R
 #
 # ==============================================================================
 
@@ -88,15 +64,14 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 
 CONFIG <- list(
   base_year = 2021L,
-  # August 2022 and 2022 Q3 on the builder's month and quarter indices, which
-  # start at 1 in January 2021. They are checked against the Google Trends
-  # peak the builder computes.
+  # August 2022 and 2022 Q3 on the builder's indices (1 = January 2021),
+  # checked against the builder's Google Trends peak.
   peak_month_id = 20L,
   peak_qtr_id = 7L,
   far_max = 2000L,
   near_radius = 500L,
-  # The builder sample uses a 0-1000m near band, and the expected row counts
-  # refer to it. radius_sample() then narrows the near band to near_radius.
+  # The builder's near band, to which expected_rows refer. radius_sample()
+  # then narrows it to near_radius.
   sample_radius = 1000L,
   article_start = as.Date("1989-03-01"),
   article_end = as.Date("2024-12-01"),
@@ -141,8 +116,7 @@ initialise_environment <- function() {
   }))
 }
 
-# The sample builder defines its own CONFIG, so it lives in a separate
-# environment rather than the global one.
+# Sourced into its own environment so its CONFIG does not mask this one.
 load_sample_builder <- function() {
   builder <- new.env(parent = globalenv())
   sys.source(CONFIG$sample_builder_path, envir = builder, keep.source = FALSE)
@@ -150,8 +124,6 @@ load_sample_builder <- function() {
   builder
 }
 
-# Month index with January 2021 = 1, the builder's convention. Earlier months
-# are zero or negative.
 month_id_of <- function(year, month) {
   (year - CONFIG$base_year) * 12L + month
 }
@@ -161,11 +133,7 @@ month_id_of <- function(year, month) {
 # 3. Article Measures
 # ==============================================================================
 
-#' Cumulative Article Stock: log cumulative LexisNexis articles from March 1989
-#'
-#' Months absent from the source count as zero articles.
-#'
-#' @return data.table with `month_id` and `log_articles`.
+# Cumulative Article Stock. Absent months count as zero.
 build_article_stock <- function() {
   monthly <- as.data.table(as.data.frame(arrow::read_parquet(
     CONFIG$article_path,
@@ -191,12 +159,8 @@ build_article_stock <- function() {
   calendar[, .(month_id, log_articles)]
 }
 
-#' Log LexisNexis articles over the trailing twelve months
-#'
-#' The window includes the transaction month. Months whose window holds no
-#' articles give -Inf and are dropped at estimation.
-#'
-#' @return data.table with `month_id` and `log_articles_12m`.
+# Log twelve-month Windowed Article Count. Windows with no articles give -Inf
+# and are dropped at estimation.
 build_article_window <- function() {
   utils_env <- new.env(parent = globalenv())
   sys.source(CONFIG$news_utils_path, envir = utils_env, keep.source = FALSE)
@@ -236,17 +200,8 @@ transaction_columns <- function(market) {
   }
 }
 
-#' Build one window's near-far sample
-#'
-#' The extensive-margin builder runs unchanged apart from its window bounds
-#' and its two loaders: transactions come from the long-run history and
-#' distances from the nearest-site lookup joined on coordinates.
-#'
-#' @param window One row of `CONFIG$windows`.
-#' @param builder Output of `load_sample_builder()`.
-#' @param article_stock Output of `build_article_stock()`.
-#' @return data.table of transactions within 2000m of their nearest usable
-#'   Site Group.
+# One window's builder sample, with transactions read from the long-run
+# history and distances joined from the nearest-site lookup on coordinates.
 build_window_sample <- function(window, builder, article_stock) {
   market <- window$market
   start_month_id <- month_id_of(window$start_year, 1L)
@@ -256,8 +211,8 @@ build_window_sample <- function(window, builder, article_stock) {
   builder$CONFIG$sales_end_month_id <- end_month_id
   builder$CONFIG$rental_end_month_id <- end_month_id
 
-  # The builder does not pass transactions to the distance loader, so the
-  # rows read by the transaction loader are kept here for the coordinate join.
+  # The builder does not pass transactions to the distance loader, so they are
+  # kept here for the coordinate join.
   window_transactions <- NULL
   read_window <- function() {
     out <- arrow::open_dataset(CONFIG$transaction_paths[[market]]) |>
@@ -358,9 +313,6 @@ build_window_sample <- function(window, builder, article_stock) {
   data
 }
 
-#' Restrict to the near radius against the 1000-2000m band
-#'
-#' `near_trend` is Near times the years since August 2022, in monthly steps.
 radius_sample <- function(data, radius) {
   out <- data[min_distance <= radius | min_distance > 1000]
   out[, `:=`(
@@ -376,14 +328,8 @@ radius_sample <- function(data, radius) {
 # 5. Specifications
 # ==============================================================================
 
-#' Specifications fitted on one window
-#'
-#' The 2021 windows fit only the quarterly event study. The five-column 2014
-#' cumulative table reuses the MSOA and LSOA trend fits of `cumulative`, so
-#' `cumulative_full` adds only its other three columns.
-#'
-#' @param start_year First year of the window.
-#' @return data.table with one row per specification.
+# The 2014 full cumulative table reuses the MSOA and LSOA trend fits of
+# cumulative, so cumulative_full adds only its other three columns.
 specifications <- function(start_year) {
   trend_pairs <- CJ(location = c("msoa", "lsoa"), trend = c(FALSE, TRUE))
 
@@ -436,13 +382,11 @@ model_formula <- function(market, spec) {
 
   rhs <- switch(
     spec$measure,
-    # 2019 is the year before the Environment Agency first made the EDM
-    # dataset available.
+    # The year before the Environment Agency first made the EDM data available.
     event_year = "near_bin + i(year, near_bin, ref = 2019)",
     # Quarter -1 is 2022 Q2, the quarter before the peak quarter.
     event_quarter = "near_bin + i(event_qtr, near_bin, ref = -1)",
-    # Year-month fixed effects absorb the attention main effect, so it enters
-    # only when there are no fixed effects.
+    # Year-month fixed effects absorb the attention main effect.
     if (spec$location == "none") {
       paste0("near_bin + ", attention, " + near_bin:", attention)
     } else {
@@ -470,12 +414,6 @@ model_formula <- function(market, spec) {
 # 6. Estimation
 # ==============================================================================
 
-#' Fit every specification on one window
-#'
-#' @param data Output of `build_window_sample()`.
-#' @param window One row of `CONFIG$windows`.
-#' @param article_window Output of `build_article_window()`.
-#' @return data.table of Near terms with fit statistics.
 fit_window <- function(data, window, article_window) {
   market <- window$market
   specs <- specifications(window$start_year)
@@ -545,10 +483,7 @@ fit_window <- function(data, window, article_window) {
 # 7. Event-Study Export
 # ==============================================================================
 
-#' Event-study terms for the figures
-#'
-#' `period` is the calendar year for annual terms. For quarterly terms it is
-#' the quarter relative to 2022 Q3, the peak quarter, so 2022 Q2 is -1.
+# period is the year, or the quarter relative to the 2022 Q3 peak.
 write_event_study <- function(estimates) {
   events <- estimates[
     measure %in% c("event_year", "event_quarter") &
@@ -595,10 +530,7 @@ write_table <- function(rows, file_name) {
   invisible(path)
 }
 
-#' MSOA and LSOA pairs with and without the Near trend, one panel per window
-#'
-#' @param measure "post" or "cumulative".
-#' @param starts Window start years. A single start gives one unlabelled panel.
+# MSOA and LSOA pairs with and without the trend, one panel per start year.
 write_trend_table <- function(estimates, measure, starts, file_name) {
   specs <- paste0(measure, c(
     "_msoa_controls_original", "_msoa_controls_trend",
@@ -661,9 +593,7 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
   write_table(rows, file_name)
 }
 
-#' Five columns per market on the 2014 window, all with the Near trend
-#'
-#' @param measure "cumulative" or "articles_12m".
+# Five columns per market on the 2014 window, all with the trend.
 write_full_trend_table <- function(estimates, measure, file_name) {
   grid <- data.table(
     location = c("none", "none", "msoa", "lsoa", "lsoa_district"),

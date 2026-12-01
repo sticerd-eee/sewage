@@ -2,75 +2,47 @@
 # Repeat-Property Attention Samples
 # ==============================================================================
 #
-# Purpose: Build the three pruned repeat-property samples used by the annual
-#          near-far event studies, the placebo-date tests and the
-#          repeat-property linear-trend tables. Each starts from the long-run
-#          repeat panel of did_attention_repeat_extensive.R: properties in the
-#          0-500m or 1000-2000m band observed on two or more distinct dates,
-#          without observed characteristic changes.
-#            - sales_full: sales 1995-2024, types D/F/S/T.
-#            - sales_recent: the 2014-2024 sales of a common property set.
-#              Each property is a repeat within 2014-2024 and survives
-#              pruning both on its 2014-2024 rows and on its full history, so
-#              the property set does not depend on whether pre-2014
-#              transactions enter the fit.
-#            - rentals: rentals 2014-2023, with one property type per
-#              property and "Unknown" where no type is observed.
-#          Each sample is pruned to the rows kept by a fit with property,
-#          year-month, MSOA x year and type x year-month fixed effects, so
-#          the baseline and type x year specifications use the same rows.
+# Purpose: Build the pruned repeat-property samples (0-500m vs 1000-2000m) for
+#          the annual event studies, placebo-date tests and repeat-property
+#          trend tables, from the long-run repeat panel of
+#          did_attention_repeat_extensive.R.
+#            - sales_full: sales 1995-2024.
+#            - sales_recent: 2014-2024 sales of a common property set that
+#              does not depend on whether pre-2014 sales enter the fit.
+#            - rentals: rentals 2014-2023.
+#          Each sample keeps the rows of a fit with property, year-month,
+#          MSOA x year and type x year-month fixed effects, so the baseline
+#          and type x year fits use the same rows. Building both sales
+#          samples peaks at about 15 GB of memory.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
-# Interface (source this file, then call):
-#   - build_attention_repeat_samples(samples = names(ATTENTION_REPEAT_SAMPLES))
-#       Returns a named list of data.tables, one per requested sample, each
-#       checked against the expected row and property counts. Columns:
-#       repeat_id, date, year, month_index, log_price, near_bin, min_distance,
-#       latitude, longitude, lsoa, msoa, property_type, type_fixed, the
-#       attention measures (log_cumulative_articles, post_march_2021,
-#       post_august_2022) and, for rentals, bedrooms and bathrooms.
-#       latitude and longitude are kept for the Conley standard errors of
-#       spatial_vcov().
-#   - prune_attention_repeat_sample(data)
-#       Rows of `data` kept by the pruning fit described above.
-#   - ATTENTION_REPEAT_SAMPLES
-#       Expected rows and properties for each sample.
-#   - ATTENTION_REPEAT_FIXED_EFFECTS
-#       Fixed-effect strings for the baseline and type x year specifications.
-#   Peak memory is about 15 GB when both sales samples are built.
-#
 # Inputs:
 #   - scripts/R/09_analysis/05_news/did_attention_repeat_extensive.R
-#     (and the data/processed inputs listed in its header)
 #
 # ==============================================================================
 
-# Expected sample sizes. A mismatch stops the build, so an upstream change
-# cannot pass unnoticed.
+# Expected sizes. A mismatch stops the build.
 ATTENTION_REPEAT_SAMPLES <- list(
   sales_full = list(market = "sales", rows = 9656409L, properties = 3592578L),
   sales_recent = list(market = "sales", rows = 1711023L, properties = 795346L),
   rentals = list(market = "rentals", rows = 1597619L, properties = 557198L)
 )
 
-# The pruning set nests the baseline and type_year sets and is used only to
-# fix each sample's rows.
+# The pruning set nests the other two and only fixes each sample's rows.
 ATTENTION_REPEAT_FIXED_EFFECTS <- list(
   baseline = "repeat_id + month_index + msoa^year",
   type_year = "repeat_id + month_index + msoa^year + type_fixed^year",
   pruning = "repeat_id + month_index + msoa^year + type_fixed^month_index"
 )
 
-# Sales property type O is dropped because it is a very small share of
-# transactions and it is unclear what the category represents.
+# Type O is dropped. It is a tiny share of sales and its meaning is unclear.
 ATTENTION_REPEAT_SALES_TYPES <- c("D", "F", "S", "T")
 ATTENTION_REPEAT_RECENT_START <- 2014L
 ATTENTION_REPEAT_MAX_ITERATIONS <- 10L
 
-# Panel builders from the long-run attention regression, kept in their own
-# environment so its CONFIG does not mask the caller's.
+# Sourced into its own environment so its CONFIG does not mask the caller's.
 attention_repeat_panel_env <- local({
   env <- new.env(parent = globalenv())
   sys.source(
@@ -85,9 +57,8 @@ attention_repeat_panel_env <- local({
 # 1. Long-Run Repeat Panels
 # ==============================================================================
 
-# Long-run repeat panel for one market with type_fixed, the property type used
-# by the type controls. A rental property takes its one observed type on all
-# its rows, or "Unknown" when none is observed.
+# Adds type_fixed, constant within a rental property and "Unknown" when no
+# type is observed.
 load_attention_repeat_panel <- function(market) {
   env <- attention_repeat_panel_env
   comparison <- env$validate_comparison_config(env$CONFIG$comparison)
@@ -113,8 +84,7 @@ load_attention_repeat_panel <- function(market) {
 # 2. Fixed-Effect Pruning
 # ==============================================================================
 
-# Rows kept by the fit with the pruning fixed effects. A fit whose fixed
-# effects are nested in that set keeps all of them.
+# Rows kept by the pruning fit. Fits with nested fixed effects keep them all.
 prune_attention_repeat_sample <- function(data) {
   model <- fixest::feols(
     stats::as.formula(paste("log_price ~ 1 |", ATTENTION_REPEAT_FIXED_EFFECTS$pruning)),
@@ -123,9 +93,8 @@ prune_attention_repeat_sample <- function(data) {
   data[fixest::obs(model)]
 }
 
-# Common-property recent sample: properties that are repeats within the recent
-# window, pruned on the full history and on the recent window alternately
-# until both prunings keep the same properties and recent rows.
+# Recent-window repeats, pruned on the full history and the recent rows
+# alternately until both keep the same properties and recent rows.
 build_recent_sales_sample <- function(panel) {
   panel[, row_id := .I]
   recent_ids <- unique(panel[year >= ATTENTION_REPEAT_RECENT_START, .(repeat_id, date)])[
