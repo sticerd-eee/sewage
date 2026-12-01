@@ -420,19 +420,6 @@ intensive_effect_size_path <- function(rad) {
   )
 }
 
-legacy_intensive_table_path <- function(rad, measure) {
-  if (measure == "Cumulative") {
-    return(file.path(CONFIG$output_dir, paste0("did_articles_prior_", rad, "m.tex")))
-  }
-  if (rad == 250L) {
-    return(file.path(
-      CONFIG$output_dir,
-      paste0("did_articles_windowed_prior_", measure_slug(measure), ".tex")
-    ))
-  }
-  NULL
-}
-
 export_measure_table <- function(models, measure, rad, salience_col) {
   cat("\nExporting regression table...\n")
 
@@ -543,11 +530,6 @@ export_measure_table <- function(models, measure, rad, salience_col) {
   ensure_output_dir(output_path)
   writeLines(table_latex, output_path)
 
-  legacy_path <- legacy_intensive_table_path(rad, measure)
-  if (!is.null(legacy_path)) {
-    writeLines(table_latex, legacy_path)
-  }
-
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
   invisible(output_path)
@@ -645,7 +627,7 @@ run_for_radius <- function(rad, sales, rentals, articles) {
     preferred_models(models)
   })
 
-  effect_sizes <- write_windowed_article_effect_sizes(
+  write_windowed_article_effect_sizes(
     models_by_measure = models_by_measure,
     salience_cols = salience_cols,
     interaction_term_fn = interaction_term,
@@ -655,12 +637,6 @@ run_for_radius <- function(rad, sales, rentals, articles) {
     metadata = list(radius = rad)
   )
   if (rad == 250L) {
-    utils::write.csv(
-      effect_sizes,
-      file.path(CONFIG$output_dir, "did_articles_windowed_prior_effect_sizes.csv"),
-      row.names = FALSE,
-      na = ""
-    )
     write_window_comparison_table(models_by_measure)
   }
 
