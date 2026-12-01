@@ -27,7 +27,7 @@ CLAUDE.local.md
 AGENTS.override.md
 .claude/settings.local.json
 .claude/worktrees/
-.agents/
+.agents
 .codex/
 .tmp_skill_refresh/
 compound-engineering.local.md

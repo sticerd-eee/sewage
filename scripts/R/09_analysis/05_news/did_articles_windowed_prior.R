@@ -468,8 +468,8 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     "No", "Yes", "No", "Yes", "No", "Yes",
     "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Month", "Month", "Month", "Month",
-    "No", "No", "Month", "Month", "Month", "Month"
+    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month", "Year-month",
+    "No", "No", "Year-month", "Year-month", "Year-month", "Year-month"
   )
   attr(add_rows, "position") <- "coef_end"
 
