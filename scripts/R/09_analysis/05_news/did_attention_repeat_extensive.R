@@ -225,7 +225,7 @@ export_table <- function(models, comparison) {
   yes <- rep("Yes", length(flat))
   add_rows <- as.data.frame(rbind(
     c("Property FE", yes),
-    c("Month FE", yes),
+    c("Year-month FE", yes),
     c("MSOA $\\times$ year FE", yes)
   ), stringsAsFactors = FALSE)
   names(add_rows) <- c("term", names(flat))

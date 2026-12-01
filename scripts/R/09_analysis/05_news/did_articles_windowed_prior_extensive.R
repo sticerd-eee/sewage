@@ -155,17 +155,6 @@ extensive_effect_size_path <- function(comparison) {
   )
 }
 
-legacy_extensive_table_path <- function(comparison, measure) {
-  if (comparison$comparison_id != "500_vs_1000_2000") return(NULL)
-  if (measure == "Cumulative") {
-    return(file.path(CONFIG$output_dir, "did_articles_prior_extensive.tex"))
-  }
-  file.path(
-    CONFIG$output_dir,
-    paste0("did_articles_windowed_prior_extensive_", measure_slug(measure), ".tex")
-  )
-}
-
 
 # ==============================================================================
 # 4. Data Preparation
@@ -414,8 +403,8 @@ export_table <- function(models, comparison, measure, salience_col) {
     "No", "Yes", "No", "Yes", "No", "Yes",
     "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Month", "Month", "Month", "Month",
-    "No", "No", "Month", "Month", "Month", "Month"
+    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month", "Year-month",
+    "No", "No", "Year-month", "Year-month", "Year-month", "Year-month"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -507,11 +496,6 @@ export_table <- function(models, comparison, measure, salience_col) {
   output_path <- extensive_table_path(comparison, measure)
   ensure_output_dir(output_path)
   writeLines(table_latex, output_path)
-
-  legacy_path <- legacy_extensive_table_path(comparison, measure)
-  if (!is.null(legacy_path)) {
-    writeLines(table_latex, legacy_path)
-  }
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 

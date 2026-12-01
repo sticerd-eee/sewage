@@ -308,7 +308,7 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     ~`Sales: lag 12`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", "Month", "Month", "Month", "Month", "Month"
+    "Time FE", "Year-month", "Year-month", "Year-month", "Year-month", "Year-month"
   )
   attr(add_rows, "position") <- "coef_end"
 

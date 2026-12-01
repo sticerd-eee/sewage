@@ -86,11 +86,11 @@ sys.source(
   envir = intensive_env
 )
 stopifnot(
-  basename(intensive_env$legacy_intensive_table_path(250L, "Cumulative")) ==
-    "did_articles_prior_250m.tex",
-  basename(intensive_env$legacy_intensive_table_path(250L, "3m")) ==
-    "did_articles_windowed_prior_3m.tex",
-  is.null(intensive_env$legacy_intensive_table_path(500L, "3m"))
+  basename(intensive_env$intensive_table_path(250L, "Cumulative")) ==
+    "did_articles_windowed_prior_250m_cumulative.tex",
+  basename(intensive_env$intensive_table_path(500L, "3m")) ==
+    "did_articles_windowed_prior_500m_3m.tex",
+  !exists("legacy_intensive_table_path", envir = intensive_env, inherits = FALSE)
 )
 
 extensive_env <- new.env(parent = globalenv())
@@ -104,12 +104,11 @@ sys.source(
 default_comparison <- windowed_article_extensive_comparisons[["500 vs 1000-2000"]]
 other_comparison <- windowed_article_extensive_comparisons[["250 vs 250-1000"]]
 stopifnot(
-  basename(extensive_env$legacy_extensive_table_path(
-    default_comparison, "Cumulative"
-  )) == "did_articles_prior_extensive.tex",
-  basename(extensive_env$legacy_extensive_table_path(default_comparison, "12m")) ==
-    "did_articles_windowed_prior_extensive_12m.tex",
-  is.null(extensive_env$legacy_extensive_table_path(other_comparison, "12m"))
+  basename(extensive_env$extensive_table_path(default_comparison, "Cumulative")) ==
+    "did_articles_windowed_prior_extensive_500_vs_1000_2000_cumulative.tex",
+  basename(extensive_env$extensive_table_path(other_comparison, "12m")) ==
+    "did_articles_windowed_prior_extensive_250_vs_250_1000_12m.tex",
+  !exists("legacy_extensive_table_path", envir = extensive_env, inherits = FALSE)
 )
 
 cat("Windowed article effect-size validation passed.\n")

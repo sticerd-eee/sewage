@@ -385,7 +385,7 @@ export_table <- function(
     "Sample", "Full", "Common", "Common", "Common", "Common", "Full",
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", "Month", "Month", "Month", "Month", "Month", "Month"
+    "Time FE", "Year-month", "Year-month", "Year-month", "Year-month", "Year-month", "Year-month"
   )
   attr(add_rows, "position") <- "coef_end"
 

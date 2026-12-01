@@ -194,6 +194,9 @@ The calendar year against which an Annual Near–Far Price Profile is expressed,
 ### Near–Far Distance Bands
 The two proximity groups used to contrast properties near and far from storm overflows on the Extensive Margin. A property is near when its nearest overflow lies within 0–500 m inclusive, and far when its nearest overflow lies more than 1,000 m and at most 2,000 m away. Properties in neither band are excluded, so the intermediate ring does not blur the contrast. The near band's outer edge matches the 500 m Near-Overflow Radius.
 
+### Across-Property Attention Design
+The Extensive-Margin public-attention comparison that pools every sale or rental listing in the Near–Far Distance Bands, whether or not the property transacts again, and compares near and far prices conditional on location fixed effects and property characteristics. It contrasts with the repeat-property design, which compares the same property with itself over time; a property that sells twice enters the across-property design as two independent transactions.
+
 ### Public Attention
 The project-level construct for how salient sewage spills are to the public over time, proxied by search interest and media coverage rather than by physical spill activity itself.
 

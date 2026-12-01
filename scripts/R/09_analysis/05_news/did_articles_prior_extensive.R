@@ -149,6 +149,7 @@ prepare_sales_analysis_data <- function(comparison, articles) {
       !is.na(.data$duration),
       is.finite(.data$log_price)
     ) |>
+    add_district_year() |>
     standardise_sales_estimation_data()
 
   cat(sprintf("  Article counts: %d months\n", nrow(articles)))
@@ -208,6 +209,7 @@ prepare_rental_analysis_data <- function(comparison, articles) {
       !is.na(.data$bathrooms),
       is.finite(.data$log_price)
     ) |>
+    add_district_year() |>
     standardise_rental_estimation_data()
 
   print_extensive_margin_summary(dat_rental, "Rentals", comparison)
@@ -246,25 +248,21 @@ estimate_models <- function(dat, dat_rental) {
       data = dat,
       vcov = spatial_vcov()
     ),
-    model_sale_2 = fixest::feols(
-      log_price ~ near_bin + near_bin:log_cumulative_articles | msoa + month_id,
-      data = dat,
-      vcov = spatial_vcov()
-    ),
     model_sale_3 = fixest::feols(
       log_price ~ near_bin + near_bin:log_cumulative_articles +
         property_type + old_new + duration | msoa + month_id,
       data = dat,
       vcov = spatial_vcov()
     ),
-    model_sale_4 = fixest::feols(
-      log_price ~ near_bin + near_bin:log_cumulative_articles | lsoa + month_id,
-      data = dat,
-      vcov = spatial_vcov()
-    ),
     model_sale_5 = fixest::feols(
       log_price ~ near_bin + near_bin:log_cumulative_articles +
         property_type + old_new + duration | lsoa + month_id,
+      data = dat,
+      vcov = spatial_vcov()
+    ),
+    model_sale_6 = fixest::feols(
+      log_price ~ near_bin + near_bin:log_cumulative_articles +
+        property_type + old_new + duration | lsoa + month_id + lad^year,
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -280,25 +278,21 @@ estimate_models <- function(dat, dat_rental) {
       data = dat_rental,
       vcov = spatial_vcov()
     ),
-    model_rent_2 = fixest::feols(
-      log_price ~ near_bin + near_bin:log_cumulative_articles | msoa + month_id,
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
     model_rent_3 = fixest::feols(
       log_price ~ near_bin + near_bin:log_cumulative_articles +
         property_type + bedrooms + bathrooms | msoa + month_id,
       data = dat_rental,
       vcov = spatial_vcov()
     ),
-    model_rent_4 = fixest::feols(
-      log_price ~ near_bin + near_bin:log_cumulative_articles | lsoa + month_id,
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
     model_rent_5 = fixest::feols(
       log_price ~ near_bin + near_bin:log_cumulative_articles +
         property_type + bedrooms + bathrooms | lsoa + month_id,
+      data = dat_rental,
+      vcov = spatial_vcov()
+    ),
+    model_rent_6 = fixest::feols(
+      log_price ~ near_bin + near_bin:log_cumulative_articles +
+        property_type + bedrooms + bathrooms | lsoa + month_id + lad^year,
       data = dat_rental,
       vcov = spatial_vcov()
     )
@@ -335,14 +329,16 @@ export_table <- function(models, comparison) {
   )
 
   add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
-    ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls", "No", "Yes", "No", "Yes", "No", "Yes",
-    "No", "Yes", "No", "Yes", "No", "Yes",
-    "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Month", "Month", "Month", "Month",
-    "No", "No", "Month", "Month", "Month", "Month"
+    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`,
+    ~`(6)`, ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`,
+    "Property controls", "No", "Yes", "Yes", "Yes", "Yes",
+    "No", "Yes", "Yes", "Yes", "Yes",
+    "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
+    "No", "No", "MSOA", "LSOA", "LSOA",
+    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month",
+    "No", "No", "Year-month", "Year-month", "Year-month",
+    "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
+    "No", "No", "No", "No", "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -356,8 +352,8 @@ export_table <- function(models, comparison) {
     "overflow rather than measured spill activity, so annual reporting gaps do ",
     "not affect treatment classification. ",
     "The dependent variable is the log transaction price for sales ",
-    "(columns 1--6) or the log weekly asking rent for rentals ",
-    "(columns 7--12). Near bin is an indicator equal to one for properties in the ",
+    "(columns 1--5) or the log weekly asking rent for rentals ",
+    "(columns 6--10). Near bin is an indicator equal to one for properties in the ",
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
@@ -375,18 +371,16 @@ export_table <- function(models, comparison) {
     "House Sales" = list(
       "(1)" = models$model_sale_1,
       "(2)" = models$model_sale_1b,
-      "(3)" = models$model_sale_2,
-      "(4)" = models$model_sale_3,
-      "(5)" = models$model_sale_4,
-      "(6)" = models$model_sale_5
+      "(3)" = models$model_sale_3,
+      "(4)" = models$model_sale_5,
+      "(5)" = models$model_sale_6
     ),
     "House Rentals" = list(
-      "(7)" = models$model_rent_1,
-      "(8)" = models$model_rent_1b,
-      "(9)" = models$model_rent_2,
-      "(10)" = models$model_rent_3,
-      "(11)" = models$model_rent_4,
-      "(12)" = models$model_rent_5
+      "(6)" = models$model_rent_1,
+      "(7)" = models$model_rent_1b,
+      "(8)" = models$model_rent_3,
+      "(9)" = models$model_rent_5,
+      "(10)" = models$model_rent_6
     )
   )
 

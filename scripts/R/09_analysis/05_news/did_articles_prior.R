@@ -180,6 +180,8 @@ run_for_radius <- function(RAD) {
       is.finite(log_price)
     ) |>
     mutate(
+      lad = sub(" [0-9]{3}[A-Z]$", "", lsoa),
+      year = 2021L + (month_id - 1L) %/% 12L,
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type),
@@ -187,6 +189,7 @@ run_for_radius <- function(RAD) {
       duration = forcats::fct_drop(duration)
     )
 
+  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", dat$lsoa)))
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
   cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
               mean(dat$spill_count_weekly_avg, na.rm = TRUE),
@@ -245,11 +248,14 @@ run_for_radius <- function(RAD) {
       is.finite(log_price)
     ) |>
     mutate(
+      lad = sub(" [0-9]{3}[A-Z]$", "", lsoa),
+      year = 2021L + (month_id - 1L) %/% 12L,
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type)
     )
 
+  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", dat_rental$lsoa)))
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
   cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
               mean(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
@@ -293,15 +299,6 @@ run_for_radius <- function(RAD) {
   )
   cat("  Sales Model 1b (controls, no FE) estimated\n")
 
-  # Model 2: MSOA + Month FE only
-  model_sale_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg +
-                spill_count_weekly_avg:log_cumulative_articles | msoa + month_id,
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 2 (MSOA FE + month FE) estimated\n")
-
   # Model 3: MSOA + Month FE + property controls
   model_sale_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg +
@@ -312,15 +309,6 @@ run_for_radius <- function(RAD) {
   )
   cat("  Sales Model 3 (MSOA FE + month FE + controls) estimated\n")
 
-  # Model 4: LSOA + Month FE only
-  model_sale_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg +
-                spill_count_weekly_avg:log_cumulative_articles | lsoa + month_id,
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 4 (LSOA FE + month FE) estimated\n")
-
   # Model 5: LSOA + Month FE + property controls
   model_sale_5 <- fixest::feols(
     log_price ~ spill_count_weekly_avg +
@@ -330,6 +318,16 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
   cat("  Sales Model 5 (LSOA FE + month FE + controls) estimated\n")
+
+  # Model 6: LSOA + Month FE + district x year FE + property controls
+  model_sale_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg +
+                spill_count_weekly_avg:log_cumulative_articles +
+                property_type + old_new + duration | lsoa + month_id + lad^year,
+    data = dat,
+    vcov = spatial_vcov()
+  )
+  cat("  Sales Model 6 (LSOA FE + month FE + district x year FE + controls) estimated\n")
 
   # Rental models -------------------------------------------------------------
 
@@ -352,15 +350,6 @@ run_for_radius <- function(RAD) {
   )
   cat("  Rental Model 1b (controls, no FE) estimated\n")
 
-  # Model 2: MSOA + Month FE only
-  model_rent_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg +
-                spill_count_weekly_avg:log_cumulative_articles | msoa + month_id,
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 2 (MSOA FE + month FE) estimated\n")
-
   # Model 3: MSOA + Month FE + property controls
   model_rent_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg +
@@ -371,15 +360,6 @@ run_for_radius <- function(RAD) {
   )
   cat("  Rental Model 3 (MSOA FE + month FE + controls) estimated\n")
 
-  # Model 4: LSOA + Month FE only
-  model_rent_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg +
-                spill_count_weekly_avg:log_cumulative_articles | lsoa + month_id,
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 4 (LSOA FE + month FE) estimated\n")
-
   # Model 5: LSOA + Month FE + property controls
   model_rent_5 <- fixest::feols(
     log_price ~ spill_count_weekly_avg +
@@ -389,6 +369,16 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
   cat("  Rental Model 5 (LSOA FE + month FE + controls) estimated\n")
+
+  # Model 6: LSOA + Month FE + district x year FE + property controls
+  model_rent_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg +
+                spill_count_weekly_avg:log_cumulative_articles +
+                property_type + bedrooms + bathrooms | lsoa + month_id + lad^year,
+    data = dat_rental,
+    vcov = spatial_vcov()
+  )
+  cat("  Rental Model 6 (LSOA FE + month FE + district x year FE + controls) estimated\n")
 
   cat("  Using Conley 1 km SEs\n")
 
@@ -406,20 +396,22 @@ run_for_radius <- function(RAD) {
 
   # Add rows for fixed effects
   add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
-    ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls", "No", "Yes", "No", "Yes", "No", "Yes",
-    "No", "Yes", "No", "Yes", "No", "Yes",
-    "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Month", "Month", "Month", "Month",
-    "No", "No", "Month", "Month", "Month", "Month"
+    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`,
+    ~`(6)`, ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`,
+    "Property controls", "No", "Yes", "Yes", "Yes", "Yes",
+    "No", "Yes", "Yes", "Yes", "Yes",
+    "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
+    "No", "No", "MSOA", "LSOA", "LSOA",
+    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month",
+    "No", "No", "Year-month", "Year-month", "Year-month",
+    "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
+    "No", "No", "No", "No", "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or the log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 to the transaction month. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or the log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 to the transaction month. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Set option to avoid siunitx wrapping
@@ -430,18 +422,16 @@ run_for_radius <- function(RAD) {
     "House Sales" = list(
       "(1)" = model_sale_1,
       "(2)" = model_sale_1b,
-      "(3)" = model_sale_2,
-      "(4)" = model_sale_3,
-      "(5)" = model_sale_4,
-      "(6)" = model_sale_5
+      "(3)" = model_sale_3,
+      "(4)" = model_sale_5,
+      "(5)" = model_sale_6
     ),
     "House Rentals" = list(
-      "(7)" = model_rent_1,
-      "(8)" = model_rent_1b,
-      "(9)" = model_rent_2,
-      "(10)" = model_rent_3,
-      "(11)" = model_rent_4,
-      "(12)" = model_rent_5
+      "(6)" = model_rent_1,
+      "(7)" = model_rent_1b,
+      "(8)" = model_rent_3,
+      "(9)" = model_rent_5,
+      "(10)" = model_rent_6
     )
   )
 
