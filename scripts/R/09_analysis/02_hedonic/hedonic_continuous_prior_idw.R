@@ -6,8 +6,9 @@
 #          continuous weekly average measures (spill count and hours) that are
 #          weighted by the inverse straight-line distance to each overflow.
 #          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). Each panel includes OLS, Controls, MSOA FE, MSOA FE +
-#          Controls, LSOA FE, and LSOA FE + Controls.
+#          prices). Each panel includes OLS, Controls, and Controls with MSOA
+#          FE, LSOA FE, LSOA FE + district x year FE, and LSOA FE + district
+#          x year FE + calendar-quarter FE.
 #
 #          This is the distance-weighted counterpart of
 #          scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior.R. The
@@ -73,6 +74,7 @@ install_if_missing(required_packages)
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 # Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
@@ -232,6 +234,7 @@ run_for_radius <- function(RAD) {
       !is.na(old_new),
       !is.na(duration)
     ) |>
+    add_district_year() |>
     mutate(
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
@@ -306,6 +309,7 @@ run_for_radius <- function(RAD) {
       !is.na(bedrooms),
       !is.na(bathrooms)
     ) |>
+    add_district_year() |>
     mutate(
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
@@ -366,26 +370,26 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
 
-  model_sales_count_idw_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw | lsoa,
-    data = dat_sales_clean,
-    vcov = spatial_vcov()
-  )
-
   model_sales_count_idw_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg_idw + property_type + old_new + duration | lsoa,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
 
-  model_sales_count_idw_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw | msoa,
+  model_sales_count_idw_5 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + old_new + duration | msoa,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
 
-  model_sales_count_idw_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw + property_type + old_new + duration | msoa,
+  model_sales_count_idw_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + old_new + duration | lsoa + lad^year,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_sales_count_idw_7 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + old_new + duration | lsoa + lad^year + quarter,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
@@ -403,26 +407,26 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
 
-  model_rental_count_idw_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw | lsoa,
-    data = dat_rental_clean,
-    vcov = spatial_vcov()
-  )
-
   model_rental_count_idw_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
 
-  model_rental_count_idw_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw | msoa,
+  model_rental_count_idw_5 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + bedrooms + bathrooms | msoa,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
 
-  model_rental_count_idw_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg_idw + property_type + bedrooms + bathrooms | msoa,
+  model_rental_count_idw_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa + lad^year,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_rental_count_idw_7 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
@@ -445,26 +449,26 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
 
-  model_sales_hrs_idw_2 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw | lsoa,
-    data = dat_sales_clean,
-    vcov = spatial_vcov()
-  )
-
   model_sales_hrs_idw_3 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg_idw + property_type + old_new + duration | lsoa,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
 
-  model_sales_hrs_idw_4 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw | msoa,
+  model_sales_hrs_idw_5 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + old_new + duration | msoa,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
 
-  model_sales_hrs_idw_5 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw + property_type + old_new + duration | msoa,
+  model_sales_hrs_idw_6 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + old_new + duration | lsoa + lad^year,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_sales_hrs_idw_7 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + old_new + duration | lsoa + lad^year + quarter,
     data = dat_sales_clean,
     vcov = spatial_vcov()
   )
@@ -482,26 +486,26 @@ run_for_radius <- function(RAD) {
     vcov = spatial_vcov()
   )
 
-  model_rental_hrs_idw_2 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw | lsoa,
-    data = dat_rental_clean,
-    vcov = spatial_vcov()
-  )
-
   model_rental_hrs_idw_3 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
 
-  model_rental_hrs_idw_4 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw | msoa,
+  model_rental_hrs_idw_5 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + bedrooms + bathrooms | msoa,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
 
-  model_rental_hrs_idw_5 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg_idw + property_type + bedrooms + bathrooms | msoa,
+  model_rental_hrs_idw_6 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa + lad^year,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_rental_hrs_idw_7 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg_idw + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
     data = dat_rental_clean,
     vcov = spatial_vcov()
   )
@@ -522,27 +526,28 @@ run_for_radius <- function(RAD) {
     "House Sales" = list(
       "(1)" = model_sales_count_idw_1,
       "(2)" = model_sales_count_idw_1b,
-      "(3)" = model_sales_count_idw_4,
-      "(4)" = model_sales_count_idw_5,
-      "(5)" = model_sales_count_idw_2,
-      "(6)" = model_sales_count_idw_3
+      "(3)" = model_sales_count_idw_5,
+      "(4)" = model_sales_count_idw_3,
+      "(5)" = model_sales_count_idw_6,
+      "(6)" = model_sales_count_idw_7
     ),
     "House Rentals" = list(
       "(7)" = model_rental_count_idw_1,
       "(8)" = model_rental_count_idw_1b,
-      "(9)" = model_rental_count_idw_4,
-      "(10)" = model_rental_count_idw_5,
-      "(11)" = model_rental_count_idw_2,
-      "(12)" = model_rental_count_idw_3
+      "(9)" = model_rental_count_idw_5,
+      "(10)" = model_rental_count_idw_3,
+      "(11)" = model_rental_count_idw_6,
+      "(12)" = model_rental_count_idw_7
     )
   )
 
   # Add rows for fixed effects and controls
   add_rows <- tibble::tribble(
     ~term                , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  ,
-    "Location FE"        , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" ,
-    "Time FE"            , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"
+    "Property controls"        , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  ,
+    "Location FE"              , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" ,
+    "Time FE"                  , "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter", "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter",
+    "District $\\times$ year FE", "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"  , "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -556,6 +561,7 @@ run_for_radius <- function(RAD) {
     panels_count,
     shape = "cbind",
     output = "latex",
+    escape = FALSE,
     estimate = "{estimate}{stars}",
     statistic = "({std.error})",
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
@@ -592,18 +598,18 @@ run_for_radius <- function(RAD) {
     "House Sales" = list(
       "(1)" = model_sales_hrs_idw_1,
       "(2)" = model_sales_hrs_idw_1b,
-      "(3)" = model_sales_hrs_idw_4,
-      "(4)" = model_sales_hrs_idw_5,
-      "(5)" = model_sales_hrs_idw_2,
-      "(6)" = model_sales_hrs_idw_3
+      "(3)" = model_sales_hrs_idw_5,
+      "(4)" = model_sales_hrs_idw_3,
+      "(5)" = model_sales_hrs_idw_6,
+      "(6)" = model_sales_hrs_idw_7
     ),
     "House Rentals" = list(
       "(7)" = model_rental_hrs_idw_1,
       "(8)" = model_rental_hrs_idw_1b,
-      "(9)" = model_rental_hrs_idw_4,
-      "(10)" = model_rental_hrs_idw_5,
-      "(11)" = model_rental_hrs_idw_2,
-      "(12)" = model_rental_hrs_idw_3
+      "(9)" = model_rental_hrs_idw_5,
+      "(10)" = model_rental_hrs_idw_3,
+      "(11)" = model_rental_hrs_idw_6,
+      "(12)" = model_rental_hrs_idw_7
     )
   )
   # Notes
@@ -616,6 +622,7 @@ run_for_radius <- function(RAD) {
     panels_hrs,
     shape = "cbind",
     output = "latex",
+    escape = FALSE,
     estimate = "{estimate}{stars}",
     statistic = "({std.error})",
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),

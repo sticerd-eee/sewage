@@ -5,8 +5,9 @@
 # Purpose: Estimate the effect of sewage spills on property values using
 #          cumulative spill measures (count and hours).
 #          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). Each panel includes OLS, Controls, MSOA FE, MSOA FE +
-#          Controls, LSOA FE, and LSOA FE + Controls.
+#          prices). Each panel includes OLS, Controls, and Controls with MSOA
+#          FE, LSOA FE, LSOA FE + district x year FE, and LSOA FE + district
+#          x year FE + calendar-quarter FE.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-10-15
@@ -58,6 +59,7 @@ install_if_missing(required_packages)
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 
 # ==============================================================================
@@ -148,6 +150,7 @@ dat_sales_clean <- sales |>
     !is.na(old_new),
     !is.na(duration)
   ) |>
+  add_district_year() |>
   mutate(
     spill_count_bin = forcats::fct_relevel(spill_count_bin, "0 spills"),
     spill_count_bin = forcats::fct_drop(spill_count_bin),
@@ -224,6 +227,7 @@ dat_rental_clean <- rentals |>
     !is.na(bedrooms),
     !is.na(bathrooms)
   ) |>
+  add_district_year() |>
   mutate(
     spill_count_bin = forcats::fct_relevel(spill_count_bin, "0 spills"),
     spill_count_bin = forcats::fct_drop(spill_count_bin),
@@ -255,26 +259,26 @@ model_sales_count_1b <- fixest::feols(
   vcov = spatial_vcov()
 )
 
-model_sales_count_2 <- fixest::feols(
-  log_price ~ spill_count_bin | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
 model_sales_count_3 <- fixest::feols(
   log_price ~ spill_count_bin + property_type + old_new + duration | lsoa,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
 
-model_sales_count_4 <- fixest::feols(
-  log_price ~ spill_count_bin | msoa,
+model_sales_count_5 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + old_new + duration | msoa,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
 
-model_sales_count_5 <- fixest::feols(
-  log_price ~ spill_count_bin + property_type + old_new + duration | msoa,
+model_sales_count_6 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + old_new + duration | lsoa + lad^year,
+  data = dat_sales_clean,
+  vcov = spatial_vcov()
+)
+
+model_sales_count_7 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + old_new + duration | lsoa + lad^year + quarter,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
@@ -292,26 +296,26 @@ model_rental_count_1b <- fixest::feols(
   vcov = spatial_vcov()
 )
 
-model_rental_count_2 <- fixest::feols(
-  log_price ~ spill_count_bin | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
 model_rental_count_3 <- fixest::feols(
   log_price ~ spill_count_bin + property_type + bedrooms + bathrooms | lsoa,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
 
-model_rental_count_4 <- fixest::feols(
-  log_price ~ spill_count_bin | msoa,
+model_rental_count_5 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + bedrooms + bathrooms | msoa,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
 
-model_rental_count_5 <- fixest::feols(
-  log_price ~ spill_count_bin + property_type + bedrooms + bathrooms | msoa,
+model_rental_count_6 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + bedrooms + bathrooms | lsoa + lad^year,
+  data = dat_rental_clean,
+  vcov = spatial_vcov()
+)
+
+model_rental_count_7 <- fixest::feols(
+  log_price ~ spill_count_bin + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
@@ -335,26 +339,26 @@ model_sales_hrs_1b <- fixest::feols(
   vcov = spatial_vcov()
 )
 
-model_sales_hrs_2 <- fixest::feols(
-  log_price ~ spill_hrs_bin | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
 model_sales_hrs_3 <- fixest::feols(
   log_price ~ spill_hrs_bin + property_type + old_new + duration | lsoa,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
 
-model_sales_hrs_4 <- fixest::feols(
-  log_price ~ spill_hrs_bin | msoa,
+model_sales_hrs_5 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + old_new + duration | msoa,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
 
-model_sales_hrs_5 <- fixest::feols(
-  log_price ~ spill_hrs_bin + property_type + old_new + duration | msoa,
+model_sales_hrs_6 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + old_new + duration | lsoa + lad^year,
+  data = dat_sales_clean,
+  vcov = spatial_vcov()
+)
+
+model_sales_hrs_7 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + old_new + duration | lsoa + lad^year + quarter,
   data = dat_sales_clean,
   vcov = spatial_vcov()
 )
@@ -372,26 +376,26 @@ model_rental_hrs_1b <- fixest::feols(
   vcov = spatial_vcov()
 )
 
-model_rental_hrs_2 <- fixest::feols(
-  log_price ~ spill_hrs_bin | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
 model_rental_hrs_3 <- fixest::feols(
   log_price ~ spill_hrs_bin + property_type + bedrooms + bathrooms | lsoa,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
 
-model_rental_hrs_4 <- fixest::feols(
-  log_price ~ spill_hrs_bin | msoa,
+model_rental_hrs_5 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + bedrooms + bathrooms | msoa,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
 
-model_rental_hrs_5 <- fixest::feols(
-  log_price ~ spill_hrs_bin + property_type + bedrooms + bathrooms | msoa,
+model_rental_hrs_6 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + bedrooms + bathrooms | lsoa + lad^year,
+  data = dat_rental_clean,
+  vcov = spatial_vcov()
+)
+
+model_rental_hrs_7 <- fixest::feols(
+  log_price ~ spill_hrs_bin + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
   data = dat_rental_clean,
   vcov = spatial_vcov()
 )
@@ -423,27 +427,28 @@ panels_count <- list(
   "House Sales" = list(
     "(1)" = model_sales_count_1,
     "(2)" = model_sales_count_1b,
-    "(3)" = model_sales_count_4,
-    "(4)" = model_sales_count_5,
-    "(5)" = model_sales_count_2,
-    "(6)" = model_sales_count_3
+    "(3)" = model_sales_count_5,
+    "(4)" = model_sales_count_3,
+    "(5)" = model_sales_count_6,
+    "(6)" = model_sales_count_7
   ),
   "House Rentals" = list(
     "(7)" = model_rental_count_1,
     "(8)" = model_rental_count_1b,
-    "(9)" = model_rental_count_4,
-    "(10)" = model_rental_count_5,
-    "(11)" = model_rental_count_2,
-    "(12)" = model_rental_count_3
+    "(9)" = model_rental_count_5,
+    "(10)" = model_rental_count_3,
+    "(11)" = model_rental_count_6,
+    "(12)" = model_rental_count_7
   )
 )
 
 # Add rows for fixed effects and controls
 add_rows <- tibble::tribble(
   ~term                , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)`, ~`(11)`, ~`(12)`,
-  "Property controls"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  ,
-  "Location FE"        , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" ,
-  "Time FE"            , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"
+  "Property controls"        , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  ,
+  "Location FE"              , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" ,
+  "Time FE"                  , "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter", "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter",
+  "District $\\times$ year FE", "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"  , "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"
 )
 attr(add_rows, "position") <- "coef_end"
 
@@ -457,6 +462,7 @@ table_latex_count <- modelsummary::modelsummary(
   panels_count,
   shape = "cbind",
   output = "latex",
+  escape = FALSE,
   estimate = "{estimate}{stars}",
   statistic = "({std.error})",
   stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
@@ -497,18 +503,18 @@ panels_hrs <- list(
   "House Sales" = list(
     "(1)" = model_sales_hrs_1,
     "(2)" = model_sales_hrs_1b,
-    "(3)" = model_sales_hrs_4,
-    "(4)" = model_sales_hrs_5,
-    "(5)" = model_sales_hrs_2,
-    "(6)" = model_sales_hrs_3
+    "(3)" = model_sales_hrs_5,
+    "(4)" = model_sales_hrs_3,
+    "(5)" = model_sales_hrs_6,
+    "(6)" = model_sales_hrs_7
   ),
   "House Rentals" = list(
     "(7)" = model_rental_hrs_1,
     "(8)" = model_rental_hrs_1b,
-    "(9)" = model_rental_hrs_4,
-    "(10)" = model_rental_hrs_5,
-    "(11)" = model_rental_hrs_2,
-    "(12)" = model_rental_hrs_3
+    "(9)" = model_rental_hrs_5,
+    "(10)" = model_rental_hrs_3,
+    "(11)" = model_rental_hrs_6,
+    "(12)" = model_rental_hrs_7
   )
 )
 
@@ -522,6 +528,7 @@ table_latex_hrs <- modelsummary::modelsummary(
   panels_hrs,
   shape = "cbind",
   output = "latex",
+  escape = FALSE,
   estimate = "{estimate}{stars}",
   statistic = "({std.error})",
   stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
