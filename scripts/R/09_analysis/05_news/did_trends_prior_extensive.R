@@ -57,6 +57,8 @@ source(
   local = TRUE
 )
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared cross-radius robustness-table builder
 source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.R"))
 
