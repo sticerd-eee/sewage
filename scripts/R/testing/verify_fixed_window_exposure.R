@@ -24,74 +24,72 @@
 #
 # ==============================================================================
 
-suppressPackageStartupMessages({
-  library(arrow)
-  library(data.table)
-  library(dplyr)
-  library(here)
-})
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required. Install project dependencies with `rv sync`.",
+    call. = FALSE
+  )
+}
 
-LOG_FILE <- here::here("output", "log", "verify_fixed_window_exposure.log")
-REPORT_PATH <- here::here(
-  "scripts", "R", "testing", "output", "fixed_window_exposure_by_year.csv"
-)
-RADIUS <- 250L
-WINDOW_DAYS <- 365L
-COLUMNS <- c(
-  "n_days_in_window", "spill_hrs", "n_spill_sites", "spill_count",
-  "mean_distance", "min_distance", "has_missing_site",
-  "spill_count_weekly_avg"
-)
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 
-MARKETS <- list(
-  sale = list(
-    id = "house_id",
-    builder = file.path(
-      "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_sale.R"
-    ),
-    fixed = here::here("data", "processed", "cross_section", "sales", "prior_12m_to_sale"),
-    prior = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+REQUIRED_PACKAGES <- c("arrow", "data.table", "dplyr", "here", "logger")
+
+check_required_packages(REQUIRED_PACKAGES)
+
+CONFIG <- list(
+  log_file = here::here("output", "log", "verify_fixed_window_exposure.log"),
+  report_path = here::here(
+    "scripts", "R", "testing", "output", "fixed_window_exposure_by_year.csv"
   ),
-  rental = list(
-    id = "rental_id",
-    builder = file.path(
-      "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_rental.R"
+  radius = 250L,
+  window_days = 365L,
+  columns = c(
+    "n_days_in_window", "spill_hrs", "n_spill_sites", "spill_count",
+    "mean_distance", "min_distance", "has_missing_site",
+    "spill_count_weekly_avg"
+  ),
+  markets = list(
+    sale = list(
+      id = "house_id",
+      builder = here::here(
+        "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_sale.R"
+      ),
+      fixed = here::here(
+        "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
+      ),
+      prior = here::here(
+        "data", "processed", "cross_section", "sales", "prior_to_sale"
+      )
     ),
-    fixed = here::here("data", "processed", "cross_section", "rentals", "prior_12m_to_rental"),
-    prior = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    rental = list(
+      id = "rental_id",
+      builder = here::here(
+        "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_rental.R"
+      ),
+      fixed = here::here(
+        "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
+      ),
+      prior = here::here(
+        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      )
+    )
   )
 )
 
-dir.create(dirname(LOG_FILE), recursive = TRUE, showWarnings = FALSE)
-dir.create(dirname(REPORT_PATH), recursive = TRUE, showWarnings = FALSE)
-log_con <- file(LOG_FILE, open = "wt")
-say <- function(...) {
-  line <- paste0(...)
-  cat(line, "\n")
-  writeLines(line, log_con)
-}
-check <- function(condition, label) {
-  if (!isTRUE(condition)) {
-    say("FAIL: ", label)
-    close(log_con)
-    stop(label, call. = FALSE)
-  }
-  say("PASS: ", label)
-}
-
 read_radius <- function(path, id, exposed_only = TRUE) {
   dataset <- arrow::open_dataset(path) |>
-    dplyr::filter(.data$radius == RADIUS)
+    dplyr::filter(.data$radius == CONFIG$radius)
   if (exposed_only) {
     dataset <- dplyr::filter(dataset, .data$n_spill_sites > 0)
   }
   result <- dataset |>
-    dplyr::select(dplyr::all_of(c(id, COLUMNS))) |>
+    dplyr::select(dplyr::all_of(c(id, CONFIG$columns))) |>
     dplyr::collect() |>
     as.data.frame() |>
     data.table::as.data.table()
   data.table::setnames(result, id, "transaction_id")
-  data.table::setkey(result, transaction_id)
+  data.table::setkeyv(result, "transaction_id")
   result
 }
 
@@ -115,7 +113,7 @@ transaction_year <- function(n_days_in_window) {
 
 uncapped_build <- function(spec) {
   builder_env <- new.env(parent = globalenv())
-  sys.source(here::here(spec$builder), envir = builder_env)
+  sys.source(spec$builder, envir = builder_env)
   config <- builder_env$CONFIG
   config$window_days <- Inf
   config$output_path <- file.path(tempfile("uncapped-"), basename(spec$fixed))
@@ -125,9 +123,7 @@ uncapped_build <- function(spec) {
   config$output_path
 }
 
-year_reports <- list()
-for (market in names(MARKETS)) {
-  spec <- MARKETS[[market]]
+verify_market <- function(market, spec, say, check) {
   say("\n==== ", market, " ====")
   fixed <- read_radius(spec$fixed, spec$id, exposed_only = FALSE)
   prior <- read_radius(spec$prior, spec$id)
@@ -143,11 +139,13 @@ for (market in names(MARKETS)) {
     paste0("1. ", market, " site counts and distances are identical")
   )
 
-  short <- fixed$n_days_in_window < WINDOW_DAYS
+  short <- fixed$n_days_in_window < CONFIG$window_days
   check(
     same_values(fixed, prior, short),
-    paste0("2. ", market, " rule (b) equals the prior measure on ", sum(short),
-      " transactions with fewer than 365 days")
+    paste0(
+      "2. ", market, " twelve-month measure equals the prior measure on ",
+      sum(short), " transactions with fewer than 365 days"
+    )
   )
 
   uncapped_path <- uncapped_build(spec)
@@ -155,14 +153,19 @@ for (market in names(MARKETS)) {
   check(
     identical(uncapped$transaction_id, prior$transaction_id) &&
       same_values(uncapped, prior),
-    paste0("3. ", market, " uncapped rebuild reproduces the prior dataset on all ",
-      nrow(uncapped), " transactions")
+    paste0(
+      "3. ", market, " uncapped rebuild reproduces the prior dataset on all ",
+      nrow(uncapped), " transactions"
+    )
   )
   unlink(dirname(uncapped_path), recursive = TRUE)
   rm(uncapped)
 
   check(
-    identical(fixed$n_days_in_window == WINDOW_DAYS, prior$n_days_in_window >= WINDOW_DAYS),
+    identical(
+      fixed$n_days_in_window == CONFIG$window_days,
+      prior$n_days_in_window >= CONFIG$window_days
+    ),
     paste0("4. ", market, " full windows are exactly the transactions from 2022 onward")
   )
   check(
@@ -172,14 +175,22 @@ for (market in names(MARKETS)) {
 
   full_both <- !short & !is.na(fixed$spill_count) & !is.na(prior$spill_count)
   difference <- fixed$spill_count[full_both] - prior$spill_count[full_both]
-  say("6. ", market, " 12-month minus prior spill_count on ", sum(full_both),
-    " full-window transactions measured under both")
-  say("   quantiles (0, 1, 5, 25, 50, 75, 95, 99, 100%): ",
-    paste(round(quantile(difference, c(0, .01, .05, .25, .5, .75, .95, .99, 1)), 3),
-      collapse = ", "))
-  say("   negative: ", sum(difference < 0), ", zero: ", sum(difference == 0),
+  say(
+    "6. ", market, " 12-month minus prior spill_count on ", sum(full_both),
+    " full-window transactions measured under both"
+  )
+  say(
+    "   quantiles (0, 1, 5, 25, 50, 75, 95, 99, 100%): ",
+    paste(
+      round(stats::quantile(difference, c(0, .01, .05, .25, .5, .75, .95, .99, 1)), 3),
+      collapse = ", "
+    )
+  )
+  say(
+    "   negative: ", sum(difference < 0), ", zero: ", sum(difference == 0),
     ", positive: ", sum(difference > 0), ", largest positive: ",
-    if (any(difference > 0)) max(difference) else 0)
+    if (any(difference > 0)) max(difference) else 0
+  )
 
   by_year <- data.table::data.table(
     market = market,
@@ -194,15 +205,42 @@ for (market in names(MARKETS)) {
     measured_12m = sum(fixed_measured),
     measured_12m_only = sum(fixed_measured & !prior_measured),
     mean_prior = mean(prior_rate, na.rm = TRUE),
-    sd_prior = sd(prior_rate, na.rm = TRUE),
+    sd_prior = stats::sd(prior_rate, na.rm = TRUE),
     mean_12m = mean(fixed_rate, na.rm = TRUE),
-    sd_12m = sd(fixed_rate, na.rm = TRUE)
+    sd_12m = stats::sd(fixed_rate, na.rm = TRUE)
   ), by = .(market, year)][order(year)]
   say("7. ", market, " by transaction year")
-  say(paste(capture.output(print(by_year, digits = 4)), collapse = "\n"))
-  year_reports[[market]] <- by_year
+  say(paste(utils::capture.output(print(by_year, digits = 4)), collapse = "\n"))
+  by_year
 }
 
-data.table::fwrite(data.table::rbindlist(year_reports), REPORT_PATH)
-say("\nAll stopping checks passed. Year report: ", REPORT_PATH)
-close(log_con)
+main <- function() {
+  dir.create(dirname(CONFIG$log_file), recursive = TRUE, showWarnings = FALSE)
+  dir.create(dirname(CONFIG$report_path), recursive = TRUE, showWarnings = FALSE)
+  log_con <- file(CONFIG$log_file, open = "wt")
+  on.exit(close(log_con), add = TRUE)
+
+  say <- function(...) {
+    line <- paste0(...)
+    cat(line, "\n")
+    writeLines(line, log_con)
+  }
+  check <- function(condition, label) {
+    if (!isTRUE(condition)) {
+      say("FAIL: ", label)
+      stop(label, call. = FALSE)
+    }
+    say("PASS: ", label)
+  }
+
+  year_reports <- lapply(names(CONFIG$markets), function(market) {
+    verify_market(market, CONFIG$markets[[market]], say, check)
+  })
+
+  data.table::fwrite(data.table::rbindlist(year_reports), CONFIG$report_path)
+  say("\nAll stopping checks passed. Year report: ", CONFIG$report_path)
+
+  invisible(year_reports)
+}
+
+if (sys.nframe() == 0L) main()

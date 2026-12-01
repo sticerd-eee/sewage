@@ -43,7 +43,7 @@ assert_identical <- function(actual, expected, message) {
 utc <- function(x) as.POSIXct(x, tz = "UTC")
 data_start <- utc("2021-01-01 00:00:00")
 
-# Window start and day cap ------------------------------------------------------
+# Window start and day cap -----------------------------------------------------
 
 ledger <- data.table(
   transaction_id = c("a", "b"),
@@ -75,7 +75,7 @@ assert_identical(
   "An uncapped window leaves n_days_in_window unchanged."
 )
 
-# Clipping and the 12/24 count --------------------------------------------------
+# Clipping and the 12/24 count -------------------------------------------------
 
 window_open <- utc("2022-03-01 00:00:00")
 clip_pairs <- data.table(
@@ -109,7 +109,7 @@ assert_identical(
   "A pair without events in its window is a measured zero."
 )
 
-# Completeness over the window years --------------------------------------------
+# Completeness over the window years -------------------------------------------
 
 flag_crosswalk <- tidyr::expand_grid(site_id = 1:6, year = 2021:2024) |>
   mutate(
@@ -175,7 +175,7 @@ assert_identical(
   "A window ending on 1 January 2023 needs the 2022 record only."
 )
 
-# Uncapped equivalence with the prior engine ------------------------------------
+# Uncapped equivalence with the prior engine -----------------------------------
 
 write_engine_fixture <- function(root) {
   event_dir <- file.path(root, "matched_events_annual_data")
@@ -333,7 +333,7 @@ assert_true(
   "With window_days = Inf and complete records the chunk must reproduce the engine's measured values."
 )
 
-# Twelve-month build and publication --------------------------------------------
+# Twelve-month build and publication -------------------------------------------
 
 output_path <- file.path(tempfile("fixed-window-publish-"), "prior_12m_to_sale")
 dir.create(dirname(output_path))

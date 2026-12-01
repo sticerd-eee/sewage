@@ -258,8 +258,10 @@ fixed_window_validate_stage <- function(path, schema, radii, expected_rows,
     dplyr::collect() |>
     dplyr::pull(.data$max_days)
   if (max_days > window_days) {
-    stop("Published rows exceed the window length of ", window_days, " days.",
-      call. = FALSE)
+    stop(
+      "Published rows exceed the window length of ", window_days, " days.",
+      call. = FALSE
+    )
   }
   invisible(TRUE)
 }
@@ -298,15 +300,20 @@ build_fixed_window_exposure <- function(config) {
   written_rows <- 0
   for (chunk_index in seq_along(starts)) {
     started_at <- proc.time()[["elapsed"]]
-    end <- min(starts[[chunk_index]] + as.integer(config$chunk_size) - 1L,
-      length(transaction_ids))
+    end <- min(
+      starts[[chunk_index]] + as.integer(config$chunk_size) - 1L,
+      length(transaction_ids)
+    )
     chunk_ids <- transaction_ids[starts[[chunk_index]]:end]
     chunk <- fixed_window_radius_chunk(chunk_ids, data)
     key <- c(data$contract$id, "radius")
     if (nrow(chunk) != length(chunk_ids) * length(radii) ||
         anyDuplicated(chunk[, ..key])) {
-      stop("Fixed-window chunk ", chunk_index, " does not have one row per ",
-        "transaction and radius.", call. = FALSE)
+      stop(
+        "Fixed-window chunk ", chunk_index, " does not have one row per ",
+        "transaction and radius.",
+        call. = FALSE
+      )
     }
     prior_exposure_write_chunk(chunk, stage_path, chunk_index)
     written_rows <- written_rows + nrow(chunk)

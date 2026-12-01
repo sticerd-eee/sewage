@@ -231,7 +231,7 @@ estimate_specs <- function(data, market, specs) {
     fixed_effects <- CONFIG$spec_fixed_effects[[spec]]
     if (nzchar(fixed_effects)) rhs <- paste(rhs, "|", fixed_effects)
     model <- fixest::feols(
-      as.formula(paste("log_price ~", rhs)),
+      stats::as.formula(paste("log_price ~", rhs)),
       data = data,
       vcov = spatial_vcov()
     )
@@ -271,12 +271,12 @@ table_note <- function(table) {
 
 write_hedonic_table <- function(table, models) {
   n <- length(table$specs)
-  sales_models <- setNames(models$sale, sprintf("(%d)", seq_len(n)))
-  rental_models <- setNames(models$rental, sprintf("(%d)", n + seq_len(n)))
+  sales_models <- stats::setNames(models$sale, sprintf("(%d)", seq_len(n)))
+  rental_models <- stats::setNames(models$rental, sprintf("(%d)", n + seq_len(n)))
   add_rows <- tibble::as_tibble(
     c(
       list(term = names(table$rows)),
-      setNames(
+      stats::setNames(
         lapply(seq_len(2 * n), function(column) {
           vapply(table$rows, function(row) row[(column - 1L) %% n + 1L], character(1))
         }),
@@ -313,8 +313,10 @@ write_hedonic_table <- function(table, models) {
     label = paste0("tbl:", gsub("_", "-", table$file)),
     notes = table_note(table)
   )
-  writeLines(latex, file.path(CONFIG$output_dir, paste0(table$file, ".tex")))
-  cat("  Wrote:", paste0(table$file, ".tex"), "\n")
+  path <- file.path(CONFIG$output_dir, paste0(table$file, ".tex"))
+  dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
+  writeLines(latex, path)
+  cat(sprintf("LaTeX table exported to: %s\n", path))
 }
 
 
