@@ -383,28 +383,6 @@ standardise_rental_estimation_data <- function(data) {
   out
 }
 
-#' Add the local authority district and calendar year
-#'
-#' District is taken from the LSOA name, which ends in a three-digit number and
-#' a letter after the district name.
-#'
-#' @param data Tibble with character `lsoa` and `month_id` columns.
-#' @return Tibble with `lad` and `year` columns added.
-add_district_year <- function(data) {
-  district_pattern <- " [0-9]{3}[A-Z]$"
-  unmatched <- unique(data$lsoa[!grepl(district_pattern, data$lsoa)])
-  if (length(unmatched) > 0L) {
-    stop("LSOA names without a district: ", paste(unmatched, collapse = ", "),
-         call. = FALSE)
-  }
-
-  data |>
-    dplyr::mutate(
-      lad = sub(district_pattern, "", .data$lsoa),
-      year = 2021L + (.data$month_id - 1L) %/% 12L
-    )
-}
-
 #' Print a compact near/far sample summary
 #'
 #' @param data Tibble used in estimation.
