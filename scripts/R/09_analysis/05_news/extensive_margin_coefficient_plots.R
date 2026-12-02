@@ -62,6 +62,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 news_utils <- new.env(parent = globalenv())
@@ -145,10 +147,11 @@ comparison_specs <- tibble::tribble(
   "500_vs_500_2000",    "0-500m vs 500-2000m",     0,  500,  500,  2000
 )
 
+time_label <- tolower(time_fe_label())
 spec_grid <- tibble::tribble(
-  ~spec_id,                ~spec_label,                         ~controls, ~fe_unit,
-  "msoa_quarter_controls", "MSOA + year-quarter FE + controls", TRUE,      "msoa",
-  "lsoa_quarter_controls", "LSOA + year-quarter FE + controls", TRUE,      "lsoa"
+  ~spec_id,                ~spec_label,                                     ~controls, ~fe_unit,
+  "msoa_quarter_controls", paste("MSOA +", time_label, "FE + controls"), TRUE,      "msoa",
+  "lsoa_quarter_controls", paste("LSOA +", time_label, "FE + controls"), TRUE,      "lsoa"
 )
 
 
@@ -406,6 +409,7 @@ prepare_market_data <- function(market, peak_qtr_id, articles) {
         ),
       by = "qtr_id"
     ) |>
+    add_calendar_quarter() |>
     dplyr::mutate(
       post   = as.integer(.data$qtr_id >= peak_qtr_id),
       market = market
@@ -444,16 +448,16 @@ build_formula <- function(family, spec_row, market) {
   rhs <- c("near_bin")
 
   if (family == "post") {
-    rhs <- c(rhs, "near_bin:post")
+    rhs <- c(rhs, "post", "near_bin:post")
   } else if (family == "articles") {
-    rhs <- c(rhs, "near_bin:log_cumulative_articles")
+    rhs <- c(rhs, "log_cumulative_articles", "near_bin:log_cumulative_articles")
   }
 
   rhs <- c(rhs, controls)
   rhs_text <- paste(rhs, collapse = " + ")
 
   stats::as.formula(
-    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + qtr_id")
+    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + {time_fe()}")
   )
 }
 
@@ -468,7 +472,7 @@ required_vars_for_family <- function(family, spec_row, market) {
     vars <- c(vars, controls_for_market(market))
   }
   if (spec_row$fe_unit != "none") {
-    vars <- c(vars, spec_row$fe_unit, "qtr_id")
+    vars <- c(vars, spec_row$fe_unit, all.vars(stats::as.formula(paste("~", time_fe()))))
   }
   unique(vars)
 }

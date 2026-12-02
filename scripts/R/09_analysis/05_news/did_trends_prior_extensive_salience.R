@@ -29,6 +29,7 @@ source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "rio", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "05_news",
                   "extensive_margin_news_utils.R"), local = TRUE)
@@ -90,6 +91,7 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
   )
   data <- build_extensive_margin_sample(transactions, nearest, spec$id, CONFIG$comparison) |>
     dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
+    add_calendar_quarter() |>
     dplyr::mutate(log_price = log(.data[[spec$price]])) |>
     dplyr::filter(
       is.finite(.data$log_price), is.finite(.data[[CONFIG$attention]]),
@@ -117,7 +119,7 @@ fit_salience_extensive <- function(
     "property_type + bedrooms + bathrooms"
   term <- paste0("near_bin:", attention)
   formula <- stats::as.formula(paste(
-    "log_price ~ near_bin +", term, "+", controls, "| lsoa + qtr_id"
+    "log_price ~ near_bin +", attention, "+", term, "+", controls, "| lsoa +", time_fe()
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
@@ -140,7 +142,9 @@ estimate_groups <- function(data, market) {
   counts$n_removed_by_estimator <- counts$n_estimation - counts$nobs
   results <- dplyr::bind_rows(lapply(names(models), function(group) {
     salience_group_results(models[[group]]) |>
-      dplyr::filter(.data$term %in% c("near_bin", paste0("near_bin:", CONFIG$attention))) |>
+      dplyr::filter(.data$term %in% c(
+        "near_bin", paste0("near_bin:", CONFIG$attention), CONFIG$attention
+      )) |>
       dplyr::mutate(market = .env$market, group = .env$group, .before = 1L)
   }))
   list(models = models, counts = counts, results = results)
@@ -154,6 +158,7 @@ estimate_groups <- function(data, market) {
 export_table <- function(result) {
   coefficient_map <- c(near_bin = "Near bin")
   coefficient_map[paste0("near_bin:", CONFIG$attention)] <- "{Near bin \\\\ $\\times$ Post}"
+  coefficient_map[CONFIG$attention] <- "Post"
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between proximity to sewage ",
     "overflows, public attention, and property values, estimated separately within each ",

@@ -57,6 +57,8 @@ install_if_missing <- function(packages) {
 }
 install_if_missing(required_packages)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
@@ -180,9 +182,8 @@ run_for_radius <- function(RAD) {
       !is.na(post),
       is.finite(log_price)
     ) |>
+    add_district_year() |>
     mutate(
-      lad = sub(" [0-9]{3}[A-Z]$", "", lsoa),
-      year = 2021L + (month_id - 1L) %/% 12L,
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type),
@@ -190,7 +191,6 @@ run_for_radius <- function(RAD) {
       duration = forcats::fct_drop(duration)
     )
 
-  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", dat$lsoa)))
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
   cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
               PEAK_QTR_ID, sum(dat$post == 0)))
@@ -241,15 +241,13 @@ run_for_radius <- function(RAD) {
       !is.na(post),
       is.finite(log_price)
     ) |>
+    add_district_year() |>
     mutate(
-      lad = sub(" [0-9]{3}[A-Z]$", "", lsoa),
-      year = 2021L + (month_id - 1L) %/% 12L,
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type)
     )
 
-  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", dat_rental$lsoa)))
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
   cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
               PEAK_QTR_ID, sum(dat_rental$post == 0)))
@@ -285,32 +283,32 @@ run_for_radius <- function(RAD) {
   )
   cat("  Sales Model 1b (controls, no FE) estimated\n")
 
-  # Model 3: MSOA + Year-quarter FE + property controls
+  # Model 3: MSOA + time FE + property controls
   model_sale_3 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + old_new + duration | msoa + qtr_id,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + old_new + duration | msoa + .[time_fe()],
     data = dat,
     vcov = spatial_vcov()
   )
-  cat("  Sales Model 3 (MSOA FE + year-quarter FE + controls) estimated\n")
+  cat("  Sales Model 3 (MSOA FE + time FE + controls) estimated\n")
 
-  # Model 5: LSOA + Year-quarter FE + property controls
+  # Model 5: LSOA + time FE + property controls
   model_sale_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + old_new + duration | lsoa + qtr_id,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + old_new + duration | lsoa + .[time_fe()],
     data = dat,
     vcov = spatial_vcov()
   )
-  cat("  Sales Model 5 (LSOA FE + year-quarter FE + controls) estimated\n")
+  cat("  Sales Model 5 (LSOA FE + time FE + controls) estimated\n")
 
-  # Model 6: LSOA + Year-quarter FE + district x year FE + property controls
+  # Model 6: LSOA + time FE + district x year FE + property controls
   model_sale_6 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + old_new + duration | lsoa + qtr_id + lad^year,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + old_new + duration | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
     data = dat,
     vcov = spatial_vcov()
   )
-  cat("  Sales Model 6 (LSOA FE + year-quarter FE + district x year FE + controls) estimated\n")
+  cat("  Sales Model 6 (LSOA FE + time FE + district x year FE + controls) estimated\n")
 
   # Rental models -------------------------------------------------------------
 
@@ -331,32 +329,32 @@ run_for_radius <- function(RAD) {
   )
   cat("  Rental Model 1b (controls, no FE) estimated\n")
 
-  # Model 3: MSOA + Year-quarter FE + property controls
+  # Model 3: MSOA + time FE + property controls
   model_rent_3 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + bedrooms + bathrooms | msoa + qtr_id,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + bedrooms + bathrooms | msoa + .[time_fe()],
     data = dat_rental,
     vcov = spatial_vcov()
   )
-  cat("  Rental Model 3 (MSOA FE + year-quarter FE + controls) estimated\n")
+  cat("  Rental Model 3 (MSOA FE + time FE + controls) estimated\n")
 
-  # Model 5: LSOA + Year-quarter FE + property controls
+  # Model 5: LSOA + time FE + property controls
   model_rent_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + bedrooms + bathrooms | lsoa + qtr_id,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
     data = dat_rental,
     vcov = spatial_vcov()
   )
-  cat("  Rental Model 5 (LSOA FE + year-quarter FE + controls) estimated\n")
+  cat("  Rental Model 5 (LSOA FE + time FE + controls) estimated\n")
 
-  # Model 6: LSOA + Year-quarter FE + district x year FE + property controls
+  # Model 6: LSOA + time FE + district x year FE + property controls
   model_rent_6 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + bedrooms + bathrooms | lsoa + qtr_id + lad^year,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + bedrooms + bathrooms | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
     data = dat_rental,
     vcov = spatial_vcov()
   )
-  cat("  Rental Model 6 (LSOA FE + year-quarter FE + district x year FE + controls) estimated\n")
+  cat("  Rental Model 6 (LSOA FE + time FE + district x year FE + controls) estimated\n")
 
   cat("  Using Conley 1 km SEs\n")
 
@@ -380,8 +378,8 @@ run_for_radius <- function(RAD) {
     "No", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
-    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
+    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
+    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
     "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
     "No", "No", "No", "No", "Yes"
   )
@@ -442,7 +440,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
-  # Return the four preferred models (property controls + MSOA/LSOA FE, year-quarter FE)
+  # Return the four preferred models (property controls + MSOA/LSOA FE, time FE)
   # so the post-loop step can build a cross-radius robustness summary.
   list(
     sale_msoa = model_sale_3, sale_lsoa = model_sale_5,
@@ -467,7 +465,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 cat("\nBuilding cross-radius robustness summary...\n")
 
 custom_notes_summary <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the pre/post Google Trends peak estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Each cell is the coefficient on the interaction between the weekly spill count and the post-peak indicator (equal to one for transactions in or after 2022 Q3, the quarter containing August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and year-quarter fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Observations with incomplete annual reporting within the stated radius (including overflows that stopped reporting and left the register) are excluded. Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the pre/post Google Trends peak estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Each cell is the coefficient on the interaction between the weekly spill count and the post-peak indicator (equal to one for transactions in or after 2022 Q3, the quarter containing August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and ", time_fe_note(), ", estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Observations with incomplete annual reporting within the stated radius (including overflows that stopped reporting and left the register) are excluded. Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 write_radius_robustness_table(

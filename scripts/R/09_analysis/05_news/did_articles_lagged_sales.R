@@ -43,6 +43,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -150,6 +152,7 @@ load_global_transactions <- function() {
       "longitude", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter() |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -167,6 +170,7 @@ load_global_transactions <- function() {
       "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter() |>
     dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
 
   list(sales = sales, rentals = rentals)
@@ -300,14 +304,11 @@ validate_joined_articles <- function(dat) {
 # ==============================================================================
 
 estimate_sales_model <- function(dat) {
-  # The lagged article measure is constant within quarter and its main effect
-  # is absorbed by year-quarter FE. Identification comes from its interaction
-  # with spill exposure. The specification matches model_sale_5 in
-  # did_articles_prior.R.
+  # The specification matches model_sale_5 in did_articles_prior.R.
   fixest::feols(
-    log_price ~ spill_count_weekly_avg +
+    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + old_new + duration | lsoa + qtr_id,
+      property_type + old_new + duration | lsoa + .[time_fe()],
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -315,11 +316,10 @@ estimate_sales_model <- function(dat) {
 }
 
 estimate_rental_model <- function(dat) {
-  # As above, year-quarter FE absorb the article-measure main effect.
   fixest::feols(
-    log_price ~ spill_count_weekly_avg +
+    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + bedrooms + bathrooms | lsoa + qtr_id,
+      property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -574,8 +574,8 @@ export_grid_table <- function(component_results) {
     "The sales Full lag-0 column reports 2021 Q2--2024 Q4; ",
     "rentals use 2021 Q2--2023 Q4 and appear only in the Full ",
     "lag-0 column. All ",
-    "models include property controls, LSOA fixed effects, and year-quarter fixed ",
-    "effects. Year-quarter effects absorb the article-measure main effect. Exposure is ",
+    "models include property controls, LSOA fixed effects, ", time_fe_note(), ", and the ",
+    "article-measure main effect where the time effects do not absorb it. Exposure is ",
     "missing and observations are excluded when annual returns are reported NA ",
     "and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\")
 

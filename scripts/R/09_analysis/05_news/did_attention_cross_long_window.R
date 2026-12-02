@@ -257,7 +257,7 @@ build_window_sample <- function(window, builder, article_measures) {
   )]
   keep <- c(
     if (market == "sales") "house_id" else "rental_id",
-    "log_price", "post", "qtr_id", "year", "event_qtr", "min_distance",
+    "log_price", "post", "qtr_id", "year", "quarter", "event_qtr", "min_distance",
     "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles", "log_articles_4q",
     if (market == "sales") {
       c("property_type", "old_new", "duration")
@@ -354,12 +354,7 @@ model_formula <- function(market, spec) {
     event_year = "near_bin + i(year, near_bin, ref = 2019)",
     # Quarter -1 is 2022 Q2, the quarter before the peak quarter.
     event_quarter = "near_bin + i(event_qtr, near_bin, ref = -1)",
-    # Year-quarter fixed effects absorb the attention main effect.
-    if (spec$location == "none") {
-      paste0("near_bin + ", attention, " + near_bin:", attention)
-    } else {
-      paste0("near_bin + near_bin:", attention)
-    }
+    paste0("near_bin + ", attention, " + near_bin:", attention)
   )
   if (isTRUE(spec$controls)) {
     rhs <- paste(rhs, "+", CONFIG$controls[[market]])
@@ -368,11 +363,18 @@ model_formula <- function(market, spec) {
     rhs <- paste(rhs, "+ near_trend")
   }
 
+  # The event-quarter main effects are the year-quarter effects, so the
+  # quarterly event study keeps them under every time-effect setting.
+  time <- if (spec$measure == "event_quarter") {
+    "qtr_id"
+  } else {
+    time_fe(area_year = spec$location == "lsoa_district")
+  }
   fixed_effects <- switch(
     spec$location,
     none = "",
-    lsoa_district = "| lsoa + qtr_id + lad^year",
-    paste("|", spec$location, "+ qtr_id")
+    lsoa_district = paste("| lsoa +", time, "+ lad^year"),
+    paste("|", spec$location, "+", time)
   )
   stats::as.formula(paste("log_price ~", rhs, fixed_effects))
 }
@@ -418,7 +420,9 @@ fit_window <- function(data, window) {
       coefficients, names(coefficients)[2:5],
       c("estimate", "std_error", "statistic", "p_value")
     )
-    coefficients <- coefficients[grepl("near_bin|near_trend", term)]
+    coefficients <- coefficients[
+      grepl("near_bin|near_trend", term) | term %in% c("post", "log_articles", "log_articles_4q")
+    ]
     coefficients[, `:=`(
       market = market,
       start_year = window$start_year,
@@ -499,19 +503,17 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
     "_msoa_controls_original", "_msoa_controls_trend",
     "_lsoa_controls_original", "_lsoa_controls_trend"
   ))
-  attention_term <- if (measure == "post") "near_bin:post" else "near_bin:log_articles"
-  attention_label <- if (measure == "post") {
-    "Near $\\times$ Post"
-  } else {
-    "Near $\\times$ log(Articles)"
-  }
+  main_term <- if (measure == "post") "post" else "log_articles"
+  attention_term <- paste0("near_bin:", main_term)
+  main_label <- if (measure == "post") "Post" else "log(Articles)"
+  attention_label <- paste("Near $\\times$", main_label)
 
-  cells <- function(start, statistic) {
+  cells <- function(start, statistic, term_name = attention_term) {
     unlist(lapply(c("sales", "rentals"), function(market_name) {
       vapply(specs, function(specification_name) {
         row <- estimates[
           market == market_name & start_year == start &
-            specification == specification_name & term == attention_term
+            specification == specification_name & term == term_name
         ]
         if (nrow(row) == 0L) return("")
         stopifnot(nrow(row) == 1L)
@@ -521,6 +523,7 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
   }
 
   panel <- function(index) {
+    main_estimates <- cells(starts[index], "estimate", main_term)
     c(
       if (index > 1L) "\\midrule",
       if (length(starts) > 1L) {
@@ -531,6 +534,12 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
       },
       table_row(attention_label, cells(starts[index], "estimate")),
       table_row("", cells(starts[index], "std_error")),
+      if (any(main_estimates != "")) {
+        c(
+          table_row(main_label, main_estimates),
+          table_row("", cells(starts[index], "std_error", main_term))
+        )
+      },
       table_row("Observations", cells(starts[index], "nobs"))
     )
   }
@@ -549,7 +558,7 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
     "\\midrule",
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    table_row("Year-quarter FE", rep("Yes", 8L)),
+    table_row(paste(time_fe_label(), "FE"), rep("Yes", 8L)),
     "\\bottomrule",
     "\\end{tabular}"
   )
@@ -566,16 +575,14 @@ write_full_trend_table <- function(estimates, measure, file_name) {
     measure, "_", location, "_",
     fifelse(controls, "controls", "no_controls"), "_trend"
   )]
-  attention_term <- if (measure == "cumulative") {
-    "near_bin:log_articles"
+  main_term <- if (measure == "cumulative") "log_articles" else "log_articles_4q"
+  attention_term <- paste0("near_bin:", main_term)
+  main_label <- if (measure == "cumulative") {
+    "$\\log (\\text{Articles})$"
   } else {
-    "near_bin:log_articles_4q"
+    "$\\log (\\text{Articles, 4 quarters})$"
   }
-  attention_label <- if (measure == "cumulative") {
-    "\\shortstack[l]{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}"
-  } else {
-    "\\shortstack[l]{Near bin \\\\ $\\times$ $\\log (\\text{Articles, 4 quarters})$}"
-  }
+  attention_label <- paste0("\\shortstack[l]{Near bin \\\\ $\\times$ ", main_label, "}")
 
   cells <- function(term_name, statistic) {
     unlist(lapply(c("sales", "rentals"), function(market_name) {
@@ -584,6 +591,7 @@ write_full_trend_table <- function(estimates, measure, file_name) {
           market == market_name & start_year == 2014L &
             specification == specification_name & term == term_name
         ]
+        if (term_name == main_term && nrow(row) == 0L) return("")
         stopifnot(nrow(row) == 1L)
         format_cell(row, statistic)
       }, character(1))
@@ -593,6 +601,10 @@ write_full_trend_table <- function(estimates, measure, file_name) {
   location_label <- c(
     none = "No", msoa = "MSOA", lsoa = "LSOA", lsoa_district = "LSOA"
   )[grid$location]
+  time_label <- vapply(grid$location, function(location) {
+    if (location == "none") "No" else time_fe_cell(area_year = location == "lsoa_district")
+  }, character(1), USE.NAMES = FALSE)
+  main_estimates <- cells(main_term, "estimate")
 
   rows <- c(
     "\\begin{tabular}{l*{10}{c}}",
@@ -605,9 +617,12 @@ write_full_trend_table <- function(estimates, measure, file_name) {
     table_row("", cells(attention_term, "std_error")),
     table_row("\\shortstack[l]{Near bin \\\\ $\\times$ trend}", cells("near_trend", "estimate")),
     table_row("", cells("near_trend", "std_error")),
+    if (any(main_estimates != "")) {
+      c(table_row(main_label, main_estimates), table_row("", cells(main_term, "std_error")))
+    },
     table_row("Property controls", rep(fifelse(grid$controls, "Yes", "No"), 2L)),
     table_row("Location FE", rep(location_label, 2L)),
-    table_row("Time FE", rep(fifelse(grid$location == "none", "No", "Year-quarter"), 2L)),
+    table_row("Time FE", rep(time_label, 2L)),
     table_row(
       "District $\\times$ year FE",
       rep(fifelse(grid$location == "lsoa_district", "Yes", "No"), 2L)

@@ -27,6 +27,10 @@ ROW_LABEL_REPLACEMENTS = {
     "Adj. Pseudo R2": r"Adj. Pseudo $R^2$",
 }
 
+BODY_CELL_REPLACEMENTS = {
+    "Year + calendar quarter": r"\shortstack{Year + \\ calendar quarter}",
+}
+
 
 @dataclass(frozen=True)
 class TableSpec:
@@ -387,6 +391,8 @@ def convert_row(row: RowInfo, row_number: int, span_map: dict[tuple[int, int], S
                 colspan = 1
                 alignment = "l" if col_number == 1 else "c"
             content = normalize_cell_content(raw_cell)
+            if col_number > 1:
+                content = BODY_CELL_REPLACEMENTS.get(content, content)
 
         if colspan > 1:
             converted_cells.append(

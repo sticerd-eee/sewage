@@ -45,6 +45,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -144,6 +146,7 @@ prepare_sales_base_sample <- function(comparison) {
     id_col = "house_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter(CONFIG$base_year) |>
     dplyr::mutate(log_price = log(.data$price)) |>
     dplyr::filter(
       !is.na(.data$lsoa),
@@ -190,6 +193,7 @@ prepare_rental_base_sample <- function(comparison) {
     id_col = "rental_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter(CONFIG$base_year) |>
     dplyr::mutate(log_price = log(.data$listing_price)) |>
     dplyr::filter(
       !is.na(.data$lsoa),
@@ -254,12 +258,12 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
       )
     }
 
-    # Year-quarter FE absorbs the quarterly main attention effect; identification
-    # comes from the near-bin interaction. This is unchanged by shifting the
-    # cutoff.
+    # A cut in a first quarter makes Post constant within a year, so its main
+    # effect is absorbed by the time effects and not written.
+    post_term <- if ((expected_cut - 1L) %% 4L == 0L) "" else "post + "
     model_formula <- stats::as.formula(paste0(
-      "log_price ~ near_bin + near_bin:post + ", controls,
-      " | lsoa + qtr_id"
+      "log_price ~ near_bin + ", post_term, "near_bin:post + ", controls,
+      " | lsoa + ", time_fe()
     ))
 
     cat(sprintf(
@@ -311,8 +315,8 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     ~`Sales: lag 4`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", "Year-quarter", "Year-quarter", "Year-quarter",
-    "Year-quarter", "Year-quarter"
+    "Time FE", time_fe_label(), time_fe_label(), time_fe_label(),
+    time_fe_label(), time_fe_label()
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -330,7 +334,7 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     "gaps do not affect classification. The ",
     "rental column is the contemporaneous benchmark; rental lag paths are ",
     "reported in the component results file. All models include property ",
-    "controls, LSOA fixed effects, and year-quarter fixed effects. ",
+    "controls, LSOA fixed effects, and ", time_fe_note(), ". ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -344,7 +348,8 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
     fmt = fmt_table,
     coef_map = c(
-      "near_bin:post" = "{Near bin \\\\ $\\times$ Post}"
+      "near_bin:post" = "{Near bin \\\\ $\\times$ Post}",
+      "post" = "Post"
     ),
     gof_map = gof_map,
     add_rows = add_rows,

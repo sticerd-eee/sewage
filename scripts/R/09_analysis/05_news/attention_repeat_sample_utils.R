@@ -30,13 +30,6 @@ ATTENTION_REPEAT_SAMPLES <- list(
   rentals = list(market = "rentals", rows = 1597619L, properties = 557198L)
 )
 
-# The pruning set nests the other two and only fixes each sample's rows.
-ATTENTION_REPEAT_FIXED_EFFECTS <- list(
-  baseline = "repeat_id + year_quarter + msoa^year",
-  type_year = "repeat_id + year_quarter + msoa^year + type_fixed^year",
-  pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
-)
-
 # Type O is dropped. It is a tiny share of sales and its meaning is unclear.
 ATTENTION_REPEAT_SALES_TYPES <- c("D", "F", "S", "T")
 ATTENTION_REPEAT_RECENT_START <- 2014L
@@ -51,6 +44,14 @@ attention_repeat_panel_env <- local({
   )
   env
 })
+
+# The pruning set nests the other two and only fixes each sample's rows, so it
+# keeps year-quarter effects whatever the time-effect setting.
+ATTENTION_REPEAT_FIXED_EFFECTS <- list(
+  baseline = attention_repeat_panel_env$CONFIG$fixed_effects,
+  type_year = paste(attention_repeat_panel_env$CONFIG$fixed_effects, "+ type_fixed^year"),
+  pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
+)
 
 
 # ==============================================================================

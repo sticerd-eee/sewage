@@ -28,3 +28,19 @@ add_district_year <- function(data) {
       quarter = (month_index %% 12L) %/% 3L + 1L
     )
 }
+
+#' Add the calendar year and calendar quarter
+#'
+#' Year and quarter come from the transaction quarter, indexed from the first
+#' quarter of `base_year`.
+#'
+#' @param data Data frame with a `qtr_id` column.
+#' @param base_year Calendar year of the first transaction quarter.
+#' @return Data frame with `year` and `quarter` (1 to 4) added.
+add_calendar_quarter <- function(data, base_year = 2021L) {
+  data |>
+    dplyr::mutate(
+      year = base_year + (.data$qtr_id - 1L) %/% 4L,
+      quarter = (.data$qtr_id - 1L) %% 4L + 1L
+    )
+}

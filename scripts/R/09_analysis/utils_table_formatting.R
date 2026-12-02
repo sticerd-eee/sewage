@@ -1,8 +1,9 @@
 # ==============================================================================
 # Shared helper: regression table formatting
 # ==============================================================================
-# Centralizes modelsummary precision and the tabularray post-processing used by
-# the analysis scripts.
+# Centralizes modelsummary precision, the tabularray post-processing, the
+# spatial standard errors and the public-attention time effects used by the
+# analysis scripts.
 
 fmt_table <- modelsummary::fmt_decimal(3)
 
@@ -137,4 +138,52 @@ spatial_se_note <- function() {
     "Conley standard errors with a ", SPATIAL_CONLEY_CUTOFF_KM,
     " km cutoff are reported in parentheses."
   )
+}
+
+# ------------------------------------------------------------------------------
+# Public-Attention Time Effects
+# ------------------------------------------------------------------------------
+# SEWAGE_TIME_FE sets how time is absorbed: by year and calendar-quarter effects
+# (calendar_quarter, the default) or by one effect per dated quarter, held in the
+# `period` column (year_quarter). `area_year` marks specifications that already
+# contain an area x year effect, which nests year. See "Year-Quarter" and
+# "Calendar Quarter" in CONCEPTS.md.
+
+time_fe_setting <- function() {
+  setting <- Sys.getenv("SEWAGE_TIME_FE", unset = "calendar_quarter")
+  if (!setting %in% c("year_quarter", "calendar_quarter")) {
+    stop("SEWAGE_TIME_FE must be year_quarter or calendar_quarter.", call. = FALSE)
+  }
+  if (setting != "calendar_quarter" &&
+      grepl("Dropbox|CloudStorage",
+            normalizePath(here::here("output"), mustWork = FALSE))) {
+    stop("SEWAGE_TIME_FE = ", setting, " would write to the shared output folder. ",
+         "Run alternative time effects through ",
+         "scripts/R/09_analysis/run_tools/run_parallel.py.",
+         call. = FALSE)
+  }
+  setting
+}
+
+time_fe <- function(period = "qtr_id", area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return(period)
+  if (area_year) "quarter" else "year + quarter"
+}
+
+time_fe_label <- function(area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return("Year-quarter")
+  if (area_year) "Calendar quarter" else "Year + calendar quarter"
+}
+
+# Table-cell form of the label, stacked on two lines where it is long.
+time_fe_cell <- function(area_year = FALSE) {
+  if (time_fe_setting() == "calendar_quarter" && !area_year) {
+    return("\\shortstack{Year + \\\\ calendar quarter}")
+  }
+  time_fe_label(area_year)
+}
+
+time_fe_note <- function(area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return("year-quarter fixed effects")
+  if (area_year) "calendar-quarter fixed effects" else "year and calendar-quarter fixed effects"
 }
