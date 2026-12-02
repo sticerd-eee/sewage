@@ -3,6 +3,7 @@
 # without the Near trend?
 #
 # Usage: Rscript attention_fe_grid.R <cross|repeat> <sales|rentals>
+# Writes results/<design>_<market>.json in this folder.
 
 suppressPackageStartupMessages({
   library(data.table); library(fixest); library(here)
@@ -28,6 +29,23 @@ load_cross <- function() {
   d <- env$radius_sample(d, env$CONFIG$near_radius)
   d[, `:=`(cq = (qtr_id - 1L) %% 4L + 1L, trend = (qtr_id - env$CONFIG$peak_qtr_id) / 4,
            x = near_bin * log_articles)]
+  # A transaction outside the repeat mapping is a property of its own.
+  id <- if (market == "sales") "house_id" else "rental_id"
+  ids <- d[[id]]
+  mp <- as.data.frame(dplyr::collect(dplyr::filter(dplyr::select(arrow::open_dataset(
+    here("data", "processed", "repeated_transactions", paste0("repeated_", market, ".parquet"))),
+    dplyr::all_of(c(id, "repeat_id"))), .data[[id]] %in% ids)))
+  stopifnot(!anyDuplicated(ids), !anyDuplicated(mp[[id]]), !anyNA(mp$repeat_id))
+  n0 <- nrow(d)
+  rid <- mp$repeat_id[chmatch(ids, mp[[id]])]
+  key <- ifelse(is.na(rid), paste0("t", ids), paste0("r", rid))
+  d[, property := match(key, unique(key))]
+  d[, (id) := NULL]
+  stopifnot(nrow(d) == n0, !anyNA(d$property))
+  cat(sprintf("%s: %s rows, %d not in repeat mapping, %s properties, NA lad/msoa/lsoa %d/%d/%d\n",
+              market, format(n0, big.mark = ","), sum(is.na(rid)), format(max(d$property), big.mark = ","),
+              sum(is.na(d$lad)), sum(is.na(d$msoa)), sum(is.na(d$lsoa))))
+  rm(mp, rid, key, ids); gc()
   d
 }
 
@@ -45,9 +63,9 @@ d <- if (design == "cross") load_cross() else load_repeat()
 
 if (design == "cross") {
   v <- "near_bin:log_articles"
-  rhs <- function(tr) paste(
+  rhs <- function(tr, ab) paste(
     "near_bin + log_articles + near_bin:log_articles +", env$CONFIG$controls[[market]],
-    if (tr) "+ trend + near_trend"
+    if (tr && !ab) "+ trend", if (tr) "+ near_trend"
   )
   loc_fe <- c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
   time_fe <- c(
@@ -67,8 +85,9 @@ if (design == "cross") {
   fixef_rm <- "perfect_fit"
 } else {
   v <- "near_bin:log_cumulative_articles"
-  rhs <- function(tr) paste(
-    "near_bin:log_cumulative_articles + log_cumulative_articles", if (tr) "+ trend + near_trend"
+  rhs <- function(tr, ab) paste(
+    "near_bin:log_cumulative_articles + log_cumulative_articles", if (tr && !ab) "+ trend",
+    if (tr) "+ near_trend"
   )
   loc_fe <- c("Year" = "year", "District x year" = "lad^year",
               "MSOA x year" = "msoa^year", "LSOA x year" = "lsoa^year")
@@ -87,6 +106,15 @@ mixed_rows <- function(dd, fs) {
   ok
 }
 
+# The trend is linear in year and calendar quarter, so year-quarter effects, or
+# calendar-quarter effects with any year effect, absorb it.
+absorbs_trend <- function(fs) grepl("qtr_id|year_quarter", fs) || (grepl("cq", fs) && grepl("year", fs))
+unit <- if (design == "repeat") "repeat_id" else "property"
+top_n <- function(q) {
+  cs <- cumsum(sort(q, decreasing = TRUE))
+  vapply(c(0.8, 0.9), function(p) sum(cs < p * cs[length(cs)]) + 1L, integer(1))
+}
+
 pv <- function(m) unname(pvalue(m)[v])
 specs <- CJ(trend = c(TRUE, FALSE), location = names(loc_fe), time = names(time_fe), sorted = FALSE)
 specs <- specs[!mapply(skip, location, time)]
@@ -95,31 +123,44 @@ for (i in seq_len(nrow(specs))) {
   t0 <- Sys.time()
   s <- specs[i]
   fs <- fe_str(loc_fe[[s$location]], time_fe[[s$time]])
-  m <- feols(as.formula(paste("log_price ~", rhs(s$trend), if (fs != "") paste("|", fs))),
-             d, vcov = spatial_vcov(), fixef.rm = fixef_rm, mem.clean = TRUE)
+  ab <- absorbs_trend(fs)
+  fml <- as.formula(paste("log_price ~", rhs(s$trend, ab), if (fs != "") paste("|", fs)))
+  m <- feols(fml, d, vcov = spatial_vcov(), fixef.rm = fixef_rm, mem.clean = TRUE)
   stopifnot(is.null(m$iterations) || all(m$iterations < m$fixef.iter),
             max(abs(colMeans(m$scores))) < 1e-6, v %in% names(coef(m)))
-  dd <- d[obs(m)]
-  r <- if (fs == "") dd$x - mean(dd$x) else
-    resid(feols(as.formula(paste("x ~ 1 |", fs)), dd, fixef.rm = "none"))
+  dd <- d[obs(m), unique(c(all.vars(fml), "x", "near_bin", unit, "msoa")), with = FALSE]
+  others <- setdiff(attr(terms(as.formula(paste("~", rhs(s$trend, ab)))), "term.labels"), c(v, m$collin.var))
+  e <- resid(feols(as.formula(paste("c(x, log_price) ~", if (length(others)) paste(others, collapse = " + ") else 1,
+                                    if (fs != "") paste("|", fs))), dd, fixef.rm = "none", vcov = "iid"))
+  stopifnot(nrow(e) == nrow(dd))
+  r <- e[, 1]; b <- unname(coef(m)[v]); fwl <- abs(sum(r * e[, 2]) / sum(r^2) - b) / unname(se(m)[v])
+  stopifnot(fwl < 1e-4)
+  rm(e)
+  r2 <- r^2
   mixed <- if (fs == "") rep(TRUE, nrow(dd)) else mixed_rows(dd, fs)
+  w <- rowsum(r2, dd[[unit]], reorder = FALSE)[, 1]
+  g <- rowsum(r2, dd$msoa, reorder = FALSE)[, 1]
+  ss_tot <- sum((dd$x - mean(dd$x))^2); nq <- top_n(r2); wq <- top_n(w)
   sr <- summary(m, vcov = "hetero"); sm <- summary(m, cluster = ~msoa); sl <- summary(m, cluster = ~lsoa)
   out[[i]] <- data.frame(
     design = design, panel = if (market == "sales") "Sales" else "Rentals", trend = s$trend,
-    location = s$location, time = s$time, fe = fs, n = nobs(m), coef = unname(coef(m)[v]),
+    location = s$location, time = s$time, fe = fs, n = nobs(m), coef = b,
     se_conley = unname(se(m)[v]), p_conley = pv(m),
     se_robust = unname(se(sr)[v]), p_robust = pv(sr),
     se_msoa = unname(se(sm)[v]), p_msoa = pv(sm),
     se_lsoa = unname(se(sl)[v]), p_lsoa = pv(sl),
-    share_var_left = var(r) / var(dd$x), n_mixed = sum(mixed),
-    properties = if (design == "repeat") uniqueN(dd$repeat_id) else NA,
-    properties_mixed = if (design == "repeat") uniqueN(dd$repeat_id[mixed]) else NA,
-    dropped = paste(m$collin.var, collapse = ", ")
+    share_var_left = sum(r2) / ss_tot, ss_resid = sum(r2), ss_total = ss_tot,
+    n_eff = sum(r2)^2 / sum(r2^2), n_80 = nq[1], n_90 = nq[2],
+    properties = length(w), properties_eff = sum(w)^2 / sum(w^2),
+    properties_80 = wq[1], properties_90 = wq[2],
+    msoas = length(g), msoa_eff = sum(g)^2 / sum(g^2),
+    share_mixed = sum(r2[mixed]) / sum(r2),
+    dropped = paste(c(m$collin.var, if (s$trend && ab) "trend"), collapse = ", ")
   )
-  cat(sprintf("[%d/%d] %s %s | trend %s | %s | %s: %.4f (N %s) %.0fs\n", i, nrow(specs), design,
-              market, s$trend, s$location, s$time, out[[i]]$coef, format(nobs(m), big.mark = ","),
+  cat(sprintf("[%d/%d] %s %s | trend %s | %s | %s: %.4f (N %s, FWL %.1e) %.0fs\n", i, nrow(specs), design,
+              market, s$trend, s$location, s$time, b, format(nobs(m), big.mark = ","), fwl,
               as.numeric(Sys.time() - t0, units = "secs")))
-  rm(m, sr, sm, sl, dd, r, mixed); gc()
+  rm(m, sr, sm, sl, dd, r, r2, w, g, mixed); gc()
 }
 
 res <- do.call(rbind, out)
