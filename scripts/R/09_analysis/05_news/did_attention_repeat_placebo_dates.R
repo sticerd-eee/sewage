@@ -144,7 +144,7 @@ write_table <- function(results) {
                                                 significance_stars(results$p_value))),
     table_row("", sprintf("(\\num{%.3f})", results$std_error)),
     table_row("Property FE", rep("Yes", n_columns)),
-    table_row("Year-month FE", rep("Yes", n_columns)),
+    table_row("Year-quarter FE", rep("Yes", n_columns)),
     table_row("MSOA $\\times$ year FE", rep("Yes", n_columns)),
     table_row("Observations", sprintf("\\num{%d}", as.integer(results$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", results$adj_r2)),

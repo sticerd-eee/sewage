@@ -237,9 +237,8 @@ prepare_lagged_sample <- function(base_sample, articles, lag, common_sample) {
   if (common_sample) {
     base_sample <- restrict_to_common_sample(
       sample = base_sample,
-      start_month_id = CONFIG$article_start_qtr_id,
-      max_lag = CONFIG$max_lag,
-      time_col = "qtr_id"
+      start_qtr_id = CONFIG$article_start_qtr_id,
+      max_lag = CONFIG$max_lag
     )
     stopifnot(min(base_sample$qtr_id) == 6L)
   }
@@ -248,8 +247,7 @@ prepare_lagged_sample <- function(base_sample, articles, lag, common_sample) {
     sample = base_sample,
     articles = articles,
     lag = lag,
-    start_month_id = CONFIG$article_start_qtr_id,
-    time_col = "qtr_id"
+    start_qtr_id = CONFIG$article_start_qtr_id
   )
 
   validate_lagged_articles(dat, lag)

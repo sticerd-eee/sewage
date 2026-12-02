@@ -10,8 +10,8 @@
 #            - sales_recent: 2014-2024 sales of a common property set that
 #              does not depend on whether pre-2014 sales enter the fit.
 #            - rentals: rentals 2014-2023.
-#          Each sample keeps the rows of a fit with property, year-month,
-#          MSOA x year and type x year-month fixed effects, so the baseline
+#          Each sample keeps the rows of a fit with property, year-quarter,
+#          MSOA x year and type x year-quarter fixed effects, so the baseline
 #          and type x year fits use the same rows. Building both sales
 #          samples peaks at about 15 GB of memory.
 #
@@ -32,9 +32,9 @@ ATTENTION_REPEAT_SAMPLES <- list(
 
 # The pruning set nests the other two and only fixes each sample's rows.
 ATTENTION_REPEAT_FIXED_EFFECTS <- list(
-  baseline = "repeat_id + month_index + msoa^year",
-  type_year = "repeat_id + month_index + msoa^year + type_fixed^year",
-  pruning = "repeat_id + month_index + msoa^year + type_fixed^month_index"
+  baseline = "repeat_id + year_quarter + msoa^year",
+  type_year = "repeat_id + year_quarter + msoa^year + type_fixed^year",
+  pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
 )
 
 # Type O is dropped. It is a tiny share of sales and its meaning is unclear.

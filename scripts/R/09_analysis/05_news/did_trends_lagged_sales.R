@@ -66,10 +66,11 @@ source(
 
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
-  lags = c(0L, 3L, 6L, 12L),
+  lags = c(0L, 1L, 2L, 4L),
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
+  sales_end_qtr_id = 16L,
   base_year = 2021L,
   google_trends_sheet = "united_kingdom",
   google_trends_path = here::here(
@@ -123,6 +124,9 @@ load_google_trends_peak <- function() {
     peak_date = as.character(peak_row$Date[[1]]),
     peak_month_id = as.integer(
       (peak_row$Year[[1]] - CONFIG$base_year) * 12L + peak_month
+    ),
+    peak_qtr_id = as.integer(
+      (peak_row$Year[[1]] - CONFIG$base_year) * 4L + (peak_month - 1L) %/% 3L + 1L
     )
   )
 }
@@ -137,7 +141,7 @@ load_global_transactions <- function() {
       .data$month_id <= CONFIG$sales_end_month_id
     ) |>
     dplyr::select(
-      "house_id", "price", "month_id", "lsoa", "msoa", "latitude",
+      "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
       "longitude", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
@@ -154,7 +158,7 @@ load_global_transactions <- function() {
       .data$month_id <= CONFIG$rental_end_month_id
     ) |>
     dplyr::select(
-      "rental_id", "listing_price", "month_id", "lsoa", "msoa",
+      "rental_id", "listing_price", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
     ) |>
     dplyr::collect() |>
@@ -274,48 +278,48 @@ prepare_rental_sample <- function(radius, rentals) {
 # 3. Estimation
 # ==============================================================================
 
-estimate_sales_lag_path <- function(base_sample, peak_month_id, radius) {
+estimate_sales_lag_path <- function(base_sample, peak_qtr_id, radius) {
   models <- vector("list", length(CONFIG$lags))
   names(models) <- paste0("lag_", CONFIG$lags)
 
   for (lag in CONFIG$lags) {
     dat <- base_sample |>
       dplyr::mutate(
-        post = shifted_post_indicator(.data$month_id, peak_month_id, lag)
+        post = shifted_post_indicator(.data$qtr_id, peak_qtr_id, lag)
       )
 
-    expected_cut <- peak_month_id + lag
-    post_months <- sort(unique(dat$month_id[dat$post == 1L]))
-    pre_months <- sort(unique(dat$month_id[dat$post == 0L]))
+    expected_cut <- peak_qtr_id + lag
+    post_quarters <- sort(unique(dat$qtr_id[dat$post == 1L]))
+    pre_quarters <- sort(unique(dat$qtr_id[dat$post == 0L]))
 
     stopifnot(
-      all(dat$post == as.integer(dat$month_id >= expected_cut)),
-      length(post_months) > 0L,
-      min(post_months) == expected_cut,
-      max(pre_months) == expected_cut - 1L
+      all(dat$post == as.integer(dat$qtr_id >= expected_cut)),
+      length(post_quarters) > 0L,
+      min(post_quarters) == expected_cut,
+      max(pre_quarters) == expected_cut - 1L
     )
-    if (lag == 12L) {
-      # The August 2023 cutoff leaves 17 sales post months through Dec 2024.
+    if (lag == 4L) {
+      # The 2023 Q3 cutoff leaves six sales post quarters through 2024 Q4.
       stopifnot(
-        length(post_months) == CONFIG$sales_end_month_id - expected_cut + 1L
+        length(post_quarters) == CONFIG$sales_end_qtr_id - expected_cut + 1L
       )
     }
 
-    # Month FE absorbs the monthly post main effect, so identification comes
-    # only from spill exposure x post. Month FE (not quarter FE) deliberately
-    # matches model_sale_5 in the contemporaneous intensive baseline.
+    # Year-quarter FE absorbs the quarterly post main effect, so identification
+    # comes only from spill exposure x post. It matches model_sale_5 in the
+    # contemporaneous intensive baseline.
     models[[paste0("lag_", lag)]] <- fixest::feols(
       log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-        property_type + old_new + duration | lsoa + month_id,
+        property_type + old_new + duration | lsoa + qtr_id,
       data = dat,
       vcov = spatial_vcov(),
       lean = TRUE
     )
 
     cat(sprintf(
-      "  Sales %dm lag %2d: cut = %d, N = %s, post months = %d\n",
+      "  Sales %dm lag %2d: cut = %d, N = %s, post quarters = %d\n",
       radius, lag, expected_cut, format(nrow(dat), big.mark = ","),
-      length(post_months)
+      length(post_quarters)
     ))
   }
 
@@ -324,21 +328,22 @@ estimate_sales_lag_path <- function(base_sample, peak_month_id, radius) {
   models
 }
 
-estimate_rental_benchmark <- function(base_sample, peak_month_id, radius) {
+estimate_rental_benchmark <- function(base_sample, peak_qtr_id, radius) {
   dat <- base_sample |>
     dplyr::mutate(
-      post = shifted_post_indicator(.data$month_id, peak_month_id, lag = 0L)
+      post = shifted_post_indicator(.data$qtr_id, peak_qtr_id, lag = 0L)
     )
 
   stopifnot(
-    all(dat$post == as.integer(dat$month_id >= peak_month_id)),
-    min(dat$month_id[dat$post == 1L]) == peak_month_id
+    all(dat$post == as.integer(dat$qtr_id >= peak_qtr_id)),
+    min(dat$qtr_id[dat$post == 1L]) == peak_qtr_id
   )
 
-  # As above, the monthly post main effect is absorbed by month fixed effects.
+  # As above, the quarterly post main effect is absorbed by year-quarter fixed
+  # effects.
   model <- fixest::feols(
     log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + bedrooms + bathrooms | lsoa + month_id,
+      property_type + bedrooms + bathrooms | lsoa + qtr_id,
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -346,7 +351,7 @@ estimate_rental_benchmark <- function(base_sample, peak_month_id, radius) {
 
   cat(sprintf(
     "  Rentals %dm contemporaneous benchmark: cut = %d, N = %s\n",
-    radius, peak_month_id, format(nrow(dat), big.mark = ",")
+    radius, peak_qtr_id, format(nrow(dat), big.mark = ",")
   ))
   model
 }
@@ -489,13 +494,13 @@ export_grid_table <- function(component_results, peak_info) {
     "This table is the intensive-margin extension. Cells report the coefficient ",
     "on weekly-average spill count $\\times$ Post. ",
     spatial_se_note(),
-    " Post begins in ", peak_info$peak_date,
-    " (month\\_id ", peak_info$peak_month_id,
-    "); sales lag $L$ shifts that threshold forward by $L$ months. Models use ",
-    "January 2021--December 2024 for sales and January 2021--December 2023 for ",
+    " Post begins in the quarter containing the Google Trends peak in ",
+    peak_info$peak_date, " (qtr\\_id ", peak_info$peak_qtr_id,
+    "); sales lag $L$ shifts that threshold forward by $L$ quarters. Models use ",
+    "2021 Q1--2024 Q4 for sales and 2021 Q1--2023 Q4 for ",
     "rentals, include property controls, LSOA fixed ",
-    "effects, and month fixed effects. Month effects absorb the Post main effect. ",
-    "Lag 12 has 17 sales post months. Rentals are contemporaneous benchmarks ",
+    "effects, and year-quarter fixed effects. Year-quarter effects absorb the Post ",
+    "main effect. Lag 4 has six sales post quarters. Rentals are contemporaneous benchmarks ",
     "only. Exposure is missing and observations are excluded when annual returns ",
     "are reported NA and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\"
   )
@@ -507,7 +512,7 @@ export_grid_table <- function(component_results, peak_info) {
     paste0("\\label{", CONFIG$table_label, "}"),
     "\\begin{tabular}{llcccc}",
     "\\toprule",
-    "Market & Radius & Lag 0 & Lag 3 & Lag 6 & Lag 12 \\\\ ",
+    "Market & Radius & Lag 0 & Lag 1 & Lag 2 & Lag 4 \\\\ ",
     "\\midrule",
     body[1:3],
     "\\addlinespace",
@@ -561,16 +566,16 @@ main <- function() {
   run_news_lag_sanity_checks()
   stopifnot(
     identical(CONFIG$radii, c(250L, 500L, 1000L)),
-    identical(CONFIG$lags, c(0L, 3L, 6L, 12L)),
+    identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
     CONFIG$sales_end_month_id == 48L,
     CONFIG$rental_end_month_id == 36L
   )
 
   peak_info <- load_google_trends_peak()
-  stopifnot(peak_info$peak_month_id == 20L)
+  stopifnot(peak_info$peak_month_id == 20L, peak_info$peak_qtr_id == 7L)
   cat(sprintf(
-    "Google Trends peak: %s (month_id = %d)\n",
-    peak_info$peak_date, peak_info$peak_month_id
+    "Google Trends peak: %s (month_id = %d, qtr_id = %d)\n",
+    peak_info$peak_date, peak_info$peak_month_id, peak_info$peak_qtr_id
   ))
 
   transactions <- load_global_transactions()
@@ -585,10 +590,10 @@ main <- function() {
     rental_base <- prepare_rental_sample(radius, transactions$rentals)
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(
-        sales_base, peak_info$peak_month_id, radius
+        sales_base, peak_info$peak_qtr_id, radius
       ),
       rental_model = estimate_rental_benchmark(
-        rental_base, peak_info$peak_month_id, radius
+        rental_base, peak_info$peak_qtr_id, radius
       )
     )
   }

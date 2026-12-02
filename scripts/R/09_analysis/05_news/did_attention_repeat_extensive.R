@@ -89,13 +89,6 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# Months since the calendar start, with March 1989 = 1 (January 1995 = 71,
-# March 2021 = 385, August 2022 = 402).
-calendar_month_index <- function(dates, start = CONFIG$calendar_start) {
-  origin_year <- as.integer(format(start, "%Y"))
-  as.integer((data.table::year(dates) - origin_year) * 12L + data.table::month(dates))
-}
-
 # Quarterly attention calendar: the stored series holds only months with at
 # least one article, so absent months are zero before the cumulative sum.
 load_attention <- function() {
@@ -138,13 +131,12 @@ load_long_run_lookup <- function(path) {
   lookup
 }
 
-# Repeat panel for one market with the calendar-month and year-quarter indices
-# and the three attention measures attached.
+# Repeat panel for one market with the year-quarter index and the three
+# attention measures attached.
 prepare_analysis_data <- function(market, attention, lookup, comparison) {
   dt <- build_long_run_repeat_panel(MARKETS[[market]], lookup, comparison)
   dt[, `:=`(
-    year = data.table::year(date), month_index = calendar_month_index(date),
-    year_quarter = date_year_quarter(date)
+    year = data.table::year(date), year_quarter = date_year_quarter(date)
   )]
   dt <- attention[dt, on = "year_quarter"]
   if (anyNA(dt$log_cumulative_articles)) {
