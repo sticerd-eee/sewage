@@ -67,8 +67,8 @@ if (design == "cross") {
     "near_bin + log_articles + near_bin:log_articles +", env$CONFIG$controls[[market]],
     if (tr && !ab) "+ trend", if (tr) "+ near_trend"
   )
-  loc_fe <- c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
-  time_fe <- c(
+  loc_terms <- c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
+  time_terms <- c(
     "None" = "", "Year" = "year", "Year + calendar quarter" = "year + cq", "Year-quarter" = "qtr_id",
     "District x year" = "lad^year", "District x year + calendar quarter" = "lad^year + cq",
     "District x year + year-quarter" = "lad^year + qtr_id",
@@ -89,9 +89,9 @@ if (design == "cross") {
     "near_bin:log_cumulative_articles + log_cumulative_articles", if (tr && !ab) "+ trend",
     if (tr) "+ near_trend"
   )
-  loc_fe <- c("Year" = "year", "District x year" = "lad^year",
-              "MSOA x year" = "msoa^year", "LSOA x year" = "lsoa^year")
-  time_fe <- c("None" = "", "Calendar quarter" = "cq", "Year-quarter" = "year_quarter")
+  loc_terms <- c("Year" = "year", "District x year" = "lad^year",
+                 "MSOA x year" = "msoa^year", "LSOA x year" = "lsoa^year")
+  time_terms <- c("None" = "", "Calendar quarter" = "cq", "Year-quarter" = "year_quarter")
   skip <- function(ln, tn) FALSE
   fe_str <- function(l, t) paste(c("repeat_id", l, t)[c("repeat_id", l, t) != ""], collapse = " + ")
   fixef_rm <- "perfect_fit"
@@ -116,13 +116,13 @@ top_n <- function(q) {
 }
 
 pv <- function(m) unname(pvalue(m)[v])
-specs <- CJ(trend = c(TRUE, FALSE), location = names(loc_fe), time = names(time_fe), sorted = FALSE)
+specs <- CJ(trend = c(TRUE, FALSE), location = names(loc_terms), time = names(time_terms), sorted = FALSE)
 specs <- specs[!mapply(skip, location, time)]
 out <- vector("list", nrow(specs))
 for (i in seq_len(nrow(specs))) {
   t0 <- Sys.time()
   s <- specs[i]
-  fs <- fe_str(loc_fe[[s$location]], time_fe[[s$time]])
+  fs <- fe_str(loc_terms[[s$location]], time_terms[[s$time]])
   ab <- absorbs_trend(fs)
   fml <- as.formula(paste("log_price ~", rhs(s$trend, ab), if (fs != "") paste("|", fs)))
   m <- feols(fml, d, vcov = spatial_vcov(), fixef.rm = fixef_rm, mem.clean = TRUE)
