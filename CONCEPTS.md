@@ -220,3 +220,9 @@ The natural log of the cumulative UK Media Article Count for LexisNexis search 1
 
 ### Attention Event Indicators
 Two indicators marking year-quarters after discrete public-attention events, used in the long-run repeat-property regression: one switches on from 2021 Q1, the year-quarter containing March 2021, and the other from 2022 Q3, the year-quarter containing August 2022. Each enters its own regression as an alternative to the Cumulative Article Stock, dating the shift in Public Attention to a single event rather than tracing it continuously.
+
+### Year-Quarter
+A dated quarter, such as 2022 Q3. A year-quarter fixed effect is one effect for each dated quarter.
+
+### Calendar Quarter
+The quarter of the year, 1 to 4, whatever the year. A calendar-quarter fixed effect captures seasonality only, so it enters together with year or area-by-year effects. Contrasts with Year-Quarter.
