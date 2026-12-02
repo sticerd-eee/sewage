@@ -9,7 +9,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-08-20
+# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
@@ -112,8 +112,12 @@ initialise_environment <- function() {
 #'
 #' @param comparison Validated comparison config.
 #' @param peak_info List returned by `load_google_trends_peak()`.
+#' @param post_by_quarter Whether Post starts at the peak quarter rather than
+#'   the peak month.
 #' @return Tibble ready for estimation.
-prepare_sales_analysis_data <- function(comparison, peak_info) {
+prepare_sales_analysis_data <- function(
+  comparison, peak_info, post_by_quarter = FALSE
+) {
   cat("Loading sales transactions...\n")
 
   sales <- load_sales_transactions(CONFIG$sales_path) |>
@@ -139,7 +143,11 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
   ) |>
     mutate(
       log_price = log(.data$price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = if (post_by_quarter) {
+        as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
+      } else {
+        as.integer(.data$month_id >= peak_info$peak_month_id)
+      }
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -177,8 +185,12 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
 #'
 #' @param comparison Validated comparison config.
 #' @param peak_info List returned by `load_google_trends_peak()`.
+#' @param post_by_quarter Whether Post starts at the peak quarter rather than
+#'   the peak month.
 #' @return Tibble ready for estimation.
-prepare_rental_analysis_data <- function(comparison, peak_info) {
+prepare_rental_analysis_data <- function(
+  comparison, peak_info, post_by_quarter = FALSE
+) {
   cat("Loading rental transactions...\n")
 
   rentals <- load_rental_transactions(CONFIG$rental_path) |>
@@ -204,7 +216,11 @@ prepare_rental_analysis_data <- function(comparison, peak_info) {
   ) |>
     mutate(
       log_price = log(.data$listing_price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = if (post_by_quarter) {
+        as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
+      } else {
+        as.integer(.data$month_id >= peak_info$peak_month_id)
+      }
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -260,19 +276,19 @@ estimate_models <- function(dat, dat_rental) {
     ),
     model_sale_3 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | msoa + month_id,
+        property_type + old_new + duration | msoa + qtr_id,
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_5 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | lsoa + month_id,
+        property_type + old_new + duration | lsoa + qtr_id,
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_6 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | lsoa + month_id + lad^year,
+        property_type + old_new + duration | lsoa + qtr_id + lad^year,
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -289,19 +305,19 @@ estimate_models <- function(dat, dat_rental) {
     ),
     model_rent_3 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | msoa + month_id,
+        property_type + bedrooms + bathrooms | msoa + qtr_id,
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_5 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | lsoa + month_id,
+        property_type + bedrooms + bathrooms | lsoa + qtr_id,
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_6 = fixest::feols(
       log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | lsoa + month_id + lad^year,
+        property_type + bedrooms + bathrooms | lsoa + qtr_id + lad^year,
       data = dat_rental,
       vcov = spatial_vcov()
     )
@@ -344,8 +360,8 @@ export_table <- function(models, comparison) {
     "No", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month",
-    "No", "No", "Year-month", "Year-month", "Year-month",
+    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
+    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
     "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
     "No", "No", "No", "No", "Yes"
   )
@@ -366,9 +382,9 @@ export_table <- function(models, comparison) {
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
-    " band. Post is an indicator equal to one for transactions occurring on or ",
-    "after August 2022, the peak month for Google Trends searches and news ",
-    "coverage of sewage spills. Property controls include type (flat, ",
+    " band. Post is an indicator equal to one for transactions occurring in or ",
+    "after 2022 Q3, the quarter containing August 2022, the peak month for Google ",
+    "Trends searches and news coverage of sewage spills. Property controls include type (flat, ",
     "semi-detached, terraced, other), new build status, and tenure for sales; ",
     "and type (bungalow, detached, semi-detached, terraced), bedrooms, and ",
     "bathrooms for rentals. ",
@@ -455,8 +471,12 @@ run_radius_robustness <- function(peak_info) {
 
   models_by_radius <- lapply(ROBUSTNESS_RADII, function(rad) {
     comparison_rad <- build_comparison_for_radius(rad)
-    dat <- prepare_sales_analysis_data(comparison_rad, peak_info)
-    dat_rental <- prepare_rental_analysis_data(comparison_rad, peak_info)
+    dat <- prepare_sales_analysis_data(
+      comparison_rad, peak_info, post_by_quarter = TRUE
+    )
+    dat_rental <- prepare_rental_analysis_data(
+      comparison_rad, peak_info, post_by_quarter = TRUE
+    )
     models <- estimate_models(dat, dat_rental)
     list(
       sale_msoa = models$model_sale_3, sale_lsoa = models$model_sale_5,
@@ -466,7 +486,7 @@ run_radius_robustness <- function(peak_info) {
   names(models_by_radius) <- paste0(ROBUSTNESS_RADII, "m")
 
   custom_notes_summary <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin pre/post Google Trends peak estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and the post-peak indicator (equal to one for transactions on or after August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and month fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin pre/post Google Trends peak estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and the post-peak indicator (equal to one for transactions in or after 2022 Q3, the quarter containing August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and year-quarter fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   write_radius_robustness_table(
@@ -497,8 +517,12 @@ main <- function() {
     base_year = CONFIG$base_year
   )
 
-  dat <- prepare_sales_analysis_data(comparison, peak_info)
-  dat_rental <- prepare_rental_analysis_data(comparison, peak_info)
+  dat <- prepare_sales_analysis_data(
+    comparison, peak_info, post_by_quarter = TRUE
+  )
+  dat_rental <- prepare_rental_analysis_data(
+    comparison, peak_info, post_by_quarter = TRUE
+  )
   models <- estimate_models(dat, dat_rental)
   export_table(models, comparison)
 

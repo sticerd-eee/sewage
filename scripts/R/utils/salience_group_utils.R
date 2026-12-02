@@ -205,7 +205,8 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
       add_rows[[paste(market, group, sep = "_")]] <- c(
         if (all(controls %in% all.vars(model$fml))) "Yes" else "No",
         if ("lsoa" %in% model$fixef_vars) "LSOA" else "No",
-        if ("month_id" %in% model$fixef_vars) "Year-month" else "No"
+        if ("month_id" %in% model$fixef_vars) "Year-month" else
+          if ("qtr_id" %in% model$fixef_vars) "Year-quarter" else "No"
       )
     }
   }

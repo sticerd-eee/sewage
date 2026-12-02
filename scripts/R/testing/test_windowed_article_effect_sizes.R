@@ -106,8 +106,8 @@ other_comparison <- windowed_article_extensive_comparisons[["250 vs 250-1000"]]
 stopifnot(
   basename(extensive_env$extensive_table_path(default_comparison, "Cumulative")) ==
     "did_articles_windowed_prior_extensive_500_vs_1000_2000_cumulative.tex",
-  basename(extensive_env$extensive_table_path(other_comparison, "12m")) ==
-    "did_articles_windowed_prior_extensive_250_vs_250_1000_12m.tex",
+  basename(extensive_env$extensive_table_path(other_comparison, "4q")) ==
+    "did_articles_windowed_prior_extensive_250_vs_250_1000_4q.tex",
   !exists("legacy_extensive_table_path", envir = extensive_env, inherits = FALSE)
 )
 

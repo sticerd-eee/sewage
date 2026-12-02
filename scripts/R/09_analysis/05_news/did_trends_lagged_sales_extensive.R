@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Re-estimate the headline extensive-margin sales specification using
-#          post-peak indicators lagged by 0, 3, 6, and 12 months. The same lag
+#          post-peak indicators lagged by 0, 1, 2, and 4 quarters. The same lag
 #          path for rentals is a secondary placebo; only contemporaneous
 #          rentals appear in the primary table.
 #
@@ -78,8 +78,10 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
+  sales_end_qtr_id = 16L,
+  rental_end_qtr_id = 12L,
   base_year = 2021L,
-  lags = c(0L, 3L, 6L, 12L),
+  lags = c(0L, 1L, 2L, 4L),
   google_trends_sheet = "united_kingdom",
   comparison = list(
     comparison_id = "500_vs_1000_2000",
@@ -214,7 +216,7 @@ prepare_rental_base_sample <- function(comparison) {
 # 4. Estimation
 # ==============================================================================
 
-estimate_lag_path <- function(base_sample, peak_month_id, market) {
+estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
   controls <- switch(
     market,
     sales = "property_type + old_new + duration",
@@ -228,44 +230,45 @@ estimate_lag_path <- function(base_sample, peak_month_id, market) {
   for (lag in CONFIG$lags) {
     dat <- base_sample |>
       dplyr::mutate(
-        post = shifted_post_indicator(.data$month_id, peak_month_id, lag)
+        post = shifted_post_indicator(.data$qtr_id, peak_qtr_id, lag)
       )
 
-    expected_cut <- peak_month_id + lag
-    observed_post_months <- sort(unique(dat$month_id[dat$post == 1L]))
-    observed_pre_months <- sort(unique(dat$month_id[dat$post == 0L]))
+    expected_cut <- peak_qtr_id + lag
+    observed_post_quarters <- sort(unique(dat$qtr_id[dat$post == 1L]))
+    observed_pre_quarters <- sort(unique(dat$qtr_id[dat$post == 0L]))
 
     stopifnot(
-      all(dat$post == as.integer(dat$month_id >= expected_cut)),
-      length(observed_post_months) > 0L,
-      min(observed_post_months) == expected_cut,
-      max(observed_pre_months) == expected_cut - 1L
+      all(dat$post == as.integer(dat$qtr_id >= expected_cut)),
+      length(observed_post_quarters) > 0L,
+      min(observed_post_quarters) == expected_cut,
+      max(observed_pre_quarters) == expected_cut - 1L
     )
-    if (lag == 12L) {
-      market_end_month_id <- if (market == "sales") {
-        CONFIG$sales_end_month_id
+    if (lag == 4L) {
+      market_end_qtr_id <- if (market == "sales") {
+        CONFIG$sales_end_qtr_id
       } else {
-        CONFIG$rental_end_month_id
+        CONFIG$rental_end_qtr_id
       }
       stopifnot(
-        length(observed_post_months) == market_end_month_id - expected_cut + 1L
+        length(observed_post_quarters) == market_end_qtr_id - expected_cut + 1L
       )
     }
 
-    # Month FE absorbs the monthly main attention effect; identification comes
-    # from the near-bin interaction. This is unchanged by shifting the cutoff.
+    # Year-quarter FE absorbs the quarterly main attention effect; identification
+    # comes from the near-bin interaction. This is unchanged by shifting the
+    # cutoff.
     model_formula <- stats::as.formula(paste0(
       "log_price ~ near_bin + near_bin:post + ", controls,
-      " | lsoa + month_id"
+      " | lsoa + qtr_id"
     ))
 
     cat(sprintf(
-      "  %s lag %2d: post starts at month_id %d; N = %s; post months = %d\n",
+      "  %s lag %2d: post starts at qtr_id %d; N = %s; post quarters = %d\n",
       tools::toTitleCase(market),
       lag,
       expected_cut,
       format(nrow(dat), big.mark = ","),
-      length(observed_post_months)
+      length(observed_post_quarters)
     ))
 
     models[[paste0("lag_", lag)]] <- fixest::feols(
@@ -292,9 +295,9 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
 
   table_models <- list(
     "Sales: lag 0" = sales_models$lag_0,
-    "Sales: lag 3" = sales_models$lag_3,
-    "Sales: lag 6" = sales_models$lag_6,
-    "Sales: lag 12" = sales_models$lag_12,
+    "Sales: lag 1" = sales_models$lag_1,
+    "Sales: lag 2" = sales_models$lag_2,
+    "Sales: lag 4" = sales_models$lag_4,
     "Rentals: lag 0" = rental_models$lag_0
   )
 
@@ -304,11 +307,12 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     "adj.r.squared", "Adj. R-squared", 3
   )
   add_rows <- tibble::tribble(
-    ~term, ~`Sales: lag 0`, ~`Sales: lag 3`, ~`Sales: lag 6`,
-    ~`Sales: lag 12`, ~`Rentals: lag 0`,
+    ~term, ~`Sales: lag 0`, ~`Sales: lag 1`, ~`Sales: lag 2`,
+    ~`Sales: lag 4`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", "Year-month", "Year-month", "Year-month", "Year-month", "Year-month"
+    "Time FE", "Year-quarter", "Year-quarter", "Year-quarter",
+    "Year-quarter", "Year-quarter"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -318,15 +322,15 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     "specification. ",
     comparison_note_text(comparison),
     "Post is based on the Google Trends peak in ", peak_info$peak_date,
-    " (month_id ", peak_info$peak_month_id,
-    "); lag $L$ shifts the post threshold forward by $L$ months. Sales use ",
-    "January 2021--December 2024 and rentals use January 2021--December 2023. ",
-    "The lag-12 threshold leaves 17 sales post months but only five rental post ",
-    "months. Treatment is proximity to a mapped overflow, so annual reporting ",
+    " (qtr_id ", peak_info$peak_qtr_id,
+    "); lag $L$ shifts the post threshold forward by $L$ quarters. Sales use ",
+    "2021 Q1--2024 Q4 and rentals use 2021 Q1--2023 Q4. ",
+    "The lag-4 threshold leaves six sales post quarters but only two rental post ",
+    "quarters. Treatment is proximity to a mapped overflow, so annual reporting ",
     "gaps do not affect classification. The ",
     "rental column is the contemporaneous benchmark; rental lag paths are ",
     "reported in the component results file. All models include property ",
-    "controls, LSOA fixed effects, and month fixed effects. ",
+    "controls, LSOA fixed effects, and year-quarter fixed effects. ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -454,7 +458,7 @@ export_effect_sizes <- function(sales_models, rental_models) {
 main <- function() {
   run_news_lag_sanity_checks()
   stopifnot(
-    identical(CONFIG$lags, c(0L, 3L, 6L, 12L)),
+    identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
     CONFIG$sales_end_month_id == 48L,
     CONFIG$rental_end_month_id == 36L,
     identical(
@@ -471,7 +475,7 @@ main <- function() {
     sheet = CONFIG$google_trends_sheet,
     base_year = CONFIG$base_year
   )
-  stopifnot(peak_info$peak_month_id == 20L)
+  stopifnot(peak_info$peak_month_id == 20L, peak_info$peak_qtr_id == 7L)
 
   cat(sprintf(
     "Google Trends peak: %s (month_id = %d)\n",
@@ -483,11 +487,11 @@ main <- function() {
   rental_base <- prepare_rental_base_sample(comparison)
 
   cat("\nEstimating full-sample sales lag path...\n")
-  sales_models <- estimate_lag_path(sales_base, peak_info$peak_month_id, "sales")
+  sales_models <- estimate_lag_path(sales_base, peak_info$peak_qtr_id, "sales")
   cat("\nEstimating full-sample rental placebo lag path...\n")
   rental_models <- estimate_lag_path(
     rental_base,
-    peak_info$peak_month_id,
+    peak_info$peak_qtr_id,
     "rentals"
   )
 

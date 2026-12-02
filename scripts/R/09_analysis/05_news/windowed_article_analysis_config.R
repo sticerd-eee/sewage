@@ -18,6 +18,22 @@ windowed_article_measure_slugs <- c(
   `12m` = "12m"
 )
 
+windowed_article_quarterly_windows <- c(1L, 2L, 4L)
+
+windowed_article_quarterly_salience_cols <- c(
+  Cumulative = "log_cumulative_articles",
+  `1q` = "log_articles_1q",
+  `2q` = "log_articles_2q",
+  `4q` = "log_articles_4q"
+)
+
+windowed_article_quarterly_measure_slugs <- c(
+  Cumulative = "cumulative",
+  `1q` = "1q",
+  `2q` = "2q",
+  `4q` = "4q"
+)
+
 windowed_article_intensive_radii <- c(
   `250m` = 250L,
   `500m` = 500L,

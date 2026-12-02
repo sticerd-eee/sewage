@@ -24,7 +24,7 @@
 #   - output/tables/did_articles_prior_extensive_trend_2014_full.tex
 #   - output/tables/did_articles_prior_extensive_trend_2014.tex
 #   - output/tables/did_trends_prior_extensive_trend_2014.tex
-#   - output/tables/did_articles_12m_prior_extensive_trend_2014_full.tex
+#   - output/tables/did_articles_4q_prior_extensive_trend_2014_full.tex
 #   - output/tables/linear_trends_cross_post_long_run.tex
 #   - output/tables/linear_trends_cross_cumulative_long_run.tex
 #   - output/tables/did_attention_cross_long_window_event_study.csv
@@ -133,54 +133,19 @@ month_id_of <- function(year, month) {
 # 3. Article Measures
 # ==============================================================================
 
-# Cumulative Article Stock. Absent months count as zero.
-build_article_stock <- function() {
-  monthly <- as.data.table(as.data.frame(arrow::read_parquet(
-    CONFIG$article_path,
-    col_select = c("year", "month", "article_count")
-  )))
-  stopifnot(
-    !anyDuplicated(monthly, by = c("year", "month")),
-    !anyNA(monthly$article_count)
-  )
-
-  calendar <- data.table(
-    date = seq(CONFIG$article_start, CONFIG$article_end, by = "month")
-  )
-  calendar[, `:=`(year = year(date), month = month(date))]
-  calendar[monthly, on = .(year, month), articles := i.article_count]
-  calendar[is.na(articles), articles := 0]
-  stopifnot(calendar$articles[[1L]] > 0)
-
-  calendar[, `:=`(
-    month_id = month_id_of(year, month),
-    log_articles = log(cumsum(articles))
-  )]
-  calendar[, .(month_id, log_articles)]
-}
-
-# Log twelve-month Windowed Article Count. Windows with no articles give -Inf
-# and are dropped at estimation.
-build_article_window <- function() {
+# Quarterly Cumulative Article Stock and log four-quarter Windowed Article
+# Count. Windows with no articles give -Inf and are dropped at estimation.
+build_article_measures <- function() {
   utils_env <- new.env(parent = globalenv())
   sys.source(CONFIG$news_utils_path, envir = utils_env, keep.source = FALSE)
 
-  monthly <- as.data.frame(arrow::read_parquet(
+  out <- as.data.table(as.data.frame(utils_env$load_quarterly_articles_data(
     CONFIG$article_path,
-    col_select = c("month_id", "article_count")
-  ))
-  monthly$month_id <- as.integer(monthly$month_id)
-
-  grid <- utils_env$build_windowed_article_grid(
-    monthly,
-    windows = 12L,
-    start_month_id = month_id_of(min(CONFIG$windows$start_year), 1L),
-    end_month_id = month_id_of(max(CONFIG$windows$end_year), 12L)
-  )
-  out <- as.data.table(as.data.frame(
-    utils_env$add_trailing_article_windows(grid, windows = 12L)
-  ))
-  out[, .(month_id, log_articles_12m)]
+    origin = CONFIG$article_start,
+    end = CONFIG$article_end,
+    windows = 4L
+  )))
+  out[, .(qtr_id, log_articles = log_cumulative_articles, log_articles_4q)]
 }
 
 
@@ -202,7 +167,7 @@ transaction_columns <- function(market) {
 
 # One window's builder sample, with transactions read from the long-run
 # history and distances joined from the nearest-site lookup on coordinates.
-build_window_sample <- function(window, builder, article_stock) {
+build_window_sample <- function(window, builder, article_measures) {
   market <- window$market
   start_month_id <- month_id_of(window$start_year, 1L)
   end_month_id <- month_id_of(window$end_year, 12L)
@@ -272,9 +237,9 @@ build_window_sample <- function(window, builder, article_stock) {
 
   comparison <- builder$build_comparison_for_radius(CONFIG$sample_radius)
   data <- as.data.table(if (market == "sales") {
-    builder$prepare_sales_analysis_data(comparison, peak)
+    builder$prepare_sales_analysis_data(comparison, peak, post_by_quarter = TRUE)
   } else {
-    builder$prepare_rental_analysis_data(comparison, peak)
+    builder$prepare_rental_analysis_data(comparison, peak, post_by_quarter = TRUE)
   })
   rm(window_transactions)
   gc()
@@ -287,11 +252,13 @@ build_window_sample <- function(window, builder, article_stock) {
     all(data$min_distance <= CONFIG$far_max)
   )
 
-  data[article_stock, on = .(month_id), log_articles := i.log_articles]
+  data[article_measures, on = .(qtr_id), `:=`(
+    log_articles = i.log_articles, log_articles_4q = i.log_articles_4q
+  )]
   keep <- c(
     if (market == "sales") "house_id" else "rental_id",
-    "log_price", "post", "month_id", "year", "event_qtr", "min_distance",
-    "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles",
+    "log_price", "post", "qtr_id", "year", "event_qtr", "min_distance",
+    "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles", "log_articles_4q",
     if (market == "sales") {
       c("property_type", "old_new", "duration")
     } else {
@@ -301,6 +268,7 @@ build_window_sample <- function(window, builder, article_stock) {
   data <- data[, ..keep]
   stopifnot(
     !anyNA(data$log_articles),
+    !anyNA(data$log_articles_4q),
     !anyNA(data$post),
     nrow(data) == window$expected_rows
   )
@@ -318,7 +286,7 @@ radius_sample <- function(data, radius) {
   out[, `:=`(
     near_bin = as.integer(min_distance <= radius),
     near_trend = as.integer(min_distance <= radius) *
-      (month_id - CONFIG$peak_month_id) / 12
+      (qtr_id - CONFIG$peak_qtr_id) / 4
   )]
   out
 }
@@ -344,8 +312,8 @@ specifications <- function(start_year) {
     trend = TRUE
   )
 
-  window_12m <- data.table(
-    measure = "articles_12m",
+  window_4q <- data.table(
+    measure = "articles_4q",
     location = c("none", "none", "msoa", "lsoa", "lsoa_district"),
     controls = c(FALSE, TRUE, TRUE, TRUE, TRUE),
     trend = TRUE
@@ -360,7 +328,7 @@ specifications <- function(start_year) {
     if (start_year != 2021L) post,
     if (start_year != 2021L) cumulative,
     if (start_year == 2014L) cumulative_full,
-    if (start_year == 2014L) window_12m,
+    if (start_year == 2014L) window_4q,
     event
   )
   out[, specification := paste(
@@ -377,7 +345,7 @@ model_formula <- function(market, spec) {
     spec$measure,
     post = "post",
     cumulative = "log_articles",
-    articles_12m = "log_articles_12m"
+    articles_4q = "log_articles_4q"
   )
 
   rhs <- switch(
@@ -386,7 +354,7 @@ model_formula <- function(market, spec) {
     event_year = "near_bin + i(year, near_bin, ref = 2019)",
     # Quarter -1 is 2022 Q2, the quarter before the peak quarter.
     event_quarter = "near_bin + i(event_qtr, near_bin, ref = -1)",
-    # Year-month fixed effects absorb the attention main effect.
+    # Year-quarter fixed effects absorb the attention main effect.
     if (spec$location == "none") {
       paste0("near_bin + ", attention, " + near_bin:", attention)
     } else {
@@ -403,8 +371,8 @@ model_formula <- function(market, spec) {
   fixed_effects <- switch(
     spec$location,
     none = "",
-    lsoa_district = "| lsoa + month_id + lad^year",
-    paste("|", spec$location, "+ month_id")
+    lsoa_district = "| lsoa + qtr_id + lad^year",
+    paste("|", spec$location, "+ qtr_id")
   )
   stats::as.formula(paste("log_price ~", rhs, fixed_effects))
 }
@@ -414,26 +382,21 @@ model_formula <- function(market, spec) {
 # 6. Estimation
 # ==============================================================================
 
-fit_window <- function(data, window, article_window) {
+fit_window <- function(data, window) {
   market <- window$market
   specs <- specifications(window$start_year)
-
-  if (any(specs$measure == "articles_12m")) {
-    data[article_window, on = .(month_id), log_articles_12m := i.log_articles_12m]
-    stopifnot(!anyNA(data$log_articles_12m))
-  }
 
   sample <- radius_sample(data, CONFIG$near_radius)
   results <- list()
   for (index in seq_len(nrow(specs))) {
     spec <- specs[index]
-    fit_data <- if (spec$measure == "articles_12m") {
-      dropped <- sum(!is.finite(sample$log_articles_12m))
+    fit_data <- if (spec$measure == "articles_4q") {
+      dropped <- sum(!is.finite(sample$log_articles_4q))
       cat(sprintf(
-        "  Twelve-month window drops %d of %d transactions\n",
+        "  Four-quarter window drops %d of %d transactions\n",
         dropped, nrow(sample)
       ))
-      sample[is.finite(log_articles_12m)]
+      sample[is.finite(log_articles_4q)]
     } else {
       sample
     }
@@ -586,7 +549,7 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
     "\\midrule",
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    table_row("Year-month FE", rep("Yes", 8L)),
+    table_row("Year-quarter FE", rep("Yes", 8L)),
     "\\bottomrule",
     "\\end{tabular}"
   )
@@ -606,12 +569,12 @@ write_full_trend_table <- function(estimates, measure, file_name) {
   attention_term <- if (measure == "cumulative") {
     "near_bin:log_articles"
   } else {
-    "near_bin:log_articles_12m"
+    "near_bin:log_articles_4q"
   }
   attention_label <- if (measure == "cumulative") {
     "\\shortstack[l]{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}"
   } else {
-    "\\shortstack[l]{Near bin \\\\ $\\times$ $\\log (\\text{Articles, 12 months})$}"
+    "\\shortstack[l]{Near bin \\\\ $\\times$ $\\log (\\text{Articles, 4 quarters})$}"
   }
 
   cells <- function(term_name, statistic) {
@@ -644,7 +607,7 @@ write_full_trend_table <- function(estimates, measure, file_name) {
     table_row("", cells("near_trend", "std_error")),
     table_row("Property controls", rep(fifelse(grid$controls, "Yes", "No"), 2L)),
     table_row("Location FE", rep(location_label, 2L)),
-    table_row("Time FE", rep(fifelse(grid$location == "none", "No", "Year-month"), 2L)),
+    table_row("Time FE", rep(fifelse(grid$location == "none", "No", "Year-quarter"), 2L)),
     table_row(
       "District $\\times$ year FE",
       rep(fifelse(grid$location == "lsoa_district", "Yes", "No"), 2L)
@@ -662,7 +625,7 @@ export_tables <- function(estimates) {
     estimates, "cumulative", "did_articles_prior_extensive_trend_2014_full.tex"
   )
   write_full_trend_table(
-    estimates, "articles_12m", "did_articles_12m_prior_extensive_trend_2014_full.tex"
+    estimates, "articles_4q", "did_articles_4q_prior_extensive_trend_2014_full.tex"
   )
   write_trend_table(
     estimates, "cumulative", 2014L, "did_articles_prior_extensive_trend_2014.tex"
@@ -687,8 +650,7 @@ main <- function() {
   initialise_environment()
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
-  article_stock <- build_article_stock()
-  article_window <- build_article_window()
+  article_measures <- build_article_measures()
   builder <- load_sample_builder()
 
   estimates <- list()
@@ -697,8 +659,8 @@ main <- function() {
     cat(sprintf(
       "\nWindow: %s %d-%d\n", window$market, window$start_year, window$end_year
     ))
-    data <- build_window_sample(window, builder, article_stock)
-    estimates[[index]] <- fit_window(data, window, article_window)
+    data <- build_window_sample(window, builder, article_measures)
+    estimates[[index]] <- fit_window(data, window)
     rm(data)
     gc()
   }

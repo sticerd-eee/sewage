@@ -4,7 +4,7 @@
 #
 # Purpose: Test whether the repeat-property near-far attention estimates
 #          (0-500m vs 1000-2000m) survive a Near-specific linear trend in
-#          years since the August 2022 Google Trends peak.
+#          years since the quarter of the August 2022 Google Trends peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -40,9 +40,9 @@ CONFIG <- list(
   peak_month = as.Date("2022-08-01"),
   samples = c(sales = "sales_full", rentals = "rentals"),
   fixed_effects = c(
-    property_month = "repeat_id + month_index",
-    msoa_year = ATTENTION_REPEAT_FIXED_EFFECTS$baseline,
-    lsoa_year = "repeat_id + month_index + lsoa^year"
+    property_quarter = "repeat_id + year_quarter",
+    msoa_year = "repeat_id + year_quarter + msoa^year",
+    lsoa_year = "repeat_id + year_quarter + lsoa^year"
   ),
   output_dir = here::here("output", "tables")
 )
@@ -55,9 +55,8 @@ CONFIG <- list(
 prepare_market_data <- function(market) {
   dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]
 
-  months_from_peak <- (data.table::year(dat$date) - data.table::year(CONFIG$peak_month)) * 12L +
-    data.table::month(dat$date) - data.table::month(CONFIG$peak_month)
-  dat[, near_trend := near_bin * months_from_peak / 12]
+  peak_quarter <- attention_repeat_panel_env$date_year_quarter(CONFIG$peak_month)
+  dat[, near_trend := near_bin * (year_quarter - peak_quarter) / 4]
   stopifnot(
     !anyNA(dat$log_cumulative_articles),
     !anyNA(dat$post_august_2022),
@@ -88,8 +87,8 @@ specifications <- function(measure) {
   dplyr::bind_rows(
     main_specs,
     tibble::tibble(
-      specification = "property_month_trend",
-      location = "property_month",
+      specification = "property_quarter_trend",
+      location = "property_quarter",
       linear_trend = TRUE
     )
   )
@@ -230,7 +229,7 @@ write_main_table <- function(results, measure, file_name) {
     table_row("", cells("std_error")),
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property FE", rep("Yes", 8L)),
-    table_row("Year-month FE", rep("Yes", 8L)),
+    table_row("Year-quarter FE", rep("Yes", 8L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -241,10 +240,10 @@ write_main_table <- function(results, measure, file_name) {
 }
 
 write_full_table <- function(results) {
-  specs <- c("property_month_trend", "msoa_year_trend", "lsoa_year_trend")
+  specs <- c("property_quarter_trend", "msoa_year_trend", "lsoa_year_trend")
   cells <- function(statistic) table_cells(results, "post", specs, statistic)
   fe_headers <- rep(
-    c("Property + year-month", "+ MSOA $\\times$ year", "+ LSOA $\\times$ year"),
+    c("Property + year-quarter", "+ MSOA $\\times$ year", "+ LSOA $\\times$ year"),
     2L
   )
 
@@ -260,7 +259,7 @@ write_full_table <- function(results) {
     table_row("", cells("std_error")),
     table_row("Near $\\times$ trend", rep("Yes", 6L)),
     table_row("Property FE", rep("Yes", 6L)),
-    table_row("Year-month FE", rep("Yes", 6L)),
+    table_row("Year-quarter FE", rep("Yes", 6L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -290,7 +289,7 @@ write_trend_only_table <- function(results) {
               cells("estimate", "near_trend")),
     table_row("", cells("std_error", "near_trend")),
     table_row("Property FE", rep("Yes", 4L)),
-    table_row("Year-month FE", rep("Yes", 4L)),
+    table_row("Year-quarter FE", rep("Yes", 4L)),
     table_row("Location $\\times$ year FE", rep(c("MSOA", "LSOA"), 2L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),

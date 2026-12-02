@@ -131,6 +131,49 @@ windowed_legacy_columns <- windowed_articles |>
 
 stopifnot(identical(legacy_articles, windowed_legacy_columns))
 
+quarterly <- load_quarterly_articles_data(ARTICLE_PATH) |>
+  dplyr::filter(.data$qtr_id <= 13L)
+quarter_end_months <- windowed_articles |>
+  dplyr::filter(.data$month_id %% 3L == 0L)
+stopifnot(
+  identical(quarterly$qtr_id, 2:13),
+  isTRUE(all.equal(
+    quarterly$cumulative_articles,
+    as.numeric(quarter_end_months$cumulative_articles),
+    tolerance = 0
+  )),
+  isTRUE(all.equal(
+    quarterly$articles_1q,
+    as.numeric(quarter_end_months$articles_3m),
+    tolerance = 0
+  )),
+  isTRUE(all.equal(
+    quarterly$articles_4q,
+    as.numeric(quarter_end_months$articles_12m),
+    tolerance = 0
+  ))
+)
+
+long_run <- load_quarterly_articles_data(ARTICLE_PATH, origin = as.Date("1989-03-01"))
+article_months <- as.Date(sprintf("%04d-%02d-01", raw_articles$year, raw_articles$month))
+quarter_starts <- as.Date(sprintf(
+  "%04d-%02d-01", long_run$year_quarter %/% 4L, (long_run$year_quarter %% 4L) * 3L + 1L
+))
+stopifnot(
+  min(article_months) == as.Date("1989-03-01"),
+  long_run$year_quarter[[1L]] == date_year_quarter(as.Date("1989-04-01")),
+  isTRUE(all.equal(
+    long_run$cumulative_articles,
+    vapply(
+      seq_along(quarter_starts),
+      function(i) {
+        sum(as.numeric(raw_articles$article_count[article_months < quarter_starts[[i]]]))
+      },
+      numeric(1)
+    )
+  ))
+)
+
 cat("Windowed article-count validation passed.\n")
 cat(sprintf("  Rows returned: %d\n", nrow(windowed_articles)))
 cat(
