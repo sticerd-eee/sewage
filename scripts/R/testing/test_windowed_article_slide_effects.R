@@ -78,7 +78,7 @@ make_fixture_model <- function(salience_col, shift) {
   )
 }
 
-salience_cols <- c(Cumulative = "salience", `3m` = "salience_alt")
+salience_cols <- c(Cumulative = "salience", `1q` = "salience_alt")
 models_by_measure <- lapply(salience_cols, function(salience_col) {
   lapply(model_shifts, function(shift) {
     make_fixture_model(salience_col, shift)
@@ -191,12 +191,12 @@ stopifnot(
 fake_effects <- expand.grid(
   market = c("sales", "rentals"),
   fixed_effects = c("msoa", "lsoa"),
-  measure = names(windowed_article_salience_cols),
+  measure = names(windowed_article_quarterly_salience_cols),
   effect = c("interaction", "change_per_iqr", "change_per_sd"),
   stringsAsFactors = FALSE
 )
 cell_id <- 10 * match(fake_effects$market, c("sales", "rentals")) +
-  match(fake_effects$measure, names(windowed_article_salience_cols))
+  match(fake_effects$measure, names(windowed_article_quarterly_salience_cols))
 fake_effects$estimate_log <- cell_id / 1000
 fake_effects$std_error_log <- 0.001
 fake_effects$estimate_pct <- cell_id / 10
@@ -208,7 +208,7 @@ selected_coefficients <- slide_effect_cells(
   fixed_effects = "msoa",
   effect = "interaction",
   statistic = "estimate",
-  measure_order = names(windowed_article_salience_cols)
+  measure_order = names(windowed_article_quarterly_salience_cols)
 )
 stopifnot(
   identical(
@@ -222,7 +222,7 @@ selected_effects <- slide_effect_cells(
   fixed_effects = "lsoa",
   effect = "change_per_iqr",
   statistic = "estimate",
-  measure_order = names(windowed_article_salience_cols)
+  measure_order = names(windowed_article_quarterly_salience_cols)
 )
 stopifnot(
   identical(
@@ -236,14 +236,14 @@ selected_coefficient_errors <- slide_effect_cells(
   fixed_effects = "lsoa",
   effect = "interaction",
   statistic = "std_error",
-  measure_order = names(windowed_article_salience_cols)
+  measure_order = names(windowed_article_quarterly_salience_cols)
 )
 selected_effect_errors <- slide_effect_cells(
   fake_effects,
   fixed_effects = "lsoa",
   effect = "change_per_sd",
   statistic = "std_error",
-  measure_order = names(windowed_article_salience_cols)
+  measure_order = names(windowed_article_quarterly_salience_cols)
 )
 stopifnot(
   identical(selected_coefficient_errors, rep("(0.001)", 8L)),
@@ -262,7 +262,7 @@ for (effect in c("interaction", "change_per_iqr", "change_per_sd")) {
     fixed_effects = "msoa",
     effect = effect,
     statistic = "estimate",
-    measure_order = names(windowed_article_salience_cols)
+    measure_order = names(windowed_article_quarterly_salience_cols)
   )
   stopifnot(endsWith(starred_cells[[1]], "**"))
 }
@@ -272,7 +272,7 @@ effect_path <- tempfile(fileext = ".csv")
 on.exit(unlink(c(table_path, effect_path)), add = TRUE)
 export_slide_table(
   effects = fake_effects,
-  measure_order = names(windowed_article_salience_cols),
+  measure_order = names(windowed_article_quarterly_salience_cols),
   table_path = table_path,
   effect_path = effect_path
 )
