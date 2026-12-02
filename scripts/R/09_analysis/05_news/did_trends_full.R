@@ -56,6 +56,8 @@ install_if_missing <- function(packages) {
 }
 install_if_missing(required_packages)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
@@ -140,6 +142,7 @@ cat("Creating analysis dataset...\n")
 
 dat <- sales |>
   left_join(spill_sales, by = "house_id") |>
+  add_calendar_quarter(BASE_YEAR) |>
   mutate(
     log_price = log(price),
     post = as.integer(qtr_id >= PEAK_QTR_ID)
@@ -211,6 +214,7 @@ cat("Creating rental analysis dataset...\n")
 
 dat_rental <- rentals |>
   left_join(spill_rentals, by = "rental_id") |>
+  add_calendar_quarter(BASE_YEAR) |>
   mutate(
     log_price = log(listing_price),
     post = as.integer(qtr_id >= PEAK_QTR_ID)
@@ -252,18 +256,18 @@ model_sale_1 <- fixest::feols(
 )
 cat("  Sales Model 1 (no controls, no FE) estimated\n")
 
-# Model 2: LSOA + Quarter FE only
+# Model 2: LSOA + time FE only
 model_sale_2 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post | lsoa + qtr_id,
+  log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post | lsoa + .[time_fe()],
   data = dat,
   vcov = spatial_vcov()
 )
 cat("  Sales Model 2 (FE only) estimated\n")
 
-# Model 3: LSOA + Quarter FE + property controls
+# Model 3: LSOA + time FE + property controls
 model_sale_3 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-    property_type + old_new + duration | lsoa + qtr_id,
+  log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+    property_type + old_new + duration | lsoa + .[time_fe()],
   data = dat,
   vcov = spatial_vcov()
 )
@@ -279,18 +283,18 @@ model_rent_1 <- fixest::feols(
 )
 cat("  Rental Model 1 (no controls, no FE) estimated\n")
 
-# Model 5: LSOA + Quarter FE only
+# Model 5: LSOA + time FE only
 model_rent_2 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post | lsoa + qtr_id,
+  log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post | lsoa + .[time_fe()],
   data = dat_rental,
   vcov = spatial_vcov()
 )
 cat("  Rental Model 2 (FE only) estimated\n")
 
-# Model 6: LSOA + Quarter FE + property controls
+# Model 6: LSOA + time FE + property controls
 model_rent_3 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-    property_type + bedrooms + bathrooms | lsoa + qtr_id,
+  log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+    property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
   data = dat_rental,
   vcov = spatial_vcov()
 )
@@ -323,7 +327,7 @@ add_rows <- tibble::tribble(
   ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
   "Property controls", "No", "No", "Yes", "No", "No", "Yes",
   "LSOA FE", "No", "Yes", "Yes", "No", "Yes", "Yes",
-  "Quarter FE", "No", "Yes", "Yes", "No", "Yes", "Yes"
+  paste(time_fe_label(), "FE"), "No", "Yes", "Yes", "No", "Yes", "Yes"
 )
 attr(add_rows, "position") <- "coef_end"
 

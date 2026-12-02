@@ -63,7 +63,7 @@ CONFIG <- list(
     post_august_2022 = "{Post \\\\ Aug. 2022}"
   ),
   event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01"),
-  fixed_effects = "repeat_id + year_quarter + msoa^year",
+  fixed_effects = paste("repeat_id +", time_fe("year_quarter", area_year = TRUE), "+ msoa^year"),
   fixef_rm = "perfect_fit"
 )
 
@@ -131,12 +131,13 @@ load_long_run_lookup <- function(path) {
   lookup
 }
 
-# Repeat panel for one market with the year-quarter index and the three
-# attention measures attached.
+# Repeat panel for one market with the year-quarter index, calendar year and
+# quarter, and the three attention measures attached.
 prepare_analysis_data <- function(market, attention, lookup, comparison) {
   dt <- build_long_run_repeat_panel(MARKETS[[market]], lookup, comparison)
   dt[, `:=`(
-    year = data.table::year(date), year_quarter = date_year_quarter(date)
+    year = data.table::year(date), quarter = data.table::quarter(date),
+    year_quarter = date_year_quarter(date)
   )]
   dt <- attention[dt, on = "year_quarter"]
   if (anyNA(dt$log_cumulative_articles)) {
@@ -150,11 +151,15 @@ prepare_analysis_data <- function(market, attention, lookup, comparison) {
 # 3. Estimation
 # ==============================================================================
 
-# One regression per attention measure: interaction only, main effects absorbed
-# by the property and year-quarter fixed effects.
+# One regression per attention measure. The property fixed effects absorb the Near
+# main effect. An indicator that switches on in a first quarter is constant within
+# a year, so the MSOA x year effects absorb it and it is not written.
 fit_attention <- function(data, market, measure) {
   term <- paste0("near_bin:", measure)
-  formula <- stats::as.formula(paste("log_price ~", term, "|", CONFIG$fixed_effects))
+  year_level <- measure %in% names(CONFIG$event_months) &&
+    data.table::quarter(as.Date(CONFIG$event_months[[measure]])) == 1L
+  rhs <- if (year_level) term else paste(term, "+", measure)
+  formula <- stats::as.formula(paste("log_price ~", rhs, "|", CONFIG$fixed_effects))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), fixef.rm = CONFIG$fixef_rm)
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
     stop("Unidentified attention effect: ", market, " / ", term, call. = FALSE)
@@ -195,10 +200,13 @@ wrap_siunitx <- function(lines) {
 }
 
 export_table <- function(models, comparison) {
-  # One coefficient row: every column estimates Near x A_t for the attention
-  # measure named in its header line.
+  # Every column estimates Near x A_t for the attention measure named in its
+  # header line, and the A_t main effect where the fixed effects leave it.
   terms <- paste0("near_bin:", CONFIG$attention)
-  coefficient_map <- stats::setNames(rep("$\\mathrm{Near}_i \\times A_t$", length(terms)), terms)
+  coefficient_map <- c(
+    stats::setNames(rep("$\\mathrm{Near}_i \\times A_t$", length(terms)), terms),
+    stats::setNames(rep("$A_t$", length(CONFIG$attention)), CONFIG$attention)
+  )
   flat <- c(models$sales, models$rentals)
   names(flat) <- sprintf("(%d)", seq_along(flat))
   n_sales <- length(models$sales)
@@ -207,7 +215,7 @@ export_table <- function(models, comparison) {
   yes <- rep("Yes", length(flat))
   add_rows <- as.data.frame(rbind(
     c("Property FE", yes),
-    c("Year-quarter FE", yes),
+    c(paste(time_fe_label(area_year = TRUE), "FE"), yes),
     c("MSOA $\\times$ year FE", yes)
   ), stringsAsFactors = FALSE)
   names(add_rows) <- c("term", names(flat))
@@ -233,14 +241,16 @@ export_table <- function(models, comparison) {
     "for rentals. $\\\\mathrm{Near}_i$ is an indicator equal to one for properties in the ",
     comparison$near_band_label, " band and zero for properties in the ",
     comparison$far_band_label, " band. Each column is a separate regression of the ",
-    "outcome on $\\\\mathrm{Near}_i \\\\times A_t$, where $A_t$ is the attention measure ",
+    "outcome on $\\\\mathrm{Near}_i \\\\times A_t$ and $A_t$, where $A_t$ is the attention measure ",
     "named in the column header: Log Articles is the natural logarithm of ",
     "cumulative UK news coverage of sewage spills from LexisNexis from the start of the ",
     "series in March 1989 to the end of the quarter before the transaction quarter; ",
     "Post Mar. 2021 and Post Aug. 2022 are indicators for quarters from 2021 Q1 and from 2022 Q3 ",
-    "inclusive, the quarters containing March 2021 and August 2022. All regressions ",
-    "include property, year-quarter and MSOA-by-year fixed effects, which absorb the ",
-    "$\\\\mathrm{Near}_i$ and $A_t$ main effects, and no property controls. ",
+    "inclusive, the quarters containing March 2021 and August 2022. Post Mar. 2021 is ",
+    "constant within each calendar year, so the MSOA-by-year fixed effects absorb it and its ",
+    "main effect is not included. All regressions ",
+    "include property fixed effects, MSOA-by-year fixed effects, ",
+    time_fe_note(area_year = TRUE), ", and no property controls. ",
     "Observations exclude singletons ",
     "removed by the estimator. ", spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"

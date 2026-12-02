@@ -42,6 +42,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -145,6 +147,7 @@ load_global_transactions <- function() {
       "longitude", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter(CONFIG$base_year) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -162,6 +165,7 @@ load_global_transactions <- function() {
       "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter(CONFIG$base_year) |>
     dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
 
   list(sales = sales, rentals = rentals)
@@ -305,12 +309,16 @@ estimate_sales_lag_path <- function(base_sample, peak_qtr_id, radius) {
       )
     }
 
-    # Year-quarter FE absorbs the quarterly post main effect, so identification
-    # comes only from spill exposure x post. It matches model_sale_5 in the
-    # contemporaneous intensive baseline.
+    # The specification matches model_sale_5 in did_trends_prior.R. A cut in a
+    # first quarter makes Post constant within a year, so its main effect is
+    # absorbed by the time effects and not written.
+    post_term <- if ((expected_cut - 1L) %% 4L == 0L) "" else "post + "
     models[[paste0("lag_", lag)]] <- fixest::feols(
-      log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-        property_type + old_new + duration | lsoa + qtr_id,
+      stats::as.formula(paste0(
+        "log_price ~ spill_count_weekly_avg + ", post_term,
+        "spill_count_weekly_avg:post + property_type + old_new + duration | lsoa + ",
+        time_fe()
+      )),
       data = dat,
       vcov = spatial_vcov(),
       lean = TRUE
@@ -339,11 +347,9 @@ estimate_rental_benchmark <- function(base_sample, peak_qtr_id, radius) {
     min(dat$qtr_id[dat$post == 1L]) == peak_qtr_id
   )
 
-  # As above, the quarterly post main effect is absorbed by year-quarter fixed
-  # effects.
   model <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + spill_count_weekly_avg:post +
-      property_type + bedrooms + bathrooms | lsoa + qtr_id,
+    log_price ~ spill_count_weekly_avg + post + spill_count_weekly_avg:post +
+      property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -499,9 +505,9 @@ export_grid_table <- function(component_results, peak_info) {
     "); sales lag $L$ shifts that threshold forward by $L$ quarters. Models use ",
     "2021 Q1--2024 Q4 for sales and 2021 Q1--2023 Q4 for ",
     "rentals, include property controls, LSOA fixed ",
-    "effects, and year-quarter fixed effects. Year-quarter effects absorb the Post ",
-    "main effect. Lag 4 has six sales post quarters. Rentals are contemporaneous benchmarks ",
-    "only. Exposure is missing and observations are excluded when annual returns ",
+    "effects, ", time_fe_note(), ", and the Post main effect where the time effects ",
+    "do not absorb it. Lag 4 has six sales post quarters. Rentals are contemporaneous ",
+    "benchmarks only. Exposure is missing and observations are excluded when annual returns ",
     "are reported NA and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\"
   )
 

@@ -48,6 +48,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
@@ -132,6 +134,7 @@ prepare_sales_analysis_data <- function(comparison, articles) {
     id_col = "house_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter() |>
     mutate(lagged_qtr_id = .data$qtr_id - CONFIG$lag_quarters) |>
     filter(.data$lagged_qtr_id >= CONFIG$article_start_qtr_id) |>
     inner_join(
@@ -195,6 +198,7 @@ prepare_rental_analysis_data <- function(comparison, articles) {
     id_col = "rental_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter() |>
     mutate(lagged_qtr_id = .data$qtr_id - CONFIG$lag_quarters) |>
     filter(.data$lagged_qtr_id >= CONFIG$article_start_qtr_id) |>
     inner_join(
@@ -247,14 +251,14 @@ estimate_models <- function(dat, dat_rental) {
     ),
     model_sale_2 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles | lsoa + qtr_id,
+        near_bin:log_cumulative_articles | lsoa + .[time_fe()],
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles + property_type + old_new + duration |
-        lsoa + qtr_id,
+        lsoa + .[time_fe()],
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -266,14 +270,14 @@ estimate_models <- function(dat, dat_rental) {
     ),
     model_rent_2 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles | lsoa + qtr_id,
+        near_bin:log_cumulative_articles | lsoa + .[time_fe()],
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles + property_type + bedrooms + bathrooms |
-        lsoa + qtr_id,
+        lsoa + .[time_fe()],
       data = dat_rental,
       vcov = spatial_vcov()
     )
@@ -313,7 +317,7 @@ export_table <- function(models, comparison) {
     ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
     "Property controls", "No", "No", "Yes", "No", "No", "Yes",
     "LSOA FE", "No", "Yes", "Yes", "No", "Yes", "Yes",
-    "Quarter FE", "No", "Yes", "Yes", "No", "Yes", "Yes"
+    paste(time_fe_label(), "FE"), "No", "Yes", "Yes", "No", "Yes", "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 

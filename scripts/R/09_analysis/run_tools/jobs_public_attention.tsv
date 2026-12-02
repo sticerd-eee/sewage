@@ -1,0 +1,33 @@
+# name	script	mode	phase	mem_gb
+# mem_gb is the peak memory measured on 2026-12-02 plus 15 per cent. run_parallel.py prints each job's peak, so update it when a script changes.
+# mode: main sources the script and then calls main(). toplevel runs the script as it is sourced.
+# A later phase reads files written by an earlier phase, or writes a file an earlier phase also writes.
+did_trends_prior	scripts/R/09_analysis/05_news/did_trends_prior.R	toplevel	1	6
+did_articles_prior	scripts/R/09_analysis/05_news/did_articles_prior.R	toplevel	1	6
+did_trends_full	scripts/R/09_analysis/05_news/did_trends_full.R	toplevel	1	5
+did_articles_lag4_prior	scripts/R/09_analysis/05_news/did_articles_lag4_prior.R	toplevel	1	4
+did_trends_prior_salience	scripts/R/09_analysis/05_news/did_trends_prior_salience.R	main	1	4
+did_articles_prior_salience	scripts/R/09_analysis/05_news/did_articles_prior_salience.R	main	1	4
+did_articles_windowed_prior	scripts/R/09_analysis/05_news/did_articles_windowed_prior.R	main	1	9
+did_trends_lagged_sales	scripts/R/09_analysis/05_news/did_trends_lagged_sales.R	main	1	4
+did_articles_lagged_sales	scripts/R/09_analysis/05_news/did_articles_lagged_sales.R	main	1	4
+did_trends_prior_extensive	scripts/R/09_analysis/05_news/did_trends_prior_extensive.R	main	1	14
+did_articles_prior_extensive	scripts/R/09_analysis/05_news/did_articles_prior_extensive.R	main	1	10
+did_trends_full_extensive	scripts/R/09_analysis/05_news/did_trends_full_extensive.R	main	1	9
+did_articles_lag4_prior_extensive	scripts/R/09_analysis/05_news/did_articles_lag4_prior_extensive.R	main	1	9
+did_trends_prior_extensive_salience	scripts/R/09_analysis/05_news/did_trends_prior_extensive_salience.R	main	1	5
+did_articles_prior_extensive_salience	scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R	main	1	5
+did_trends_lagged_sales_extensive	scripts/R/09_analysis/05_news/did_trends_lagged_sales_extensive.R	main	1	7
+did_articles_lagged_sales_extensive	scripts/R/09_analysis/05_news/did_articles_lagged_sales_extensive.R	main	1	6
+did_articles_windowed_prior_extensive	scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R	main	1	20
+extensive_margin_coefficient_plots	scripts/R/09_analysis/05_news/extensive_margin_coefficient_plots.R	toplevel	1	15
+did_attention_cross_trend	scripts/R/09_analysis/05_news/did_attention_cross_trend.R	main	1	7
+did_attention_cross_long_window	scripts/R/09_analysis/05_news/did_attention_cross_long_window.R	main	1	10
+did_attention_repeat_extensive	scripts/R/09_analysis/05_news/did_attention_repeat_extensive.R	main	1	13
+did_attention_repeat_trend	scripts/R/09_analysis/05_news/did_attention_repeat_trend.R	main	1	12
+did_attention_repeat_placebo_dates	scripts/R/09_analysis/05_news/did_attention_repeat_placebo_dates.R	main	1	13
+es_attention_repeat_annual	scripts/R/09_analysis/05_news/es_attention_repeat_annual.R	main	1	15
+summarise_lagged_attention_sales	scripts/R/09_analysis/05_news/summarise_lagged_attention_sales.R	main	2	1
+plot_lagged_attention_extensive_slides	scripts/R/09_analysis/05_news/plot_lagged_attention_extensive_slides.R	main	3	1
+es_attention_cross_long_window	scripts/R/09_analysis/05_news/es_attention_cross_long_window.R	main	2	1
+es_attention_repeat_variation	scripts/R/09_analysis/05_news/es_attention_repeat_variation.R	main	2	25

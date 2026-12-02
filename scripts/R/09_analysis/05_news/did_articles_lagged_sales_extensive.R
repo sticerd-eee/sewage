@@ -44,6 +44,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -141,6 +143,7 @@ prepare_sales_base_sample <- function(comparison) {
     id_col = "house_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter() |>
     dplyr::mutate(log_price = log(.data$price)) |>
     dplyr::filter(
       !is.na(.data$lsoa),
@@ -187,6 +190,7 @@ prepare_rental_base_sample <- function(comparison) {
     id_col = "rental_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter() |>
     dplyr::mutate(log_price = log(.data$listing_price)) |>
     dplyr::filter(
       !is.na(.data$lsoa),
@@ -269,11 +273,9 @@ estimate_preferred_model <- function(data, market) {
     stop("Unknown market: ", market, call. = FALSE)
   )
 
-  # Year-quarter FE absorbs the main cumulative-articles path. The interaction
-  # is identified from within-quarter differences between the near and far bands.
   model_formula <- stats::as.formula(paste0(
-    "log_price ~ near_bin + near_bin:log_cumulative_articles + ", controls,
-    " | lsoa + qtr_id"
+    "log_price ~ near_bin + log_cumulative_articles + near_bin:log_cumulative_articles + ",
+    controls, " | lsoa + ", time_fe()
   ))
 
   fixest::feols(
@@ -386,8 +388,8 @@ export_table <- function(
     "Sample", "Full", "Common", "Common", "Common", "Common", "Full",
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", "Year-quarter", "Year-quarter", "Year-quarter",
-    "Year-quarter", "Year-quarter", "Year-quarter"
+    "Time FE", time_fe_label(), time_fe_label(), time_fe_label(),
+    time_fe_label(), time_fe_label(), time_fe_label()
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -406,7 +408,7 @@ export_table <- function(
     "overflow, so annual reporting gaps do not affect classification. The ",
     "rental common-sample ",
     "placebo path is reported in the component results file. All models include ",
-    "property controls, LSOA fixed effects, and year-quarter fixed effects. ",
+    "property controls, LSOA fixed effects, and ", time_fe_note(), ". ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -421,7 +423,8 @@ export_table <- function(
     fmt = fmt_table,
     coef_map = c(
       "near_bin:log_cumulative_articles" =
-        "{Near bin \\\\ $\\times$ $\\log(\\text{Articles})$}"
+        "{Near bin \\\\ $\\times$ $\\log(\\text{Articles})$}",
+      "log_cumulative_articles" = "$\\log(\\text{Articles})$"
     ),
     gof_map = gof_map,
     add_rows = add_rows,

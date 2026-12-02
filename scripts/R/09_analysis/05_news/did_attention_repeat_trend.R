@@ -40,9 +40,9 @@ CONFIG <- list(
   peak_month = as.Date("2022-08-01"),
   samples = c(sales = "sales_full", rentals = "rentals"),
   fixed_effects = c(
-    property_quarter = "repeat_id + year_quarter",
+    property_quarter = paste("repeat_id +", time_fe("year_quarter")),
     msoa_year = ATTENTION_REPEAT_FIXED_EFFECTS$baseline,
-    lsoa_year = "repeat_id + year_quarter + lsoa^year"
+    lsoa_year = paste("repeat_id +", time_fe("year_quarter", area_year = TRUE), "+ lsoa^year")
   ),
   output_dir = here::here("output", "tables")
 )
@@ -99,7 +99,8 @@ attention_variable <- function(measure) {
 }
 
 model_formula <- function(measure, spec) {
-  rhs <- paste0("near_bin:", attention_variable(measure))
+  attention <- attention_variable(measure)
+  rhs <- paste0("near_bin:", attention, " + ", attention)
   if (spec$linear_trend) rhs <- paste(rhs, "+ near_trend")
 
   stats::as.formula(paste(
@@ -136,6 +137,7 @@ estimate_market <- function(dat, market) {
       if (spec$linear_trend) terms <- c(terms, "near_trend")
       coef_table <- fixest::coeftable(model)
       stopifnot(all(terms %in% rownames(coef_table)))
+      terms <- c(terms, intersect(attention_variable(measure), rownames(coef_table)))
 
       out <- tibble::tibble(
         market = market,
@@ -164,7 +166,8 @@ significance_stars <- function(p_value) {
   ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
 }
 
-# Cells for one term, sales columns then rentals.
+# Cells for one term, sales columns then rentals, blank where a fit does not
+# estimate the attention main effect.
 table_cells <- function(results, measure, specs, statistic,
                         term = paste0("near_bin:", attention_variable(measure))) {
   unlist(lapply(c("sales", "rentals"), function(market_name) {
@@ -175,6 +178,7 @@ table_cells <- function(results, measure, specs, statistic,
           results$specification == specification_name &
           results$term == term,
       ]
+      if (nrow(row) == 0L && term == attention_variable(measure)) return("")
       stopifnot(nrow(row) == 1L)
       switch(
         statistic,
@@ -191,6 +195,14 @@ table_row <- function(label, values) {
   paste0(paste(c(label, values), collapse = " & "), " \\\\")
 }
 
+# Attention main-effect rows, omitted when no column estimates it.
+main_effect_rows <- function(label, cells, measure) {
+  term <- attention_variable(measure)
+  estimates <- cells("estimate", term)
+  if (all(estimates == "")) return(character(0))
+  c(table_row(label, estimates), table_row("", cells("std_error", term)))
+}
+
 write_table <- function(rows, file_name) {
   path <- file.path(CONFIG$output_dir, file_name)
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -204,12 +216,11 @@ write_main_table <- function(results, measure, file_name) {
     "msoa_year_original", "msoa_year_trend",
     "lsoa_year_original", "lsoa_year_trend"
   )
-  cells <- function(statistic) table_cells(results, measure, specs, statistic)
-  attention_label <- if (measure == "post") {
-    "Near $\\times$ Post"
-  } else {
-    "Near $\\times$ log(Articles)"
+  cells <- function(statistic, term = paste0("near_bin:", attention_variable(measure))) {
+    table_cells(results, measure, specs, statistic, term)
   }
+  main_label <- if (measure == "post") "Post" else "log(Articles)"
+  attention_label <- paste("Near $\\times$", main_label)
   location_headers <- rep(
     paste0("\\multicolumn{2}{c}{", c("MSOA", "LSOA"), " $\\times$ year}"),
     2L
@@ -227,9 +238,10 @@ write_main_table <- function(results, measure, file_name) {
     "\\midrule",
     table_row(attention_label, cells("estimate")),
     table_row("", cells("std_error")),
+    main_effect_rows(main_label, cells, measure),
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property FE", rep("Yes", 8L)),
-    table_row("Year-quarter FE", rep("Yes", 8L)),
+    table_row(paste(time_fe_label(area_year = TRUE), "FE"), rep("Yes", 8L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -241,11 +253,14 @@ write_main_table <- function(results, measure, file_name) {
 
 write_full_table <- function(results) {
   specs <- c("property_quarter_trend", "msoa_year_trend", "lsoa_year_trend")
-  cells <- function(statistic) table_cells(results, "post", specs, statistic)
+  cells <- function(statistic, term = "near_bin:post_august_2022") {
+    table_cells(results, "post", specs, statistic, term)
+  }
   fe_headers <- rep(
-    c("Property + year-quarter", "+ MSOA $\\times$ year", "+ LSOA $\\times$ year"),
+    c("Property", "+ MSOA $\\times$ year", "+ LSOA $\\times$ year"),
     2L
   )
+  time_labels <- rep(c(time_fe_cell(), rep(time_fe_cell(area_year = TRUE), 2L)), 2L)
 
   rows <- c(
     "\\begin{tabular}{l*{6}{c}}",
@@ -257,9 +272,10 @@ write_full_table <- function(results) {
     "\\midrule",
     table_row("Near $\\times$ Post", cells("estimate")),
     table_row("", cells("std_error")),
+    main_effect_rows("Post", cells, "post"),
     table_row("Near $\\times$ trend", rep("Yes", 6L)),
     table_row("Property FE", rep("Yes", 6L)),
-    table_row("Year-quarter FE", rep("Yes", 6L)),
+    table_row("Time FE", time_labels),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -288,8 +304,9 @@ write_trend_only_table <- function(results) {
     table_row("\\shortstack[l]{Near bin \\\\ $\\times$ trend}",
               cells("estimate", "near_trend")),
     table_row("", cells("std_error", "near_trend")),
+    main_effect_rows("$\\log (\\text{Articles})$", cells, "cumulative"),
     table_row("Property FE", rep("Yes", 4L)),
-    table_row("Year-quarter FE", rep("Yes", 4L)),
+    table_row(paste(time_fe_label(area_year = TRUE), "FE"), rep("Yes", 4L)),
     table_row("Location $\\times$ year FE", rep(c("MSOA", "LSOA"), 2L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),

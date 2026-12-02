@@ -28,6 +28,7 @@ source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 
@@ -101,6 +102,7 @@ prepare_salience_intensive <- function(
       dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
                     ~ !is.na(.x))
     ) |>
+    add_calendar_quarter() |>
     dplyr::mutate(
       lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
       dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
@@ -134,7 +136,8 @@ fit_salience_intensive <- function(
     "property_type + bedrooms + bathrooms"
   terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", attention))
   formula <- stats::as.formula(paste(
-    "log_price ~", paste(terms, collapse = " + "), "+", controls, "| lsoa + qtr_id"
+    "log_price ~", paste(terms, collapse = " + "), "+", attention, "+", controls,
+    "| lsoa +", time_fe()
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (any(!is.finite(stats::coef(model)[terms])) || any(!is.finite(fixest::se(model)[terms]))) {
@@ -157,7 +160,10 @@ estimate_groups <- function(data, market) {
   counts$n_removed_by_estimator <- counts$n_estimation - counts$nobs
   results <- dplyr::bind_rows(lapply(names(models), function(group) {
     salience_group_results(models[[group]]) |>
-      dplyr::filter(.data$term %in% c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", CONFIG$attention))) |>
+      dplyr::filter(.data$term %in% c(
+        "spill_count_weekly_avg", paste0("spill_count_weekly_avg:", CONFIG$attention),
+        CONFIG$attention
+      )) |>
       dplyr::mutate(market = .env$market, group = .env$group, .before = 1L)
   }))
   list(models = models, counts = counts, results = results)
@@ -171,6 +177,7 @@ estimate_groups <- function(data, market) {
 export_table <- function(result) {
   coefficient_map <- c(spill_count_weekly_avg = "Spills per week (avg.)")
   coefficient_map[paste0("spill_count_weekly_avg:", CONFIG$attention)] <- "{Spills per week (avg.) \\\\ $\\times$ Post}"
+  coefficient_map[CONFIG$attention] <- "Post"
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between sewage spill exposure, ",
     "public attention, and property values, estimated separately within each salience group. ",

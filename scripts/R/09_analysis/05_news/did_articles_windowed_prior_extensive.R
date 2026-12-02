@@ -50,6 +50,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
@@ -181,6 +183,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
     comparison = comparison
   ) |>
     dplyr::inner_join(articles, by = "qtr_id") |>
+    add_calendar_quarter() |>
     dplyr::mutate(log_price = log(.data$price)) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -220,6 +223,7 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
     comparison = comparison
   ) |>
     dplyr::inner_join(articles, by = "qtr_id") |>
+    add_calendar_quarter() |>
     dplyr::mutate(log_price = log(.data$listing_price)) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -255,92 +259,68 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 
   interaction <- interaction_term(salience_col)
 
+  base_terms <- paste0("near_bin + ", salience_col, " + ", interaction)
+  sales_controls <- paste0(base_terms, " + property_type + old_new + duration")
+  rental_controls <- paste0(base_terms, " + property_type + bedrooms + bathrooms")
+
   models <- list(
     model_sale_1 = fixest::feols(
-      make_formula(paste0("near_bin + ", salience_col, " + ", interaction)),
+      make_formula(base_terms),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_1b = fixest::feols(
-      make_formula(
-        paste0(
-          "near_bin + ",
-          salience_col,
-          " + ",
-          interaction,
-          " + property_type + old_new + duration"
-        )
-      ),
+      make_formula(sales_controls),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_2 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "msoa + qtr_id"),
+      make_formula(base_terms, paste("msoa +", time_fe())),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
-      make_formula(
-        paste0("near_bin + ", interaction, " + property_type + old_new + duration"),
-        "msoa + qtr_id"
-      ),
+      make_formula(sales_controls, paste("msoa +", time_fe())),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_4 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "lsoa + qtr_id"),
+      make_formula(base_terms, paste("lsoa +", time_fe())),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_5 = fixest::feols(
-      make_formula(
-        paste0("near_bin + ", interaction, " + property_type + old_new + duration"),
-        "lsoa + qtr_id"
-      ),
+      make_formula(sales_controls, paste("lsoa +", time_fe())),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_rent_1 = fixest::feols(
-      make_formula(paste0("near_bin + ", salience_col, " + ", interaction)),
+      make_formula(base_terms),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_1b = fixest::feols(
-      make_formula(
-        paste0(
-          "near_bin + ",
-          salience_col,
-          " + ",
-          interaction,
-          " + property_type + bedrooms + bathrooms"
-        )
-      ),
+      make_formula(rental_controls),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_2 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "msoa + qtr_id"),
+      make_formula(base_terms, paste("msoa +", time_fe())),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
-      make_formula(
-        paste0("near_bin + ", interaction, " + property_type + bedrooms + bathrooms"),
-        "msoa + qtr_id"
-      ),
+      make_formula(rental_controls, paste("msoa +", time_fe())),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_4 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "lsoa + qtr_id"),
+      make_formula(base_terms, paste("lsoa +", time_fe())),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_5 = fixest::feols(
-      make_formula(
-        paste0("near_bin + ", interaction, " + property_type + bedrooms + bathrooms"),
-        "lsoa + qtr_id"
-      ),
+      make_formula(rental_controls, paste("lsoa +", time_fe())),
       data = dat_rental,
       vcov = spatial_vcov()
     )
@@ -405,8 +385,8 @@ export_table <- function(models, comparison, measure, salience_col) {
     "No", "Yes", "No", "Yes", "No", "Yes",
     "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter",
-    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter"
+    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label(),
+    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label()
   )
   attr(add_rows, "position") <- "coef_end"
 

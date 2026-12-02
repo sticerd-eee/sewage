@@ -259,20 +259,20 @@ estimate_models <- function(dat, dat_rental) {
       vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | msoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + old_new + duration | msoa + .[time_fe()],
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_5 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + old_new + duration | lsoa + .[time_fe()],
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_6 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | lsoa + qtr_id + lad^year,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + old_new + duration | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -288,20 +288,20 @@ estimate_models <- function(dat, dat_rental) {
       vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | msoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + bedrooms + bathrooms | msoa + .[time_fe()],
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_5 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_6 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | lsoa + qtr_id + lad^year,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + bedrooms + bathrooms | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
       data = dat_rental,
       vcov = spatial_vcov()
     )
@@ -344,8 +344,8 @@ export_table <- function(models, comparison) {
     "No", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
-    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter",
+    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
+    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
     "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
     "No", "No", "No", "No", "Yes"
   )
@@ -466,7 +466,7 @@ run_radius_robustness <- function(peak_info) {
   names(models_by_radius) <- paste0(ROBUSTNESS_RADII, "m")
 
   custom_notes_summary <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin pre/post Google Trends peak estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and the post-peak indicator (equal to one for transactions in or after 2022 Q3, the quarter containing August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and year-quarter fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin pre/post Google Trends peak estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and the post-peak indicator (equal to one for transactions in or after 2022 Q3, the quarter containing August 2022, the peak month for Google Trends searches) from the fully-saturated specification including property controls, the stated location fixed effects, and ", time_fe_note(), ", estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   write_radius_robustness_table(

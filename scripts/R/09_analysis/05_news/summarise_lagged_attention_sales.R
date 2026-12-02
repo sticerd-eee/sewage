@@ -9,6 +9,8 @@
 #          output/figures/did_news_lagged_sales_intensive_extension.{pdf,png}
 # ==============================================================================
 
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+
 required_columns <- c(
   "margin", "market", "measure", "radius", "lag", "sample",
   "estimate", "std_error", "conf_low", "conf_high", "p_value", "n"
@@ -443,8 +445,8 @@ create_core_coefficient_figure <- function(data, pdf_path, png_path) {
         "Does earlier public attention change the near-far price or rent gap?"
       ),
       subtitle = paste(
-        "Each point is the interaction coefficient from a separate LSOA and",
-        "year-quarter fixed-effects regression."
+        "Each point is the interaction coefficient from a separate regression with LSOA",
+        paste0("fixed effects and ", time_fe_note(), ".")
       ),
       x = "Attention lag, L (quarters)",
       y = "Estimated near × attention coefficient (95% CI)",
@@ -509,7 +511,7 @@ create_intensive_coefficient_figure <- function(data, pdf_path, png_path) {
       y = "Estimated spill exposure × attention coefficient (95% CI)",
       colour = "Exposure radius",
       caption = paste(
-        "Models include property controls and LSOA and year-quarter fixed effects;",
+        paste0("Models include property controls, LSOA fixed effects, and ", time_fe_note(), ";"),
         "intervals use Conley standard errors with a 1 km cutoff.\nSales end in",
         "2024 Q4; rentals end",
         "in 2023 Q4. Article paths begin in 2022 Q2."

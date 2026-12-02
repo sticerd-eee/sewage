@@ -179,17 +179,12 @@ model_formula <- function(market, measure, spec) {
   attention <- attention_variable(measure)
   interaction <- paste0("near_bin:", attention)
 
-  # Year-quarter fixed effects absorb the attention main effect.
-  rhs <- if (spec$location == "none") {
-    paste("near_bin +", attention, "+", interaction)
-  } else {
-    paste("near_bin +", interaction)
-  }
+  rhs <- paste("near_bin +", attention, "+", interaction)
   if (spec$controls) rhs <- paste(rhs, "+", CONFIG$controls[[market]])
   if (spec$linear_trend) rhs <- paste(rhs, "+ near_trend")
 
   fixed_effects <- if (spec$location == "none") "" else {
-    paste(" |", spec$location, "+ qtr_id")
+    paste(" |", spec$location, "+", time_fe())
   }
 
   stats::as.formula(paste0("log_price ~ ", rhs, fixed_effects))
@@ -229,6 +224,7 @@ estimate_market <- function(dat, market) {
       if (spec$linear_trend) terms <- c(terms, "near_trend")
       coef_table <- fixest::coeftable(model)
       stopifnot(all(terms %in% rownames(coef_table)))
+      terms <- c(terms, intersect(attention_variable(measure), rownames(coef_table)))
 
       tibble::tibble(
         market = market,
@@ -254,18 +250,19 @@ significance_stars <- function(p_value) {
   ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
 }
 
-# Attention-coefficient cells, sales columns then rentals.
-table_cells <- function(results, measure, specs, statistic) {
-  attention_term <- paste0("near_bin:", attention_variable(measure))
-
+# Cells for one term, sales columns then rentals, blank where a fit does not
+# estimate the attention main effect.
+table_cells <- function(results, measure, specs, statistic,
+                        term = paste0("near_bin:", attention_variable(measure))) {
   unlist(lapply(c("sales", "rentals"), function(market_name) {
     vapply(specs, function(specification_name) {
       row <- results[
         results$market == market_name &
           results$measure == measure &
           results$specification == specification_name &
-          results$term == attention_term,
+          results$term == term,
       ]
+      if (nrow(row) == 0L && term == attention_variable(measure)) return("")
       stopifnot(nrow(row) == 1L)
       switch(
         statistic,
@@ -282,6 +279,14 @@ table_row <- function(label, values) {
   paste0(paste(c(label, values), collapse = " & "), " \\\\")
 }
 
+# Attention main-effect rows, omitted when no column estimates it.
+main_effect_rows <- function(label, cells, measure) {
+  term <- attention_variable(measure)
+  estimates <- cells("estimate", term)
+  if (all(estimates == "")) return(character(0))
+  c(table_row(label, estimates), table_row("", cells("std_error", term)))
+}
+
 write_table <- function(rows, file_name) {
   path <- file.path(CONFIG$output_dir, file_name)
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -292,12 +297,11 @@ write_table <- function(rows, file_name) {
 
 write_main_table <- function(results, measure) {
   specs <- c("msoa_original", "msoa_trend", "lsoa_original", "lsoa_trend")
-  cells <- function(statistic) table_cells(results, measure, specs, statistic)
-  attention_label <- if (measure == "post") {
-    "Near $\\times$ Post"
-  } else {
-    "Near $\\times$ log(Articles)"
+  cells <- function(statistic, term = paste0("near_bin:", attention_variable(measure))) {
+    table_cells(results, measure, specs, statistic, term)
   }
+  main_label <- if (measure == "post") "Post" else "log(Articles)"
+  attention_label <- paste("Near $\\times$", main_label)
 
   rows <- c(
     "\\begin{tabular}{l*{8}{c}}",
@@ -314,9 +318,10 @@ write_main_table <- function(results, measure) {
     "\\midrule",
     table_row(attention_label, cells("estimate")),
     table_row("", cells("std_error")),
+    main_effect_rows(main_label, cells, measure),
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    table_row("Year-quarter FE", rep("Yes", 8L)),
+    table_row(paste(time_fe_label(), "FE"), rep("Yes", 8L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -332,11 +337,14 @@ write_full_table <- function(results) {
     "msoa_no_controls_trend", "msoa_trend",
     "lsoa_no_controls_trend", "lsoa_trend"
   )
-  cells <- function(statistic) table_cells(results, "post", specs, statistic)
+  cells <- function(statistic, term = "near_bin:post") {
+    table_cells(results, "post", specs, statistic, term)
+  }
   location_headers <- rep(
-    paste0("\\multicolumn{2}{c}{", c("None", "MSOA + year-quarter", "LSOA + year-quarter"), "}"),
+    paste0("\\multicolumn{2}{c}{", c("None", "MSOA", "LSOA"), "}"),
     2L
   )
+  time_labels <- rep(c("No", "No", rep(time_fe_cell(), 4L)), 2L)
 
   rows <- c(
     "\\begin{tabular}{l*{12}{c}}",
@@ -353,8 +361,10 @@ write_full_table <- function(results) {
     "\\midrule",
     table_row("Near $\\times$ Post", cells("estimate")),
     table_row("", cells("std_error")),
+    main_effect_rows("Post", cells, "post"),
     table_row("Near $\\times$ trend", rep("Yes", 12L)),
     table_row("Property controls", rep(c("No", "Yes"), 6L)),
+    table_row("Time FE", time_labels),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
