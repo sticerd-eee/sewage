@@ -80,7 +80,9 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
-  windows = windowed_article_windows,
+  sales_end_qtr_id = 16L,
+  rental_end_qtr_id = 12L,
+  windows = windowed_article_quarterly_windows,
   comparisons = unname(windowed_article_extensive_comparisons),
   article_path = here::here(
     "data", "processed", "lexis_nexis", "search1_monthly.parquet"
@@ -116,7 +118,7 @@ initialise_environment <- function() {
 # 3. Helpers
 # ==============================================================================
 article_log_columns <- function(articles) {
-  grep("^log_(cumulative_articles|articles_[0-9]+m)$", names(articles), value = TRUE)
+  grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
 
 interaction_term <- function(salience_col) {
@@ -132,7 +134,7 @@ make_formula <- function(rhs, fixed_effects = NULL) {
 }
 
 measure_slug <- function(measure) {
-  windowed_article_measure_slugs[[measure]]
+  windowed_article_quarterly_measure_slugs[[measure]]
 }
 
 extensive_table_path <- function(comparison, measure) {
@@ -163,7 +165,7 @@ extensive_effect_size_path <- function(comparison) {
 #' Prepare the sales estimation sample
 #'
 #' @param comparison Validated comparison config.
-#' @param articles Article-count panel from `load_windowed_articles_data()`.
+#' @param articles Article-count panel from `load_quarterly_articles_data()`.
 #' @param sales Filtered sales transactions.
 #' @param sales_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
@@ -178,7 +180,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
     id_col = "house_id",
     comparison = comparison
   ) |>
-    dplyr::inner_join(articles, by = "month_id") |>
+    dplyr::inner_join(articles, by = "qtr_id") |>
     dplyr::mutate(log_price = log(.data$price)) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -193,7 +195,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
     ) |>
     standardise_sales_estimation_data()
 
-  cat(sprintf("  Article counts: %d months\n", nrow(articles)))
+  cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
   print_extensive_margin_summary(dat, "Sales", comparison)
 
   dat
@@ -202,7 +204,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
 #' Prepare the rental estimation sample
 #'
 #' @param comparison Validated comparison config.
-#' @param articles Article-count panel from `load_windowed_articles_data()`.
+#' @param articles Article-count panel from `load_quarterly_articles_data()`.
 #' @param rentals Filtered rental transactions.
 #' @param rental_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
@@ -217,7 +219,7 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
     id_col = "rental_id",
     comparison = comparison
   ) |>
-    dplyr::inner_join(articles, by = "month_id") |>
+    dplyr::inner_join(articles, by = "qtr_id") |>
     dplyr::mutate(log_price = log(.data$listing_price)) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -273,27 +275,27 @@ estimate_models <- function(dat, dat_rental, salience_col) {
       vcov = spatial_vcov()
     ),
     model_sale_2 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "msoa + month_id"),
+      make_formula(paste0("near_bin + ", interaction), "msoa + qtr_id"),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
       make_formula(
         paste0("near_bin + ", interaction, " + property_type + old_new + duration"),
-        "msoa + month_id"
+        "msoa + qtr_id"
       ),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_4 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "lsoa + month_id"),
+      make_formula(paste0("near_bin + ", interaction), "lsoa + qtr_id"),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_5 = fixest::feols(
       make_formula(
         paste0("near_bin + ", interaction, " + property_type + old_new + duration"),
-        "lsoa + month_id"
+        "lsoa + qtr_id"
       ),
       data = dat,
       vcov = spatial_vcov()
@@ -317,27 +319,27 @@ estimate_models <- function(dat, dat_rental, salience_col) {
       vcov = spatial_vcov()
     ),
     model_rent_2 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "msoa + month_id"),
+      make_formula(paste0("near_bin + ", interaction), "msoa + qtr_id"),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
       make_formula(
         paste0("near_bin + ", interaction, " + property_type + bedrooms + bathrooms"),
-        "msoa + month_id"
+        "msoa + qtr_id"
       ),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_4 = fixest::feols(
-      make_formula(paste0("near_bin + ", interaction), "lsoa + month_id"),
+      make_formula(paste0("near_bin + ", interaction), "lsoa + qtr_id"),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_5 = fixest::feols(
       make_formula(
         paste0("near_bin + ", interaction, " + property_type + bedrooms + bathrooms"),
-        "lsoa + month_id"
+        "lsoa + qtr_id"
       ),
       data = dat_rental,
       vcov = spatial_vcov()
@@ -403,8 +405,8 @@ export_table <- function(models, comparison, measure, salience_col) {
     "No", "Yes", "No", "Yes", "No", "Yes",
     "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month", "Year-month",
-    "No", "No", "Year-month", "Year-month", "Year-month", "Year-month"
+    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter",
+    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -413,8 +415,8 @@ export_table <- function(models, comparison, measure, salience_col) {
     "This table presents hedonic estimates of the relationship between proximity ",
     "to sewage overflows, public attention, and property values. ",
     comparison_note_text(comparison),
-    "The sales sample covers 2021--2024 and the rental sample covers 2021--2023 ",
-    "(no 2024 rental data are available). The dependent variable is the log transaction price for sales ",
+    "The sales sample covers 2021 Q2--2024 Q4 and the rental sample covers ",
+    "2021 Q2--2023 Q4 (no 2024 rental data are available). The dependent variable is the log transaction price for sales ",
     "(columns 1--6) or the log weekly asking rent for rentals ",
     "(columns 7--12). Near bin is an indicator equal to one for properties in the ",
     comparison$near_band_label,
@@ -425,13 +427,14 @@ export_table <- function(models, comparison, measure, salience_col) {
     if (cumulative) {
       paste0(
         " is the natural logarithm of cumulative UK news coverage of sewage spills ",
-        "from LexisNexis from January 2021 through the transaction month. "
+        "from LexisNexis from January 2021 through the end of the quarter before ",
+        "the transaction quarter. "
       )
     } else {
       paste0(
         " is the natural logarithm of UK news coverage of sewage spills from ",
-        "LexisNexis over the trailing ", sub("m$", "", measure),
-        " months, inclusive of the transaction month. "
+        "LexisNexis over the ", sub("q$", "", measure),
+        "-quarter window ending with the quarter before the transaction quarter. "
       )
     },
     "Property controls include ",
@@ -477,7 +480,7 @@ export_table <- function(models, comparison, measure, salience_col) {
     notes = " ",
     title = paste0(
       "Effect of Overflow Proximity on Property Values: Log ",
-      if (cumulative) "Cumulative" else sub("m$", "-month", measure),
+      if (cumulative) "Cumulative" else sub("q$", "-quarter", measure),
       " Media Coverage (Prior to Transaction, ",
       comparison$comparison_label,
       ")"
@@ -755,17 +758,17 @@ run_for_comparison <- function(
       "==========================\n")
 
   sales_articles <- dplyr::filter(
-    articles, .data$month_id <= CONFIG$sales_end_month_id
+    articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
   )
   rental_articles <- dplyr::filter(
-    articles, .data$month_id <= CONFIG$rental_end_month_id
+    articles, .data$qtr_id <= CONFIG$rental_end_qtr_id
   )
   dat <- prepare_sales_analysis_data(comparison, sales_articles, sales, sales_lookup)
   dat_rental <- prepare_rental_analysis_data(
     comparison, rental_articles, rentals, rental_lookup
   )
 
-  salience_cols <- windowed_article_salience_cols
+  salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
     models <- estimate_models(dat, dat_rental, salience_col)
     export_table(models, comparison, measure, salience_col)
@@ -824,11 +827,9 @@ main <- function() {
 
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
-  articles <- load_windowed_articles_data(
+  articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
-    windows = CONFIG$windows,
-    start_month_id = CONFIG$analysis_start_month_id,
-    end_month_id = max(CONFIG$sales_end_month_id, CONFIG$rental_end_month_id)
+    windows = CONFIG$windows
   )
   sales <- load_sales_transactions(CONFIG$sales_path) |>
     dplyr::filter(
@@ -863,7 +864,7 @@ main <- function() {
   )
 
   cat("\nScript completed successfully.\n")
-  cat("  Measures: Cumulative, ", paste0(CONFIG$windows, "m", collapse = ", "), "\n", sep = "")
+  cat("  Measures: Cumulative, ", paste0(CONFIG$windows, "q", collapse = ", "), "\n", sep = "")
   cat(
     "  Comparisons:",
     paste(vapply(CONFIG$comparisons, `[[`, character(1), "comparison_label"), collapse = "; "),
@@ -872,7 +873,7 @@ main <- function() {
 
   invisible(
     list(
-      measures = c("Cumulative", paste0(CONFIG$windows, "m")),
+      measures = c("Cumulative", paste0(CONFIG$windows, "q")),
       comparisons = CONFIG$comparisons,
       results = results
     )

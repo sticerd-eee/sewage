@@ -10,7 +10,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-08-22
+# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -19,6 +19,7 @@
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/processed/lexis_nexis/search1_monthly.parquet
 #   - data/raw/google_trends/google_trends_uk.xlsx
+#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/figures/extensive_margin_news_coefficients_lsoa.pdf
@@ -63,6 +64,12 @@ check_required_packages(REQUIRED_PACKAGES)
 
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+news_utils <- new.env(parent = globalenv())
+sys.source(
+  here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"),
+  envir = news_utils,
+  keep.source = FALSE
+)
 
 
 # ==============================================================================
@@ -139,9 +146,9 @@ comparison_specs <- tibble::tribble(
 )
 
 spec_grid <- tibble::tribble(
-  ~spec_id,                ~spec_label,                  ~controls, ~fe_unit,
-  "msoa_month_controls",   "MSOA + month FE + controls", TRUE,      "msoa",
-  "lsoa_month_controls",   "LSOA + month FE + controls", TRUE,      "lsoa"
+  ~spec_id,                ~spec_label,                         ~controls, ~fe_unit,
+  "msoa_quarter_controls", "MSOA + year-quarter FE + controls", TRUE,      "msoa",
+  "lsoa_quarter_controls", "LSOA + year-quarter FE + controls", TRUE,      "lsoa"
 )
 
 
@@ -282,34 +289,11 @@ pretty_market <- function(market) {
 
 # 4.2 Data Loading Functions ---------------------------------------------------
 
-#' Load the peak Google Trends month_id (August 2022)
-load_peak_month_id <- function() {
-  google_trends <- readxl::read_excel(
-    here::here("data", "raw", "google_trends", "google_trends_uk.xlsx"),
-    sheet = "united_kingdom"
-  ) |>
-    dplyr::filter(.data$Year >= 2021, .data$Year <= 2024)
-
-  peak_row <- google_trends |>
-    dplyr::slice_max(`'Sewage Spill' Google Searches`, n = 1, with_ties = FALSE)
-
-  peak_year  <- peak_row$Year[[1]]
-  peak_month <- as.integer(substr(peak_row$Date[[1]], 6, 7))
-
-  (peak_year - 2021L) * 12L + peak_month
-}
-
-#' Load monthly LexisNexis article counts with cumulative totals
+#' Load quarterly LexisNexis article counts with cumulative totals
 load_articles <- function() {
-  arrow::read_parquet(
+  news_utils$load_quarterly_articles_data(
     here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
-  ) |>
-    dplyr::filter(.data$month_id >= 1L, .data$month_id <= SALES_END_MONTH_ID) |>
-    dplyr::arrange(.data$month_id) |>
-    dplyr::mutate(
-      cumulative_articles     = cumsum(.data$article_count),
-      log_cumulative_articles = log(.data$cumulative_articles)
-    )
+  )
 }
 
 #' Load nearest-site lookup and keep only the closest site per property
@@ -349,7 +333,7 @@ load_sales_transactions <- function() {
     tibble::as_tibble() |>
     dplyr::select(dplyr::any_of(c(
       "house_id", "price", "date_of_transfer", "property_type",
-      "old_new", "duration", "lsoa", "msoa", "latitude", "longitude"
+      "old_new", "duration", "lsoa", "msoa", "latitude", "longitude", "qtr_id"
     ))) |>
     dplyr::mutate(
       date_of_transfer = as.Date(.data$date_of_transfer),
@@ -377,7 +361,7 @@ load_rental_transactions <- function() {
     tibble::as_tibble() |>
     dplyr::select(dplyr::any_of(c(
       "rental_id", "listing_price", "rented_est", "property_type",
-      "bedrooms", "bathrooms", "lsoa", "msoa", "latitude", "longitude"
+      "bedrooms", "bathrooms", "lsoa", "msoa", "latitude", "longitude", "qtr_id"
     ))) |>
     dplyr::mutate(
       rented_est    = as.Date(.data$rented_est),
@@ -396,7 +380,7 @@ load_rental_transactions <- function() {
 
 #' Prepare a market dataset by joining transactions to nearest-site lookups
 #' and merging in article counts and the post-break indicator
-prepare_market_data <- function(market, peak_month_id, articles) {
+prepare_market_data <- function(market, peak_qtr_id, articles) {
   if (market == "sales") {
     transactions   <- load_sales_transactions()
     nearest_lookup <- load_nearest_lookup(
@@ -418,12 +402,12 @@ prepare_market_data <- function(market, peak_month_id, articles) {
     dplyr::left_join(
       articles |>
         dplyr::select(
-          .data$month_id, .data$cumulative_articles, .data$log_cumulative_articles
+          .data$qtr_id, .data$cumulative_articles, .data$log_cumulative_articles
         ),
-      by = "month_id"
+      by = "qtr_id"
     ) |>
     dplyr::mutate(
-      post   = as.integer(.data$month_id >= peak_month_id),
+      post   = as.integer(.data$qtr_id >= peak_qtr_id),
       market = market
     )
 }
@@ -469,7 +453,7 @@ build_formula <- function(family, spec_row, market) {
   rhs_text <- paste(rhs, collapse = " + ")
 
   stats::as.formula(
-    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + month_id")
+    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + qtr_id")
   )
 }
 
@@ -484,7 +468,7 @@ required_vars_for_family <- function(family, spec_row, market) {
     vars <- c(vars, controls_for_market(market))
   }
   if (spec_row$fe_unit != "none") {
-    vars <- c(vars, spec_row$fe_unit, "month_id")
+    vars <- c(vars, spec_row$fe_unit, "qtr_id")
   }
   unique(vars)
 }
@@ -641,15 +625,17 @@ make_coefficient_plot <- function(data, settings) {
 # 5. Data Loading
 # ==============================================================================
 cat("Loading reference data...\n")
-peak_month_id <- load_peak_month_id()
-articles      <- load_articles()
+peak_qtr_id <- news_utils$load_google_trends_peak(
+  here::here("data", "raw", "google_trends", "google_trends_uk.xlsx")
+)$peak_qtr_id
+articles <- load_articles()
 
 cat("Preparing sales data...\n")
-sales_data <- prepare_market_data("sales", peak_month_id, articles)
+sales_data <- prepare_market_data("sales", peak_qtr_id, articles)
 cat("  ", nrow(sales_data), " matched sales transactions\n", sep = "")
 
 cat("Preparing rentals data...\n")
-rentals_data <- prepare_market_data("rentals", peak_month_id, articles)
+rentals_data <- prepare_market_data("rentals", peak_qtr_id, articles)
 cat("  ", nrow(rentals_data), " matched rental listings\n", sep = "")
 
 market_data <- list(sales = sales_data, rentals = rentals_data)
@@ -705,8 +691,8 @@ prepare_plot_data <- function(results, target_spec_id) {
     )
 }
 
-preferred_plot_data <- prepare_plot_data(main_results, "lsoa_month_controls")
-msoa_plot_data      <- prepare_plot_data(main_results, "msoa_month_controls")
+preferred_plot_data <- prepare_plot_data(main_results, "lsoa_quarter_controls")
+msoa_plot_data      <- prepare_plot_data(main_results, "msoa_quarter_controls")
 
 
 # ==============================================================================

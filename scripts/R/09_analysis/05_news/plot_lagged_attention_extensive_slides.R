@@ -25,7 +25,7 @@ OUTPUT_PATH <- here::here(
   "output", "figures", "lagged_attention_extensive_response_slides.pdf"
 )
 
-EXPECTED_LAGS <- c(0L, 3L, 6L, 12L)
+EXPECTED_LAGS <- c(0L, 1L, 2L, 4L)
 EXPECTED_MARKETS <- c("sales", "rentals")
 EXPECTED_MEASURES <- c("post", "articles")
 MARKET_COLOURS <- c(sales = "#B63679FF", rentals = "#21908CFF")
@@ -229,7 +229,7 @@ build_figure <- function(data) {
     ggplot2::geom_line(linewidth = 0.55) +
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = .data$conf_low_pp, ymax = .data$conf_high_pp),
-      width = 0.45,
+      width = 0.15,
       linewidth = 0.45
     ) +
     ggplot2::geom_point(size = 1.8) +
@@ -251,7 +251,7 @@ build_figure <- function(data) {
       ),
       drop = FALSE
     ) +
-    ggplot2::labs(x = "Response lag (months)", y = "Effect (pp)") +
+    ggplot2::labs(x = "Response lag (quarters)", y = "Effect (pp)") +
     theme_lagged_attention_slides()
 }
 

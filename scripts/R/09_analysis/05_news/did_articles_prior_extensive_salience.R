@@ -73,15 +73,8 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  attention <- arrow::read_parquet(CONFIG$articles_path) |>
-    dplyr::filter(.data$month_id >= 1L, .data$month_id <= 48L) |>
-    dplyr::arrange(.data$month_id) |>
-    dplyr::transmute(month_id = .data$month_id,
-                     log_cumulative_articles = log(cumsum(.data$article_count)))
-  stopifnot(nrow(attention) == 48L, !anyDuplicated(attention$month_id),
-            all(attention$month_id == 1:48),
-            all(is.finite(attention$log_cumulative_articles)))
-  attention
+  load_quarterly_articles_data(CONFIG$articles_path) |>
+    dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
 prepare_analysis_data <- function(market, attention_data, characteristics) {
@@ -90,14 +83,14 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
     load_rental_transactions(spec$transactions)
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
-      spec$id, spec$price, "region", "month_id", "lsoa", "latitude", "longitude", spec$controls
+      spec$id, spec$price, "region", "month_id", "qtr_id", "lsoa", "latitude", "longitude", spec$controls
     ))) |>
     dplyr::filter(.data$month_id >= 1L, .data$month_id <= spec$end_month_id)
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
   data <- build_extensive_margin_sample(transactions, nearest, spec$id, CONFIG$comparison) |>
-    dplyr::inner_join(attention_data, by = "month_id", relationship = "many-to-one") |>
+    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
     dplyr::mutate(log_price = log(.data[[spec$price]])) |>
     dplyr::filter(
       is.finite(.data$log_price), is.finite(.data[[CONFIG$attention]]),
@@ -125,7 +118,7 @@ fit_salience_extensive <- function(
     "property_type + bedrooms + bathrooms"
   term <- paste0("near_bin:", attention)
   formula <- stats::as.formula(paste(
-    "log_price ~ near_bin +", term, "+", controls, "| lsoa + month_id"
+    "log_price ~ near_bin +", term, "+", controls, "| lsoa + qtr_id"
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
@@ -167,8 +160,8 @@ export_table <- function(result) {
     "overflows, public attention, and property values, estimated separately within each ",
     "salience group. The sample includes properties whose nearest mapped overflow lies either ",
     "within 0-500m (near bin) or 1000-2000m (far bin), excluding Greater London. The sample ",
-    "covers 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are ",
-    "available). Treatment is proximity to a mapped overflow rather than measured spill ",
+    "covers 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental ",
+    "data are available). Treatment is proximity to a mapped overflow rather than measured spill ",
     "activity, so annual reporting gaps do not affect treatment classification. ",
     salience_group_notes("nearest", CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
@@ -176,7 +169,8 @@ export_table <- function(result) {
     "Near bin is an indicator equal to one for properties in the 0-500m band and zero for ",
     "properties in the 1000-2000m band. ",
     "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
-    "of sewage spills from LexisNexis from January 2021 through the transaction month. ",
+    "of sewage spills from LexisNexis from January 2021 through the end of the quarter ",
+    "before the transaction quarter. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",

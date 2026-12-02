@@ -4,14 +4,7 @@
 #
 # Purpose: Estimate whether public attention to sewage spills changes the price
 #          gap between repeat-observed properties near to and far from the
-#          nearest sewage overflow, for sales (1995-2024) and rentals
-#          (2014-2023). One sample excludes properties with observed
-#          characteristic changes; three attention measures (log cumulative
-#          articles from the start of the LexisNexis series in March 1989,
-#          post March 2021, post August 2022) each enter their own regression
-#          with property, calendar-month and MSOA x year effects.
-#          Conley standard errors with a 1 km cutoff, as in the hedonic
-#          cross-sections.
+#          nearest sewage overflow.
 #
 # Inputs:
 #   - data/processed/house_price_long_run.parquet
@@ -70,7 +63,7 @@ CONFIG <- list(
     post_august_2022 = "{Post \\\\ Aug. 2022}"
   ),
   event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01"),
-  fixed_effects = "repeat_id + month_index + msoa^year",
+  fixed_effects = "repeat_id + year_quarter + msoa^year",
   fixef_rm = "perfect_fit"
 )
 
@@ -103,8 +96,8 @@ calendar_month_index <- function(dates, start = CONFIG$calendar_start) {
   as.integer((data.table::year(dates) - origin_year) * 12L + data.table::month(dates))
 }
 
-# Monthly attention calendar: the stored series holds only months with at least
-# one article, so absent months are zero before the cumulative sum.
+# Quarterly attention calendar: the stored series holds only months with at
+# least one article, so absent months are zero before the cumulative sum.
 load_attention <- function() {
   monthly <- as.data.frame(arrow::read_parquet(
     CONFIG$articles, col_select = c("year", "month", "article_count")
@@ -119,18 +112,12 @@ load_attention <- function() {
   if (max(key) < format(CONFIG$calendar_end, "%Y-%m")) {
     stop("Article series ends at ", max(key), ", before the calendar end.", call. = FALSE)
   }
-  months <- seq(CONFIG$calendar_start, CONFIG$calendar_end, by = "month")
-  counts <- as.numeric(monthly$article_count[match(format(months, "%Y-%m"), key)])
-  counts[is.na(counts)] <- 0
-  if (counts[[1L]] <= 0) {
-    stop("First calendar month has no articles; log stock undefined.", call. = FALSE)
-  }
-  calendar <- data.table::data.table(
-    month_index = calendar_month_index(months),
-    log_cumulative_articles = log(cumsum(counts))
-  )
+  calendar <- data.table::as.data.table(as.data.frame(build_quarterly_article_series(
+    monthly, origin = CONFIG$calendar_start, end = CONFIG$calendar_end
+  )))[, .(year_quarter, log_cumulative_articles)]
   for (measure in names(CONFIG$event_months)) {
-    calendar[, (measure) := as.integer(months >= as.Date(CONFIG$event_months[[measure]]))]
+    event_quarter <- date_year_quarter(as.Date(CONFIG$event_months[[measure]]))
+    calendar[, (measure) := as.integer(year_quarter >= event_quarter)]
   }
   calendar
 }
@@ -151,12 +138,15 @@ load_long_run_lookup <- function(path) {
   lookup
 }
 
-# Repeat panel for one market with the calendar-month index and the three
-# attention measures attached.
+# Repeat panel for one market with the calendar-month and year-quarter indices
+# and the three attention measures attached.
 prepare_analysis_data <- function(market, attention, lookup, comparison) {
   dt <- build_long_run_repeat_panel(MARKETS[[market]], lookup, comparison)
-  dt[, `:=`(year = data.table::year(date), month_index = calendar_month_index(date))]
-  dt <- attention[dt, on = "month_index"]
+  dt[, `:=`(
+    year = data.table::year(date), month_index = calendar_month_index(date),
+    year_quarter = date_year_quarter(date)
+  )]
+  dt <- attention[dt, on = "year_quarter"]
   if (anyNA(dt$log_cumulative_articles)) {
     stop(market, ": observations outside the attention calendar.", call. = FALSE)
   }
@@ -169,7 +159,7 @@ prepare_analysis_data <- function(market, attention, lookup, comparison) {
 # ==============================================================================
 
 # One regression per attention measure: interaction only, main effects absorbed
-# by the property and month fixed effects.
+# by the property and year-quarter fixed effects.
 fit_attention <- function(data, market, measure) {
   term <- paste0("near_bin:", measure)
   formula <- stats::as.formula(paste("log_price ~", term, "|", CONFIG$fixed_effects))
@@ -225,7 +215,7 @@ export_table <- function(models, comparison) {
   yes <- rep("Yes", length(flat))
   add_rows <- as.data.frame(rbind(
     c("Property FE", yes),
-    c("Year-month FE", yes),
+    c("Year-quarter FE", yes),
     c("MSOA $\\times$ year FE", yes)
   ), stringsAsFactors = FALSE)
   names(add_rows) <- c("term", names(flat))
@@ -254,11 +244,12 @@ export_table <- function(models, comparison) {
     "outcome on $\\\\mathrm{Near}_i \\\\times A_t$, where $A_t$ is the attention measure ",
     "named in the column header: Log Articles is the natural logarithm of ",
     "cumulative UK news coverage of sewage spills from LexisNexis from the start of the ",
-    "series in March 1989 to the observation month; Post Mar. 2021 and Post Aug. 2022 are ",
-    "indicators for months from ",
-    "March 2021 and from August 2022 inclusive. All regressions include property, ",
-    "calendar-month and MSOA-by-year fixed effects, which absorb the $\\\\mathrm{Near}_i$ ",
-    "and $A_t$ main effects, and no property controls. Observations exclude singletons ",
+    "series in March 1989 to the end of the quarter before the transaction quarter; ",
+    "Post Mar. 2021 and Post Aug. 2022 are indicators for quarters from 2021 Q1 and from 2022 Q3 ",
+    "inclusive, the quarters containing March 2021 and August 2022. All regressions ",
+    "include property, year-quarter and MSOA-by-year fixed effects, which absorb the ",
+    "$\\\\mathrm{Near}_i$ and $A_t$ main effects, and no property controls. ",
+    "Observations exclude singletons ",
     "removed by the estimator. ", spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )

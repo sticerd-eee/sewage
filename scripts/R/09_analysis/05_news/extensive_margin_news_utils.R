@@ -7,7 +7,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-08-20
+# Date Modified: 2026-12-02
 #
 # ==============================================================================
 
@@ -121,7 +121,7 @@ normalise_article_windows <- function(windows) {
   windows <- as.integer(windows)
 
   if (length(windows) == 0L || any(is.na(windows)) || any(windows <= 0L)) {
-    stop("`windows` must contain positive integer month counts.", call. = FALSE)
+    stop("`windows` must contain positive integer window lengths.", call. = FALSE)
   }
 
   sort(unique(windows))
@@ -232,6 +232,126 @@ load_windowed_articles_data <- function(
       "log_cumulative_articles",
       .after = "article_count"
     )
+}
+
+#' Index year-quarters continuously across years
+#'
+#' @param year Integer calendar year.
+#' @param quarter Integer calendar quarter (1 to 4).
+#' @return Integer year-quarter index, `year * 4 + quarter - 1`.
+year_quarter_index <- function(year, quarter) {
+  as.integer(year) * 4L + as.integer(quarter) - 1L
+}
+
+#' Year-quarter index of a date
+#'
+#' @param date Date vector.
+#' @return Integer year-quarter index.
+date_year_quarter <- function(date) {
+  year_quarter_index(
+    as.integer(format(date, "%Y")),
+    (as.integer(format(date, "%m")) - 1L) %/% 3L + 1L
+  )
+}
+
+#' Quarterly cumulative and trailing article counts by transaction quarter
+#'
+#' Months absent from the source count as zero. A transaction in year-quarter
+#' `q` is assigned the count cumulated from `origin` through the end of
+#' `q - 1`, and the counts over the 1, 2 and 4 quarters ending there. Rows run
+#' from the first quarter with a positive stock through the quarter of `end`.
+#' Trailing counts use the whole series regardless of `origin`. Zero trailing
+#' counts give `-Inf` logs.
+#'
+#' @param articles Monthly article counts with `year`, `month` and
+#'   `article_count`.
+#' @param origin First month of the cumulative count.
+#' @param end Last month of the series.
+#' @param windows Integer trailing window lengths in quarters.
+#' @return Tibble keyed by transaction `year_quarter` and `qtr_id` (2021 Q1 =
+#'   1) with `cumulative_articles`, `log_cumulative_articles`,
+#'   `articles_<k>q` and `log_articles_<k>q`.
+build_quarterly_article_series <- function(
+  articles,
+  origin,
+  end,
+  windows = c(1L, 2L, 4L)
+) {
+  windows <- normalise_article_windows(windows)
+  monthly <- articles |>
+    dplyr::transmute(
+      year = as.integer(.data$year),
+      month = as.integer(.data$month),
+      article_count = as.numeric(.data$article_count)
+    )
+  if (anyDuplicated(monthly[c("year", "month")]) > 0L || anyNA(monthly$article_count)) {
+    stop("Article series has duplicate year-month keys or missing counts.", call. = FALSE)
+  }
+
+  months <- as.Date(sprintf("%04d-%02d-01", monthly$year, monthly$month))
+  calendar <- seq(min(c(months, as.Date(origin))), as.Date(end), by = "month")
+  quarterly <- tibble::tibble(
+    year = as.integer(format(calendar, "%Y")),
+    month = as.integer(format(calendar, "%m")),
+    in_stock = calendar >= as.Date(origin)
+  ) |>
+    dplyr::left_join(monthly, by = c("year", "month")) |>
+    dplyr::mutate(
+      article_count = dplyr::coalesce(.data$article_count, 0),
+      year_quarter = year_quarter_index(.data$year, (.data$month - 1L) %/% 3L + 1L)
+    ) |>
+    dplyr::group_by(.data$year_quarter) |>
+    dplyr::summarise(
+      articles = sum(.data$article_count),
+      stock_articles = sum(.data$article_count[.data$in_stock]),
+      in_stock = any(.data$in_stock),
+      .groups = "drop"
+    ) |>
+    dplyr::arrange(.data$year_quarter)
+  stopifnot(all(diff(quarterly$year_quarter) == 1L))
+
+  cumulative_all <- cumsum(quarterly$articles)
+  out <- tibble::tibble(
+    year_quarter = quarterly$year_quarter + 1L,
+    qtr_id = year_quarter - year_quarter_index(2021L, 1L) + 1L,
+    cumulative_articles = dplyr::if_else(
+      quarterly$in_stock, cumsum(quarterly$stock_articles), NA_real_
+    )
+  ) |>
+    dplyr::mutate(
+      log_cumulative_articles = dplyr::if_else(
+        .data$cumulative_articles > 0, log(.data$cumulative_articles), NA_real_
+      )
+    )
+  for (window in windows) {
+    count <- cumulative_all - dplyr::lag(cumulative_all, window, default = 0)
+    out[[paste0("articles_", window, "q")]] <- count
+    out[[paste0("log_articles_", window, "q")]] <- log(count)
+  }
+  dplyr::filter(
+    out,
+    !is.na(.data$log_cumulative_articles),
+    .data$year_quarter <= date_year_quarter(as.Date(end))
+  )
+}
+
+#' Load quarterly cumulative and trailing LexisNexis article counts
+#'
+#' @param path Character path to the monthly article parquet.
+#' @inheritParams build_quarterly_article_series
+#' @return Tibble returned by `build_quarterly_article_series()`.
+load_quarterly_articles_data <- function(
+  path,
+  origin = as.Date("2021-01-01"),
+  end = as.Date("2024-12-01"),
+  windows = c(1L, 2L, 4L)
+) {
+  articles <- as.data.frame(arrow::read_parquet(
+    path, col_select = c("year", "month", "article_count")
+  ))
+  build_quarterly_article_series(
+    articles, origin = origin, end = end, windows = windows
+  )
 }
 
 #' Load the Google Trends peak period

@@ -18,7 +18,8 @@ result_key_columns <- c(
   "margin", "market", "measure", "radius", "lag", "sample"
 )
 
-allowed_lags <- c(0L, 3L, 6L, 12L)
+intensive_lags <- c(0L, 3L, 6L, 12L)
+extensive_lags <- c(0L, 1L, 2L, 4L)
 allowed_radii <- c(250L, 500L, 1000L)
 
 default_component_paths <- function() {
@@ -51,13 +52,13 @@ expected_component_keys <- function(component) {
     component,
     extensive_post = expand_keys(
       margin = "extensive", market = c("sales", "rentals"),
-      measure = "post", radius = 500L, lag = allowed_lags,
+      measure = "post", radius = 500L, lag = extensive_lags,
       sample = "full"
     ),
     extensive_articles = rbind(
       expand_keys(
         margin = "extensive", market = c("sales", "rentals"),
-        measure = "articles", radius = 500L, lag = allowed_lags,
+        measure = "articles", radius = 500L, lag = extensive_lags,
         sample = "common"
       ),
       expand_keys(
@@ -69,7 +70,7 @@ expected_component_keys <- function(component) {
     intensive_post = rbind(
       expand_keys(
         margin = "intensive", market = "sales", measure = "post",
-        radius = allowed_radii, lag = allowed_lags, sample = "full"
+        radius = allowed_radii, lag = intensive_lags, sample = "full"
       ),
       expand_keys(
         margin = "intensive", market = "rentals", measure = "post",
@@ -79,7 +80,7 @@ expected_component_keys <- function(component) {
     intensive_articles = rbind(
       expand_keys(
         margin = "intensive", market = "sales", measure = "articles",
-        radius = allowed_radii, lag = allowed_lags, sample = "common"
+        radius = allowed_radii, lag = intensive_lags, sample = "common"
       ),
       expand_keys(
         margin = "intensive", market = "sales", measure = "articles",
@@ -212,6 +213,8 @@ consolidate_components <- function(component_paths) {
     USE.NAMES = FALSE
   )
   out <- sort_results(do.call(rbind, components))
+  out$lag_unit <- ifelse(out$margin == "extensive", "quarter", "month")
+  out <- out[append(required_columns, "lag_unit", after = match("lag", required_columns))]
   rownames(out) <- NULL
   if (nrow(out) != 51L || anyDuplicated(out[result_key_columns])) {
     stop("Consolidated results must have 51 globally unique keys.", call. = FALSE)
@@ -426,7 +429,7 @@ create_core_coefficient_figure <- function(data, pdf_path, png_path) {
     ggplot2::geom_line(linewidth = 0.55) +
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = .data$conf_low, ymax = .data$conf_high),
-      width = 0.55, linewidth = 0.45
+      width = 0.18, linewidth = 0.45
     ) +
     ggplot2::geom_point(size = 1.8) +
     ggplot2::facet_grid(
@@ -434,7 +437,7 @@ create_core_coefficient_figure <- function(data, pdf_path, png_path) {
       cols = ggplot2::vars(.data$interaction_label),
       scales = "free_y", switch = "y"
     ) +
-    ggplot2::scale_x_continuous(breaks = allowed_lags) +
+    ggplot2::scale_x_continuous(breaks = extensive_lags) +
     ggplot2::scale_colour_manual(values = c(
       "sales" = "#1b6ca8", "rentals" = "#a4512a"
     ), guide = "none") +
@@ -444,15 +447,15 @@ create_core_coefficient_figure <- function(data, pdf_path, png_path) {
       ),
       subtitle = paste(
         "Each point is the interaction coefficient from a separate LSOA and",
-        "month fixed-effects regression."
+        "year-quarter fixed-effects regression."
       ),
-      x = "Attention lag, L (months)",
+      x = "Attention lag, L (quarters)",
       y = "Estimated near × attention coefficient (95% CI)",
       caption = paste(
         "Models include property controls; intervals use Conley standard errors",
         "with a 1 km cutoff.",
-        "\nSales use Jan 2021-Dec 2024 (post) or Jan 2022-Dec 2024",
-        "(articles); rentals end in Dec 2023."
+        "\nSales use 2021 Q1-2024 Q4 (post) or 2022 Q2-2024 Q4 (articles);",
+        "rentals end in 2023 Q4."
       )
     ) +
     ggplot2::theme_minimal(base_size = 10) +
@@ -492,7 +495,7 @@ create_intensive_coefficient_figure <- function(data, pdf_path, png_path) {
     ggplot2::facet_wrap(
       ggplot2::vars(.data$interaction_label), nrow = 1L, scales = "free_y"
     ) +
-    ggplot2::scale_x_continuous(breaks = allowed_lags) +
+    ggplot2::scale_x_continuous(breaks = intensive_lags) +
     ggplot2::scale_colour_manual(values = c(
       "250m radius" = "#4477aa", "500m radius" = "#228833",
       "1000m radius" = "#aa3377"

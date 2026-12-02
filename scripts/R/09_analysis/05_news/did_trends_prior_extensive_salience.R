@@ -43,7 +43,7 @@ CONFIG <- list(
   output_prefix = "did_trends_prior_extensive_salience_groups",
   title = "Extensive-Margin Post August 2022 by Salience Group",
   attention = "post",
-  post_month_id = 20L,
+  post_qtr_id = 7L,
   comparison = list(
     comparison_id = "500_vs_1000_2000", comparison_label = "0-500m vs 1000-2000m",
     near_min = 0L, near_max = 500L, far_min = 1000L, far_max = 2000L
@@ -72,8 +72,8 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  # The selected paper specification fixes the break at August 2022, inclusive.
-  tibble::tibble(month_id = 1:48, post = as.integer(month_id >= CONFIG$post_month_id))
+  # The selected paper specification fixes the break at 2022 Q3, inclusive.
+  tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= CONFIG$post_qtr_id))
 }
 
 prepare_analysis_data <- function(market, attention_data, characteristics) {
@@ -82,14 +82,14 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
     load_rental_transactions(spec$transactions)
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
-      spec$id, spec$price, "region", "month_id", "lsoa", "latitude", "longitude", spec$controls
+      spec$id, spec$price, "region", "month_id", "qtr_id", "lsoa", "latitude", "longitude", spec$controls
     ))) |>
     dplyr::filter(.data$month_id >= 1L, .data$month_id <= spec$end_month_id)
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
   data <- build_extensive_margin_sample(transactions, nearest, spec$id, CONFIG$comparison) |>
-    dplyr::inner_join(attention_data, by = "month_id", relationship = "many-to-one") |>
+    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
     dplyr::mutate(log_price = log(.data[[spec$price]])) |>
     dplyr::filter(
       is.finite(.data$log_price), is.finite(.data[[CONFIG$attention]]),
@@ -117,7 +117,7 @@ fit_salience_extensive <- function(
     "property_type + bedrooms + bathrooms"
   term <- paste0("near_bin:", attention)
   formula <- stats::as.formula(paste(
-    "log_price ~ near_bin +", term, "+", controls, "| lsoa + month_id"
+    "log_price ~ near_bin +", term, "+", controls, "| lsoa + qtr_id"
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
@@ -167,8 +167,9 @@ export_table <- function(result) {
     "asking rent for rentals. ",
     "Near bin is an indicator equal to one for properties in the 0-500m band and zero for ",
     "properties in the 1000-2000m band. ",
-    "Post is an indicator equal to one for transactions occurring on or after August 2022, ",
-    "the peak month for Google Trends searches and news coverage of sewage spills. ",
+    "Post is an indicator equal to one for transactions occurring in or after 2022 Q3, ",
+    "the quarter containing August 2022, the peak month for Google Trends searches and ",
+    "news coverage of sewage spills. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",
