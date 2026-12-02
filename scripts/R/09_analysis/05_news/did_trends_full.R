@@ -5,8 +5,8 @@
 # Purpose: Estimate whether the capitalization of sewage spill exposure into
 #          house prices changes after public attention peaks, using a pre/post
 #          DiD where treatment is the canonical Stage-2 weekly spill count
-#          within 250m and post starts at the Google Trends peak month
-#          (inclusive).
+#          within 250m and post starts at the quarter of the Google Trends
+#          peak month (inclusive).
 #
 # Author: Jacopo Olivieri
 # Date: 2025-01-08
@@ -90,6 +90,7 @@ peak_row <- google_trends |>
 peak_year <- peak_row$Year
 peak_month <- as.integer(substr(peak_row$Date, 6, 7))
 PEAK_MONTH_ID <- (peak_year - BASE_YEAR) * 12 + peak_month
+PEAK_QTR_ID <- (PEAK_MONTH_ID - 1) %/% 3 + 1
 
 cat(sprintf("  Google Trends peak: %s (month_id = %d)\n", peak_row$Date, PEAK_MONTH_ID))
 
@@ -141,7 +142,7 @@ dat <- sales |>
   left_join(spill_sales, by = "house_id") |>
   mutate(
     log_price = log(price),
-    post = as.integer(month_id >= PEAK_MONTH_ID)
+    post = as.integer(qtr_id >= PEAK_QTR_ID)
   ) |>
   filter(
     !is.na(spill_count_weekly_avg),
@@ -159,10 +160,10 @@ dat <- sales |>
   )
 
 cat(sprintf("  Final dataset: %d transactions\n", nrow(dat)))
-cat(sprintf("  Pre-period (month_id < %d): %d transactions\n",
-            PEAK_MONTH_ID, sum(dat$post == 0)))
-cat(sprintf("  Post-period (month_id >= %d): %d transactions\n",
-            PEAK_MONTH_ID, sum(dat$post == 1)))
+cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
+            PEAK_QTR_ID, sum(dat$post == 0)))
+cat(sprintf("  Post-period (qtr_id >= %d): %d transactions\n",
+            PEAK_QTR_ID, sum(dat$post == 1)))
 
 # 4.5 Load canonical Stage-2 rental exposure (250m radius) --------------------
 cat("Loading canonical Stage-2 rental exposure...\n")
@@ -212,7 +213,7 @@ dat_rental <- rentals |>
   left_join(spill_rentals, by = "rental_id") |>
   mutate(
     log_price = log(listing_price),
-    post = as.integer(month_id >= PEAK_MONTH_ID)
+    post = as.integer(qtr_id >= PEAK_QTR_ID)
   ) |>
   filter(
     !is.na(spill_count_weekly_avg),
@@ -230,10 +231,10 @@ dat_rental <- rentals |>
   )
 
 cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
-cat(sprintf("  Pre-period (month_id < %d): %d transactions\n",
-            PEAK_MONTH_ID, sum(dat_rental$post == 0)))
-cat(sprintf("  Post-period (month_id >= %d): %d transactions\n",
-            PEAK_MONTH_ID, sum(dat_rental$post == 1)))
+cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
+            PEAK_QTR_ID, sum(dat_rental$post == 0)))
+cat(sprintf("  Post-period (qtr_id >= %d): %d transactions\n",
+            PEAK_QTR_ID, sum(dat_rental$post == 1)))
 
 
 # ==============================================================================
@@ -331,7 +332,7 @@ attr(add_rows, "position") <- "coef_end"
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes properties with spatially eligible canonical Stage-2 exposure within 250m in England over 2021--2024 (sales) / 2021--2023 (rentals). The dependent variable is the log transaction price for sales (columns 1--3) or the log weekly asking rent for rentals (columns 4--6). Exposure is the canonical Stage-2 study-period weekly spill count (12/24 count) across all Site Groups within 250m. Annual evidence gaps, including the standard annual_returns_na_then_absent reporting-gap exclusion, are encoded as missing exposure and excluded; true spatially eligible zero-exposure observations are retained. Post is an indicator equal to one for transactions occurring on or after August 2022 (the peak month for Google Trends searches and news coverage of sewage spills). Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes properties with spatially eligible canonical Stage-2 exposure within 250m in England over 2021--2024 (sales) / 2021--2023 (rentals). The dependent variable is the log transaction price for sales (columns 1--3) or the log weekly asking rent for rentals (columns 4--6). Exposure is the canonical Stage-2 study-period weekly spill count (12/24 count) across all Site Groups within 250m. Annual evidence gaps, including the standard annual_returns_na_then_absent reporting-gap exclusion, are encoded as missing exposure and excluded; true spatially eligible zero-exposure observations are retained. Post is an indicator equal to one for transactions occurring in or after 2022 Q3, the quarter containing August 2022 (the peak month for Google Trends searches and news coverage of sewage spills). Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 

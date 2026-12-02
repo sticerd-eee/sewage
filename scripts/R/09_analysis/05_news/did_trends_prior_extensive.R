@@ -112,12 +112,8 @@ initialise_environment <- function() {
 #'
 #' @param comparison Validated comparison config.
 #' @param peak_info List returned by `load_google_trends_peak()`.
-#' @param post_by_quarter Whether Post starts at the peak quarter rather than
-#'   the peak month.
 #' @return Tibble ready for estimation.
-prepare_sales_analysis_data <- function(
-  comparison, peak_info, post_by_quarter = FALSE
-) {
+prepare_sales_analysis_data <- function(comparison, peak_info) {
   cat("Loading sales transactions...\n")
 
   sales <- load_sales_transactions(CONFIG$sales_path) |>
@@ -143,11 +139,7 @@ prepare_sales_analysis_data <- function(
   ) |>
     mutate(
       log_price = log(.data$price),
-      post = if (post_by_quarter) {
-        as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
-      } else {
-        as.integer(.data$month_id >= peak_info$peak_month_id)
-      }
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -185,12 +177,8 @@ prepare_sales_analysis_data <- function(
 #'
 #' @param comparison Validated comparison config.
 #' @param peak_info List returned by `load_google_trends_peak()`.
-#' @param post_by_quarter Whether Post starts at the peak quarter rather than
-#'   the peak month.
 #' @return Tibble ready for estimation.
-prepare_rental_analysis_data <- function(
-  comparison, peak_info, post_by_quarter = FALSE
-) {
+prepare_rental_analysis_data <- function(comparison, peak_info) {
   cat("Loading rental transactions...\n")
 
   rentals <- load_rental_transactions(CONFIG$rental_path) |>
@@ -216,11 +204,7 @@ prepare_rental_analysis_data <- function(
   ) |>
     mutate(
       log_price = log(.data$listing_price),
-      post = if (post_by_quarter) {
-        as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
-      } else {
-        as.integer(.data$month_id >= peak_info$peak_month_id)
-      }
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -471,12 +455,8 @@ run_radius_robustness <- function(peak_info) {
 
   models_by_radius <- lapply(ROBUSTNESS_RADII, function(rad) {
     comparison_rad <- build_comparison_for_radius(rad)
-    dat <- prepare_sales_analysis_data(
-      comparison_rad, peak_info, post_by_quarter = TRUE
-    )
-    dat_rental <- prepare_rental_analysis_data(
-      comparison_rad, peak_info, post_by_quarter = TRUE
-    )
+    dat <- prepare_sales_analysis_data(comparison_rad, peak_info)
+    dat_rental <- prepare_rental_analysis_data(comparison_rad, peak_info)
     models <- estimate_models(dat, dat_rental)
     list(
       sale_msoa = models$model_sale_3, sale_lsoa = models$model_sale_5,
@@ -517,12 +497,8 @@ main <- function() {
     base_year = CONFIG$base_year
   )
 
-  dat <- prepare_sales_analysis_data(
-    comparison, peak_info, post_by_quarter = TRUE
-  )
-  dat_rental <- prepare_rental_analysis_data(
-    comparison, peak_info, post_by_quarter = TRUE
-  )
+  dat <- prepare_sales_analysis_data(comparison, peak_info)
+  dat_rental <- prepare_rental_analysis_data(comparison, peak_info)
   models <- estimate_models(dat, dat_rental)
   export_table(models, comparison)
 

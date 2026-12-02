@@ -33,7 +33,7 @@ strict_error <- tryCatch(
 stopifnot(inherits(strict_error, "error"))
 stopifnot(identical(unname(windowed_article_intensive_radii), c(250L, 500L, 1000L)))
 stopifnot(length(windowed_article_extensive_comparisons) == 4L)
-stopifnot(identical(names(windowed_article_salience_cols), c("Cumulative", "3m", "6m", "12m")))
+stopifnot(identical(names(windowed_article_quarterly_salience_cols), c("Cumulative", "1q", "2q", "4q")))
 
 boundary_transactions <- tibble::tibble(id = 1:3)
 boundary_lookup <- tibble::tibble(id = 1:3, min_distance = c(249.9, 250, 250.1))
@@ -88,8 +88,8 @@ sys.source(
 stopifnot(
   basename(intensive_env$intensive_table_path(250L, "Cumulative")) ==
     "did_articles_windowed_prior_250m_cumulative.tex",
-  basename(intensive_env$intensive_table_path(500L, "3m")) ==
-    "did_articles_windowed_prior_500m_3m.tex",
+  basename(intensive_env$intensive_table_path(500L, "1q")) ==
+    "did_articles_windowed_prior_500m_1q.tex",
   !exists("legacy_intensive_table_path", envir = intensive_env, inherits = FALSE)
 )
 

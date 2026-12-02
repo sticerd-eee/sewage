@@ -29,130 +29,93 @@ source(
 ARTICLE_PATH <- here::here(
   "data", "processed", "lexis_nexis", "search1_monthly.parquet"
 )
-WINDOWS <- c(3L, 6L, 12L)
-START_MONTH_ID <- 1L
-END_MONTH_ID <- 36L
+END_MONTH_ID <- 48L
 
 raw_articles <- arrow::read_parquet(ARTICLE_PATH)
 
-complete_grid <- build_windowed_article_grid(
-  articles = raw_articles,
-  windows = WINDOWS,
-  start_month_id = START_MONTH_ID,
-  end_month_id = END_MONTH_ID
-)
-
-expected_grid <- seq.int(START_MONTH_ID - max(WINDOWS), END_MONTH_ID)
-stopifnot(
-  identical(as.integer(complete_grid$month_id), expected_grid),
-  !anyDuplicated(complete_grid$month_id)
-)
-
-dec_2020 <- complete_grid |>
-  dplyr::filter(.data$month_id == 0L)
-stopifnot(nrow(dec_2020) == 1L)
-stopifnot(identical(as.integer(dec_2020$article_count), 0L))
-
-windowed_articles <- load_windowed_articles_data(
-  path = ARTICLE_PATH,
-  windows = WINDOWS,
-  start_month_id = START_MONTH_ID,
-  end_month_id = END_MONTH_ID
-)
-
-expected_window_count <- function(month_id, window) {
-  window_months <- seq.int(month_id - window + 1L, month_id)
-  sum(complete_grid$article_count[complete_grid$month_id %in% window_months])
-}
-
-for (window in normalise_article_windows(WINDOWS)) {
-  count_col <- paste0("articles_", window, "m")
-  expected_counts <- vapply(
-    windowed_articles$month_id,
-    expected_window_count,
-    numeric(1),
-    window = window
+# Zero-filled monthly calendar from January 2020, with month_id 1 = January 2021.
+monthly <- tibble::tibble(
+  date = seq(as.Date("2020-01-01"), as.Date("2024-12-01"), by = "month"),
+  year = as.integer(format(date, "%Y")),
+  month = as.integer(format(date, "%m"))
+) |>
+  dplyr::left_join(
+    dplyr::mutate(
+      raw_articles,
+      year = as.integer(.data$year),
+      month = as.integer(.data$month)
+    ) |>
+      dplyr::select("year", "month", "article_count"),
+    by = c("year", "month")
+  ) |>
+  dplyr::mutate(
+    article_count = dplyr::coalesce(as.numeric(.data$article_count), 0),
+    month_id = (.data$year - 2021L) * 12L + .data$month,
+    cumulative_articles = cumsum(dplyr::if_else(.data$month_id >= 1L, .data$article_count, 0)),
+    articles_3m = as.numeric(stats::filter(.data$article_count, rep(1, 3L), sides = 1L)),
+    articles_6m = as.numeric(stats::filter(.data$article_count, rep(1, 6L), sides = 1L)),
+    articles_12m = as.numeric(stats::filter(.data$article_count, rep(1, 12L), sides = 1L))
   )
 
-  stopifnot(isTRUE(all.equal(
-    as.numeric(windowed_articles[[count_col]]),
-    expected_counts,
-    tolerance = 0
-  )))
-}
-
-month_1 <- windowed_articles |>
-  dplyr::filter(.data$month_id == 1L)
-month_3 <- windowed_articles |>
-  dplyr::filter(.data$month_id == 3L)
-
+month_1 <- dplyr::filter(monthly, .data$month_id == 1L)
+month_3 <- dplyr::filter(monthly, .data$month_id == 3L)
 stopifnot(
-  nrow(windowed_articles) == 36L,
   nrow(month_1) == 1L,
   nrow(month_3) == 1L,
   identical(as.integer(month_1$articles_3m), 6L),
-  identical(as.integer(month_3$articles_3m), 7L),
-  all(windowed_articles$articles_12m >= windowed_articles$articles_6m),
-  all(windowed_articles$articles_6m >= windowed_articles$articles_3m),
-  all(is.finite(windowed_articles$log_articles_3m)),
-  all(is.finite(windowed_articles$log_articles_6m)),
-  all(is.finite(windowed_articles$log_articles_12m))
+  identical(as.integer(month_3$articles_3m), 7L)
 )
-
-window_count_columns <- paste0("articles_", normalise_article_windows(WINDOWS), "m")
-window_log_columns <- paste0("log_", window_count_columns)
-
-expected_columns <- c(
-  "month_id",
-  "article_count",
-  "cumulative_articles",
-  "log_cumulative_articles",
-  as.vector(rbind(window_count_columns, window_log_columns))
-)
-stopifnot(all(expected_columns %in% names(windowed_articles)))
 
 legacy_articles <- load_articles_data(
   path = ARTICLE_PATH,
-  start_month_id = START_MONTH_ID,
-  end_month_id = END_MONTH_ID
-) |>
-  dplyr::select(
-    "month_id",
-    "cumulative_articles",
-    "log_cumulative_articles"
+  start_month_id = 1L,
+  end_month_id = 36L
+)
+stopifnot(isTRUE(all.equal(
+  as.numeric(legacy_articles$cumulative_articles),
+  monthly$cumulative_articles[monthly$month_id %in% legacy_articles$month_id],
+  tolerance = 0
+)))
+
+# A transaction quarter takes the stock and windows ending with the last month
+# of the previous quarter.
+quarterly <- load_quarterly_articles_data(ARTICLE_PATH)
+quarter_end_months <- monthly |>
+  dplyr::filter(
+    .data$month_id >= 3L,
+    .data$month_id <= END_MONTH_ID - 3L,
+    .data$month_id %% 3L == 0L
   )
-
-windowed_legacy_columns <- windowed_articles |>
-  dplyr::select(
-    "month_id",
-    "cumulative_articles",
-    "log_cumulative_articles"
-  )
-
-stopifnot(identical(legacy_articles, windowed_legacy_columns))
-
-quarterly <- load_quarterly_articles_data(ARTICLE_PATH) |>
-  dplyr::filter(.data$qtr_id <= 13L)
-quarter_end_months <- windowed_articles |>
-  dplyr::filter(.data$month_id %% 3L == 0L)
 stopifnot(
-  identical(quarterly$qtr_id, 2:13),
+  identical(quarterly$qtr_id, 2:16),
+  identical(quarterly$qtr_id, as.integer(quarter_end_months$month_id %/% 3L + 1L)),
   isTRUE(all.equal(
     quarterly$cumulative_articles,
-    as.numeric(quarter_end_months$cumulative_articles),
+    quarter_end_months$cumulative_articles,
     tolerance = 0
   )),
-  isTRUE(all.equal(
-    quarterly$articles_1q,
-    as.numeric(quarter_end_months$articles_3m),
-    tolerance = 0
-  )),
-  isTRUE(all.equal(
-    quarterly$articles_4q,
-    as.numeric(quarter_end_months$articles_12m),
-    tolerance = 0
-  ))
+  isTRUE(all.equal(quarterly$articles_1q, quarter_end_months$articles_3m, tolerance = 0)),
+  isTRUE(all.equal(quarterly$articles_2q, quarter_end_months$articles_6m, tolerance = 0)),
+  isTRUE(all.equal(quarterly$articles_4q, quarter_end_months$articles_12m, tolerance = 0)),
+  quarterly$articles_1q[quarterly$qtr_id == 2L] == 7,
+  all(quarterly$articles_4q >= quarterly$articles_2q),
+  all(quarterly$articles_2q >= quarterly$articles_1q),
+  all(is.finite(quarterly$log_cumulative_articles)),
+  all(is.finite(quarterly$log_articles_1q)),
+  all(is.finite(quarterly$log_articles_2q)),
+  all(is.finite(quarterly$log_articles_4q))
 )
+
+expected_columns <- c(
+  "year_quarter",
+  "qtr_id",
+  "cumulative_articles",
+  "log_cumulative_articles",
+  "articles_1q", "log_articles_1q",
+  "articles_2q", "log_articles_2q",
+  "articles_4q", "log_articles_4q"
+)
+stopifnot(identical(names(quarterly), expected_columns))
 
 long_run <- load_quarterly_articles_data(ARTICLE_PATH, origin = as.Date("1989-03-01"))
 article_months <- as.Date(sprintf("%04d-%02d-01", raw_articles$year, raw_articles$month))
@@ -175,7 +138,7 @@ stopifnot(
 )
 
 cat("Windowed article-count validation passed.\n")
-cat(sprintf("  Rows returned: %d\n", nrow(windowed_articles)))
+cat(sprintf("  Rows returned: %d\n", nrow(quarterly)))
 cat(
   "  Columns: ",
   paste(expected_columns, collapse = ", "),

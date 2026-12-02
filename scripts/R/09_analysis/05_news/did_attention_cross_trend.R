@@ -4,7 +4,7 @@
 #
 # Purpose: Test whether the across-property near-far attention estimates
 #          (0-500m vs 1000-2000m) survive a Near-specific linear trend in
-#          years since the August 2022 Google Trends peak.
+#          years since the quarter of the August 2022 Google Trends peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -17,6 +17,7 @@
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - scripts/R/09_analysis/05_news/did_trends_prior_extensive.R
+#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/linear_trends_cross_post.tex
@@ -36,7 +37,6 @@ if (!requireNamespace("here", quietly = TRUE)) {
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 
 REQUIRED_PACKAGES <- c(
-  "arrow",
   "dplyr",
   "fixest",
   "here",
@@ -56,8 +56,6 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 
 CONFIG <- list(
   base_year = 2021L,
-  article_start = as.Date("2021-01-01"),
-  article_end = as.Date("2024-12-01"),
   google_trends_sheet = "united_kingdom",
   expected_rows = c(sales = 1957690L, rentals = 549318L),
   comparison = list(
@@ -108,31 +106,17 @@ load_sample_builder <- function() {
 # 3. Data Preparation
 # ==============================================================================
 
-# Log cumulative articles from January 2021. Absent months count as zero.
-build_article_calendar <- function() {
-  monthly <- as.data.frame(arrow::read_parquet(
-    CONFIG$article_path,
-    col_select = c("year", "month", "article_count")
-  ))
+# Log cumulative articles from January 2021 to the end of the quarter before
+# the transaction quarter.
+build_article_calendar <- function(builder) {
+  calendar <- builder$load_quarterly_articles_data(CONFIG$article_path) |>
+    select("qtr_id", log_articles = "log_cumulative_articles")
   stopifnot(
-    !anyDuplicated(monthly[c("year", "month")]),
-    !anyNA(monthly$article_count)
+    !anyDuplicated(calendar$qtr_id),
+    all(is.finite(calendar$log_articles))
   )
 
-  calendar <- tibble::tibble(
-    date = seq(CONFIG$article_start, CONFIG$article_end, by = "month"),
-    year = as.integer(format(date, "%Y")),
-    month = as.integer(format(date, "%m"))
-  ) |>
-    left_join(monthly, by = c("year", "month")) |>
-    mutate(
-      articles = coalesce(as.numeric(.data$article_count), 0),
-      log_articles = log(cumsum(.data$articles)),
-      month_id = (.data$year - CONFIG$base_year) * 12L + .data$month
-    )
-  stopifnot(all(is.finite(calendar$log_articles)))
-
-  select(calendar, "month_id", "log_articles")
+  calendar
 }
 
 prepare_market_data <- function(market, builder, comparison, peak_info, calendar) {
@@ -145,10 +129,14 @@ prepare_market_data <- function(market, builder, comparison, peak_info, calendar
 
   dat <- dat |>
     mutate(
-      log_articles = calendar$log_articles[match(.data$month_id, calendar$month_id)],
-      near_trend = .data$near_bin * (.data$month_id - peak_info$peak_month_id) / 12
+      log_articles = calendar$log_articles[match(.data$qtr_id, calendar$qtr_id)],
+      near_trend = .data$near_bin * (.data$qtr_id - peak_info$peak_qtr_id) / 4
     )
-  stopifnot(!anyNA(dat$log_articles), all(is.finite(dat$near_trend)))
+  # 2021 Q1 has no prior-quarter article stock.
+  stopifnot(
+    all(is.na(dat$log_articles) == (dat$qtr_id < min(calendar$qtr_id))),
+    all(is.finite(dat$near_trend))
+  )
 
   as.data.frame(dat)
 }
@@ -191,7 +179,7 @@ model_formula <- function(market, measure, spec) {
   attention <- attention_variable(measure)
   interaction <- paste0("near_bin:", attention)
 
-  # Year-month fixed effects absorb the attention main effect.
+  # Year-quarter fixed effects absorb the attention main effect.
   rhs <- if (spec$location == "none") {
     paste("near_bin +", attention, "+", interaction)
   } else {
@@ -201,7 +189,7 @@ model_formula <- function(market, measure, spec) {
   if (spec$linear_trend) rhs <- paste(rhs, "+ near_trend")
 
   fixed_effects <- if (spec$location == "none") "" else {
-    paste(" |", spec$location, "+ month_id")
+    paste(" |", spec$location, "+ qtr_id")
   }
 
   stats::as.formula(paste0("log_price ~ ", rhs, fixed_effects))
@@ -215,6 +203,11 @@ model_formula <- function(market, measure, spec) {
 estimate_market <- function(dat, market) {
   purrr::map_dfr(c("post", "cumulative"), function(measure) {
     specs <- specifications(measure)
+    measure_dat <- if (measure == "cumulative") {
+      dat[!is.na(dat$log_articles), ]
+    } else {
+      dat
+    }
 
     purrr::map_dfr(seq_len(nrow(specs)), function(index) {
       spec <- specs[index, ]
@@ -222,7 +215,7 @@ estimate_market <- function(dat, market) {
 
       model <- fixest::feols(
         model_formula(market, measure, spec),
-        data = dat,
+        data = measure_dat,
         vcov = spatial_vcov(),
         fixef.rm = "perfect_fit",
         mem.clean = TRUE
@@ -323,7 +316,7 @@ write_main_table <- function(results, measure) {
     table_row("", cells("std_error")),
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    table_row("Year-month FE", rep("Yes", 8L)),
+    table_row("Year-quarter FE", rep("Yes", 8L)),
     table_row("Observations", cells("nobs")),
     table_row("Adj. $R^2$", cells("adj_r2")),
     "\\bottomrule",
@@ -341,7 +334,7 @@ write_full_table <- function(results) {
   )
   cells <- function(statistic) table_cells(results, "post", specs, statistic)
   location_headers <- rep(
-    paste0("\\multicolumn{2}{c}{", c("None", "MSOA + year-month", "LSOA + year-month"), "}"),
+    paste0("\\multicolumn{2}{c}{", c("None", "MSOA + year-quarter", "LSOA + year-quarter"), "}"),
     2L
   )
 
@@ -386,7 +379,7 @@ main <- function() {
     sheet = CONFIG$google_trends_sheet,
     base_year = CONFIG$base_year
   )
-  calendar <- build_article_calendar()
+  calendar <- build_article_calendar(builder)
 
   results <- purrr::map_dfr(c("sales", "rentals"), function(market) {
     dat <- prepare_market_data(market, builder, comparison, peak_info, calendar)

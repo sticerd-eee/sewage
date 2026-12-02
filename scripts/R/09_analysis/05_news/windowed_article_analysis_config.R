@@ -2,8 +2,6 @@
 # Windowed Article Analysis Specification Catalog
 # ==============================================================================
 
-windowed_article_windows <- c(3L, 6L, 12L)
-
 windowed_article_salience_cols <- c(
   Cumulative = "log_cumulative_articles",
   `3m` = "log_articles_3m",

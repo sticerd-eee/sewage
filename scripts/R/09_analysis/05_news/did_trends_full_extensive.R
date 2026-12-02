@@ -9,7 +9,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-04-07
+# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
@@ -133,7 +133,7 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
   ) |>
     mutate(
       log_price = log(.data$price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -149,9 +149,9 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
     standardise_sales_estimation_data()
 
   cat(sprintf(
-    "  Google Trends peak: %s (month_id = %d)\n",
+    "  Google Trends peak: %s (qtr_id = %d)\n",
     peak_info$peak_date,
-    peak_info$peak_month_id
+    peak_info$peak_qtr_id
   ))
   print_extensive_margin_summary(dat, "Sales", comparison)
   cat(sprintf(
@@ -197,7 +197,7 @@ prepare_rental_analysis_data <- function(comparison, peak_info) {
   ) |>
     mutate(
       log_price = log(.data$listing_price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -322,9 +322,10 @@ export_table <- function(models, comparison) {
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
-    " band. Post is an indicator equal to one for transactions occurring on or ",
-    "after August 2022, the peak month for Google Trends searches about sewage ",
-    "spills. Property controls include type (flat, semi-detached, terraced, other), ",
+    " band. Post is an indicator equal to one for transactions occurring in or ",
+    "after 2022 Q3, the quarter containing August 2022, the peak month for Google ",
+    "Trends searches about sewage spills. Property controls include type (flat, ",
+    "semi-detached, terraced, other), ",
     "new build status, and tenure for sales; and type (bungalow, detached, ",
     "semi-detached, terraced), bedrooms, and bathrooms for rentals. ",
     spatial_se_note(),

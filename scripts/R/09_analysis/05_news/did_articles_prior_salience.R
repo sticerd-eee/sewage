@@ -11,6 +11,7 @@
 #   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
 #   - data/processed/cross_section/{sales,rentals}/prior_characteristics/
 #   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_prior_salience_groups.tex
@@ -30,6 +31,8 @@ REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsumm
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "05_news",
+                  "extensive_margin_news_utils.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -67,15 +70,8 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  attention <- arrow::read_parquet(CONFIG$articles_path) |>
-    dplyr::filter(.data$month_id >= 1L, .data$month_id <= 48L) |>
-    dplyr::arrange(.data$month_id) |>
-    dplyr::transmute(month_id = .data$month_id,
-                     log_cumulative_articles = log(cumsum(.data$article_count)))
-  stopifnot(nrow(attention) == 48L, !anyDuplicated(attention$month_id),
-            all(attention$month_id == 1:48),
-            all(is.finite(attention$log_cumulative_articles)))
-  attention
+  load_quarterly_articles_data(CONFIG$articles_path) |>
+    dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
 prepare_salience_intensive <- function(
@@ -91,7 +87,7 @@ prepare_salience_intensive <- function(
     c("property_type", "bedrooms", "bathrooms")
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "month_id", "lsoa",
+    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "month_id", "qtr_id", "lsoa",
                                   "latitude", "longitude", controls))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   exposure |>
@@ -100,13 +96,13 @@ prepare_salience_intensive <- function(
     dplyr::collect() |>
     dplyr::filter(.data$n_spill_sites > 0L) |>
     dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::inner_join(attention_data, by = "month_id", relationship = "many-to-one") |>
+    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
     dplyr::filter(
       .data$month_id >= 1L, .data$month_id <= .env$end_month,
       !is.na(.data$spill_count_weekly_avg), is.finite(.data[[attention]]),
       is.finite(.data$log_price),
-      dplyr::if_all(dplyr::all_of(c("lsoa", "month_id", "latitude", "longitude", controls)),
+      dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
                     ~ !is.na(.x))
     ) |>
     dplyr::mutate(
@@ -142,7 +138,7 @@ fit_salience_intensive <- function(
     "property_type + bedrooms + bathrooms"
   terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", attention))
   formula <- stats::as.formula(paste(
-    "log_price ~", paste(terms, collapse = " + "), "+", controls, "| lsoa + month_id"
+    "log_price ~", paste(terms, collapse = " + "), "+", controls, "| lsoa + qtr_id"
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (any(!is.finite(stats::coef(model)[terms])) || any(!is.finite(fixest::se(model)[terms]))) {
@@ -183,15 +179,16 @@ export_table <- function(result) {
     "This table presents hedonic estimates of the relationship between sewage spill exposure, ",
     "public attention, and property values, estimated separately within each salience group. ",
     "The sample includes all properties within 250m of a storm overflow in England, excluding ",
-    "Greater London, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are ",
-    "available). ",
+    "Greater London, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 ",
+    "rental data are available). ",
     salience_group_notes("radius", CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
     "recorded across all overflows within 250m from January 2021 to the transaction date. ",
     "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
-    "of sewage spills from LexisNexis from January 2021 through the transaction month. ",
+    "of sewage spills from LexisNexis from January 2021 through the end of the quarter ",
+    "before the transaction quarter. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",

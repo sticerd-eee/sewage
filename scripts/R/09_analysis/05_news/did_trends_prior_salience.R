@@ -40,7 +40,7 @@ CONFIG <- list(
   output_prefix = "did_trends_prior_salience_groups",
   title = "Intensive-Margin Post August 2022 by Salience Group",
   attention = "post",
-  post_month_id = 20L,
+  post_qtr_id = 7L,
   radius = 250L,
   groups = c("bathing", "coastal", "inland")
 )
@@ -66,8 +66,8 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  # The selected paper specification fixes the break at August 2022, inclusive.
-  tibble::tibble(month_id = 1:48, post = as.integer(month_id >= CONFIG$post_month_id))
+  # The selected paper specification fixes the break at 2022 Q3, inclusive.
+  tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= CONFIG$post_qtr_id))
 }
 
 prepare_salience_intensive <- function(
@@ -83,7 +83,7 @@ prepare_salience_intensive <- function(
     c("property_type", "bedrooms", "bathrooms")
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "month_id", "lsoa",
+    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "month_id", "qtr_id", "lsoa",
                                   "latitude", "longitude", controls))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   exposure |>
@@ -92,13 +92,13 @@ prepare_salience_intensive <- function(
     dplyr::collect() |>
     dplyr::filter(.data$n_spill_sites > 0L) |>
     dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::inner_join(attention_data, by = "month_id", relationship = "many-to-one") |>
+    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
     dplyr::filter(
       .data$month_id >= 1L, .data$month_id <= .env$end_month,
       !is.na(.data$spill_count_weekly_avg), is.finite(.data[[attention]]),
       is.finite(.data$log_price),
-      dplyr::if_all(dplyr::all_of(c("lsoa", "month_id", "latitude", "longitude", controls)),
+      dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
                     ~ !is.na(.x))
     ) |>
     dplyr::mutate(
@@ -134,7 +134,7 @@ fit_salience_intensive <- function(
     "property_type + bedrooms + bathrooms"
   terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", attention))
   formula <- stats::as.formula(paste(
-    "log_price ~", paste(terms, collapse = " + "), "+", controls, "| lsoa + month_id"
+    "log_price ~", paste(terms, collapse = " + "), "+", controls, "| lsoa + qtr_id"
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (any(!is.finite(stats::coef(model)[terms])) || any(!is.finite(fixest::se(model)[terms]))) {
@@ -182,8 +182,9 @@ export_table <- function(result) {
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
     "recorded across all overflows within 250m from January 2021 to the transaction date. ",
-    "Post is an indicator equal to one for transactions occurring on or after August 2022, ",
-    "the peak month for Google Trends searches and news coverage of sewage spills. ",
+    "Post is an indicator equal to one for transactions occurring in or after 2022 Q3, ",
+    "the quarter containing August 2022, the peak month for Google Trends searches and ",
+    "news coverage of sewage spills. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",

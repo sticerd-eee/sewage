@@ -4,8 +4,8 @@
 #
 # Purpose: Estimate whether recent media coverage amplifies the capitalization
 #          of sewage spill exposure into house prices and rents. Uses trailing
-#          3-, 6-, and 12-month LexisNexis article counts, inclusive of the
-#          transaction month, interacted with spill exposure.
+#          1-, 2-, and 4-quarter LexisNexis article counts, ending with the
+#          quarter before the transaction quarter, interacted with spill exposure.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-06-22
@@ -77,10 +77,9 @@ source(
 # 1. Configuration
 # ==============================================================================
 CONFIG <- list(
-  analysis_start_month_id = 1L,
-  sales_end_month_id = 48L,
-  rental_end_month_id = 36L,
-  windows = windowed_article_windows,
+  sales_end_qtr_id = 16L,
+  rental_end_qtr_id = 12L,
+  windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
   article_path = here::here(
     "data", "processed", "lexis_nexis", "search1_monthly.parquet"
@@ -178,7 +177,7 @@ extract_estimate <- function(model, term) {
 # 4. Data Preparation
 # ==============================================================================
 article_log_columns <- function(articles) {
-  grep("^log_(cumulative_articles|articles_[0-9]+m)$", names(articles), value = TRUE)
+  grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
 
 prepare_sales_analysis_data <- function(rad, articles, sales) {
@@ -196,13 +195,13 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
 
   dat <- dat_cs_sales |>
     dplyr::inner_join(sales, by = "house_id") |>
-    dplyr::inner_join(articles, by = "month_id") |>
+    dplyr::inner_join(articles, by = "qtr_id") |>
     dplyr::mutate(log_price = log(.data$price.y)) |>
     dplyr::filter(
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
-      !is.na(.data$month_id),
+      !is.na(.data$qtr_id),
       !is.na(.data$latitude),
       !is.na(.data$longitude),
       !is.na(.data$property_type),
@@ -239,13 +238,13 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
 
   dat_rental <- dat_cs_rentals |>
     dplyr::inner_join(rentals, by = "rental_id") |>
-    dplyr::inner_join(articles, by = "month_id") |>
+    dplyr::inner_join(articles, by = "qtr_id") |>
     dplyr::mutate(log_price = log(.data$listing_price.y)) |>
     dplyr::filter(
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
-      !is.na(.data$month_id),
+      !is.na(.data$qtr_id),
       !is.na(.data$latitude),
       !is.na(.data$longitude),
       !is.na(.data$property_type),
@@ -303,7 +302,7 @@ estimate_models <- function(dat, dat_rental, salience_col) {
       vcov = spatial_vcov()
     ),
     model_sale_2 = fixest::feols(
-      make_formula(paste0("spill_count_weekly_avg + ", interaction), "msoa + month_id"),
+      make_formula(paste0("spill_count_weekly_avg + ", interaction), "msoa + qtr_id"),
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -314,13 +313,13 @@ estimate_models <- function(dat, dat_rental, salience_col) {
           interaction,
           " + property_type + old_new + duration"
         ),
-        "msoa + month_id"
+        "msoa + qtr_id"
       ),
       data = dat,
       vcov = spatial_vcov()
     ),
     model_sale_4 = fixest::feols(
-      make_formula(paste0("spill_count_weekly_avg + ", interaction), "lsoa + month_id"),
+      make_formula(paste0("spill_count_weekly_avg + ", interaction), "lsoa + qtr_id"),
       data = dat,
       vcov = spatial_vcov()
     ),
@@ -331,7 +330,7 @@ estimate_models <- function(dat, dat_rental, salience_col) {
           interaction,
           " + property_type + old_new + duration"
         ),
-        "lsoa + month_id"
+        "lsoa + qtr_id"
       ),
       data = dat,
       vcov = spatial_vcov()
@@ -347,7 +346,7 @@ estimate_models <- function(dat, dat_rental, salience_col) {
       vcov = spatial_vcov()
     ),
     model_rent_2 = fixest::feols(
-      make_formula(paste0("spill_count_weekly_avg + ", interaction), "msoa + month_id"),
+      make_formula(paste0("spill_count_weekly_avg + ", interaction), "msoa + qtr_id"),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
@@ -358,13 +357,13 @@ estimate_models <- function(dat, dat_rental, salience_col) {
           interaction,
           " + property_type + bedrooms + bathrooms"
         ),
-        "msoa + month_id"
+        "msoa + qtr_id"
       ),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
     model_rent_4 = fixest::feols(
-      make_formula(paste0("spill_count_weekly_avg + ", interaction), "lsoa + month_id"),
+      make_formula(paste0("spill_count_weekly_avg + ", interaction), "lsoa + qtr_id"),
       data = dat_rental,
       vcov = spatial_vcov()
     ),
@@ -375,7 +374,7 @@ estimate_models <- function(dat, dat_rental, salience_col) {
           interaction,
           " + property_type + bedrooms + bathrooms"
         ),
-        "lsoa + month_id"
+        "lsoa + qtr_id"
       ),
       data = dat_rental,
       vcov = spatial_vcov()
@@ -401,7 +400,7 @@ preferred_models <- function(models) {
 # 6. Export Per-Window Tables
 # ==============================================================================
 measure_slug <- function(measure) {
-  windowed_article_measure_slugs[[measure]]
+  windowed_article_quarterly_measure_slugs[[measure]]
 }
 
 intensive_table_path <- function(rad, measure) {
@@ -455,25 +454,25 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     "No", "Yes", "No", "Yes", "No", "Yes",
     "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
     "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", "Year-month", "Year-month", "Year-month", "Year-month",
-    "No", "No", "Year-month", "Year-month", "Year-month", "Year-month"
+    "Time FE", "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter",
+    "No", "No", "Year-quarter", "Year-quarter", "Year-quarter", "Year-quarter"
   )
   attr(add_rows, "position") <- "coef_end"
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ",
     rad,
-    "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or the log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
+    "m of a storm overflow in England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or the log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
     rad,
     "m from January 2021 to the transaction date. ",
     salience_label,
     if (cumulative) {
-      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 through the transaction month. "
+      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 through the end of the quarter before the transaction quarter. "
     } else {
       paste0(
-        " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the trailing ",
-        sub("m$", "", measure),
-        " months, inclusive of the transaction month. "
+        " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
+        sub("q$", "", measure),
+        "-quarter window ending with the quarter before the transaction quarter. "
       )
     },
     "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
@@ -513,7 +512,7 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     notes = " ",
     title = paste0(
       "Effect of Sewage Spills on Property Values: ",
-      if (cumulative) "Log Cumulative" else paste0("Log ", sub("m$", "-month", measure)),
+      if (cumulative) "Log Cumulative" else paste0("Log ", sub("q$", "-quarter", measure)),
       " Media Coverage (Prior to Transaction)"
     )
   )
@@ -541,7 +540,7 @@ export_measure_table <- function(models, measure, rad, salience_col) {
 # ==============================================================================
 write_window_comparison_table <- function(models_by_measure) {
   measure_labels <- names(models_by_measure)
-  salience_cols <- windowed_article_salience_cols
+  salience_cols <- windowed_article_quarterly_salience_cols
   terms <- stats::setNames(
     vapply(salience_cols, interaction_term, character(1)),
     names(salience_cols)
@@ -588,7 +587,7 @@ write_window_comparison_table <- function(models_by_measure) {
     "\\end{tblr}",
     "\\vspace{0.3em}",
     "\\begin{minipage}{\\linewidth}",
-    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021--2024 and rentals from 2021--2023 at the 250m radius and include property controls, the stated location fixed effects, and month fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
+    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021 Q2--2024 Q4 and rentals from 2021 Q2--2023 Q4 at the 250m radius and include property controls, the stated location fixed effects, and year-quarter fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
     "\\end{minipage}",
     "\\end{table}"
   )
@@ -612,15 +611,15 @@ run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
   sales_articles <- dplyr::filter(
-    articles, .data$month_id <= CONFIG$sales_end_month_id
+    articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
   )
   rental_articles <- dplyr::filter(
-    articles, .data$month_id <= CONFIG$rental_end_month_id
+    articles, .data$qtr_id <= CONFIG$rental_end_qtr_id
   )
   dat <- prepare_sales_analysis_data(rad, sales_articles, sales)
   dat_rental <- prepare_rental_analysis_data(rad, rental_articles, rentals)
 
-  salience_cols <- windowed_article_salience_cols
+  salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
     models <- estimate_models(dat, dat_rental, salience_col)
     export_measure_table(models, measure, rad, salience_col)
@@ -656,13 +655,11 @@ main <- function() {
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
   cat("Loading LexisNexis article counts...\n")
-  articles <- load_windowed_articles_data(
+  articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
-    windows = CONFIG$windows,
-    start_month_id = CONFIG$analysis_start_month_id,
-    end_month_id = max(CONFIG$sales_end_month_id, CONFIG$rental_end_month_id)
+    windows = CONFIG$windows
   )
-  cat(sprintf("  Article counts: %d months\n", nrow(articles)))
+  cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 
   cat("Loading house price data...\n")
   sales <- load_sales_transactions(CONFIG$sales_path)
@@ -682,12 +679,12 @@ main <- function() {
   names(results) <- paste0(CONFIG$radii, "m")
 
   cat("\nScript completed successfully.\n")
-  cat("  Measures: Cumulative, ", paste0(CONFIG$windows, "m", collapse = ", "), "\n", sep = "")
+  cat("  Measures: Cumulative, ", paste0(CONFIG$windows, "q", collapse = ", "), "\n", sep = "")
   cat("  Radii:", paste0(CONFIG$radii, "m", collapse = ", "), "\n")
 
   invisible(
     list(
-      measures = c("Cumulative", paste0(CONFIG$windows, "m")),
+      measures = c("Cumulative", paste0(CONFIG$windows, "q")),
       radii = CONFIG$radii,
       results = results
     )

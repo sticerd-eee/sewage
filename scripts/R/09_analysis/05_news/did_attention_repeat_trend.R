@@ -41,7 +41,7 @@ CONFIG <- list(
   samples = c(sales = "sales_full", rentals = "rentals"),
   fixed_effects = c(
     property_quarter = "repeat_id + year_quarter",
-    msoa_year = "repeat_id + year_quarter + msoa^year",
+    msoa_year = ATTENTION_REPEAT_FIXED_EFFECTS$baseline,
     lsoa_year = "repeat_id + year_quarter + lsoa^year"
   ),
   output_dir = here::here("output", "tables")

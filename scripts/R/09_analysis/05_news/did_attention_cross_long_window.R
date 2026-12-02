@@ -237,9 +237,9 @@ build_window_sample <- function(window, builder, article_measures) {
 
   comparison <- builder$build_comparison_for_radius(CONFIG$sample_radius)
   data <- as.data.table(if (market == "sales") {
-    builder$prepare_sales_analysis_data(comparison, peak, post_by_quarter = TRUE)
+    builder$prepare_sales_analysis_data(comparison, peak)
   } else {
-    builder$prepare_rental_analysis_data(comparison, peak, post_by_quarter = TRUE)
+    builder$prepare_rental_analysis_data(comparison, peak)
   })
   rm(window_transactions)
   gc()
