@@ -1,6 +1,6 @@
 # Hedonic regressions of log price on to-date weekly spill exposure (250m)
 # across location FE x time FE x property characteristics, with four SE types
-# and the within-variation in exposure left after absorbing the FEs.
+# and the distribution of identifying variation in spill exposure.
 
 suppressPackageStartupMessages({
   library(arrow); library(rio); library(dplyr); library(fixest); library(here)
@@ -53,6 +53,7 @@ time_fe <- c(
   "None" = "", "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
   "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
   "LAD x year" = "lad^year", "LAD x year-quarter" = "lad^yq", "LAD x year-month" = "lad^ym",
+  "LAD x year + calendar quarter" = "lad^year + cq",
   "LAD x year + LAD x calendar quarter" = "lad^year + lad^cq",
   "LAD x year + LAD x calendar month" = "lad^year + lad^cm",
   "MSOA x year-quarter" = "msoa^yq"
@@ -72,6 +73,57 @@ fe_str <- function(l, t) {
 v <- "spill_count_weekly_avg"
 pv <- function(b, s) 2 * pnorm(-abs(b / s))
 
+# Repeat transactions share a property ID. Keep each unmapped transaction
+# as a separate property, with IDs in a different namespace.
+property_ids <- function(d, id, market) {
+  ids <- d[[id]]
+  mapping <- open_dataset(here("data", "processed", "repeated_transactions",
+                               paste0("repeated_", market, ".parquet"))) |>
+    select(all_of(c(id, "repeat_id"))) |>
+    filter(.data[[id]] %in% ids) |>
+    collect()
+  stopifnot(!anyNA(ids), !anyDuplicated(ids), !anyDuplicated(mapping[[id]]), !anyNA(mapping$repeat_id))
+  rid <- mapping$repeat_id[match(ids, mapping[[id]])]
+  key <- ifelse(is.na(rid), paste0("t", ids), paste0("r", rid))
+  match(key, unique(key))
+}
+
+top_count <- function(weights, fraction) {
+  cumulative <- cumsum(sort(weights, decreasing = TRUE))
+  which(cumulative >= fraction * tail(cumulative, 1))[1]
+}
+
+variation_stats <- function(m, d, controls, fs) {
+  dd <- d[obs(m), ]
+  fml <- as.formula(paste("c(spill_count_weekly_avg, log_price) ~", controls, fs))
+  e <- resid(feols(fml, dd, fixef.rm = "none", vcov = "iid"))
+  r <- e[, 1]
+  w <- r^2
+  ss <- sum(w)
+  # Frisch-Waugh-Lovell check on the exact sample of the price regression.
+  stopifnot(nrow(e) == nobs(m), ss > 0,
+            abs(sum(r * e[, 2]) / ss - coef(m)[v]) < 1e-4 * se(m)[v])
+  by_property <- rowsum(w, dd$property, reorder = FALSE)[, 1]
+  by_msoa <- rowsum(w, dd$msoa, reorder = FALSE)[, 1]
+  spatial <- m$fixef_id[grepl("lad|msoa|lsoa", names(m$fixef_id))]
+  mixed <- rep(TRUE, nrow(dd))
+  positive <- dd[[v]] > 0
+  for (group in spatial) {
+    totals <- tabulate(group)
+    exposed <- tabulate(group[positive], nbins = length(totals))
+    mixed <- mixed & (exposed > 0 & exposed < totals)[group]
+  }
+  total <- sum((dd[[v]] - mean(dd[[v]]))^2)
+  data.frame(
+    ss_resid = ss, ss_total = total, share_var_left = ss / total,
+    n_eff = ss^2 / sum(w^2), n_80 = top_count(w, .8), n_90 = top_count(w, .9),
+    properties = length(by_property), properties_eff = ss^2 / sum(by_property^2),
+    properties_80 = top_count(by_property, .8), properties_90 = top_count(by_property, .9),
+    msoas = length(by_msoa), msoa_eff = ss^2 / sum(by_msoa^2),
+    share_mixed = sum(w[mixed]) / ss
+  )
+}
+
 run_panel <- function(d, ctrl, label) {
   out <- list()
   for (ctl in c(TRUE, FALSE)) for (ln in names(loc_fe)) for (tn in names(time_fe)) {
@@ -86,20 +138,20 @@ run_panel <- function(d, ctrl, label) {
       msoa = unname(se(summary(m, cluster = ~msoa))[v]),
       lsoa = unname(se(summary(m, cluster = ~lsoa))[v])
     )
-    dd <- d[obs(m), ]
-    r <- if (fs == "") dd[[v]] - mean(dd[[v]]) else resid(feols(as.formula(paste(v, "~ 1", fs)), dd))
     out[[length(out) + 1]] <- data.frame(
       panel = label, controls = ctl, location = ln, time = tn, n = nobs(m), coef = b,
       se_conley = ses[["conley"]], p_conley = unname(pvalue(m)[v]),
       se_robust = ses[["robust"]], p_robust = pv(b, ses[["robust"]]),
       se_msoa = ses[["msoa"]], p_msoa = pv(b, ses[["msoa"]]),
       se_lsoa = ses[["lsoa"]], p_lsoa = pv(b, ses[["lsoa"]]),
-      share_var_left = var(r) / var(dd[[v]])
+      variation_stats(m, d, if (ctl) ctrl else "1", fs)
     )
   }
   do.call(rbind, out)
 }
 
+ds$property <- property_ids(ds, "house_id", "sales")
+dr$property <- property_ids(dr, "rental_id", "rentals")
 res <- rbind(
   run_panel(ds, "property_type + old_new + duration", "Sales"),
   run_panel(dr, "property_type + bedrooms + bathrooms", "Rentals")
