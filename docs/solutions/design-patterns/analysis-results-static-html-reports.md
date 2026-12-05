@@ -33,7 +33,8 @@ revisions adjusted presentation without modifying analysis scripts or outputs
 (session history).
 
 The intensive-margin report was later expanded into a full house-to-site
-radius-sweep results report (`scripts/python/build_intensive_margin_html_report.py`):
+radius-sweep results report (built by `build_intensive_margin_html_report.py`, since
+removed from `scripts/python/` and recoverable from git history at `5b1478c`):
 ~100 per-radius `tabularray` tables parsed straight from `output/tables/*.tex`,
 grouped into a preferred-spec Summary plus per-analysis sections (cross-sectional
 hedonics, upstream/downstream, public attention), with synthesized cross-radius
@@ -83,7 +84,7 @@ deposits. Do not commit routine rendered HTML under `docs/reports/`.
 7. **Promote to a builder script when hand-written HTML gets complex.** A static
    HTML file is fine for a small one-off report. Once the report needs repeated
    regeneration, large embedded tables, or systematic conversion from LaTeX,
-   add and commit a Python builder under `scripts/python/`. Keep its rendered
+   add and commit a Python builder under `scripts/python/09_analysis/`. Keep its rendered
    HTML ignored during routine development; publish frozen copies through CI,
    releases, or replication deposits when they are deliverables.
 8. **Treat LaTeX parsing and escaping as part of the reporting contract.** If a
@@ -206,7 +207,7 @@ from pathlib import Path
 HTMLParser().feed(Path("docs/reports/report.html").read_text())
 PY
 
-python3 -m py_compile scripts/python/build_report.py
+python3 -m py_compile scripts/python/09_analysis/build_report.py
 
 rg -n "Daily spill count|Near bin|Property controls \\+ LSOA FE" docs/reports/report.html
 rg -n "Output files|Main read" docs/reports/report.html
@@ -234,10 +235,10 @@ is intended to stay ASCII-compatible: `&minus;`, `&times;`, `&ndash;`, and
 - `docs/solutions/developer-experience/exploratory-extensive-margin-news-notebook-plot-first-comparison-refactor-20260319.md`
   -- adjacent lesson on making result reports readable before presenting the
   full audit trail.
-- `scripts/python/build_intensive_margin_html_report.py` -- builder for the
-  radius-sweep results report: parses `tabularray` `.tex` into HTML, synthesizes
-  cross-radius summaries, and renders the regression specifications with MathJax.
-  Reusable: re-run after the tables are regenerated.
+- `build_intensive_margin_html_report.py` (removed from `scripts/python/`, last version
+  at commit `5b1478c`) -- builder for the radius-sweep results report: parses
+  `tabularray` `.tex` into HTML, synthesizes cross-radius summaries, and renders the
+  regression specifications with MathJax.
 - `CONCEPTS.md` -- defines the Radius Buffer `B`, Directional/Nearest-Site
   Exposure, and Cross-Radius Robustness Summary vocabulary these reports use.
 - `scripts/R/09_analysis/05_news/did_articles_windowed_prior.R` and
