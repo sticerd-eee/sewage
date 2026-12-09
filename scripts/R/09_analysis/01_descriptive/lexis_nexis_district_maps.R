@@ -74,9 +74,12 @@ LABEL_MIN_ARTICLES <- 10
 LABEL_ANCHORS <- tibble::tribble(
   ~LAD25CD,    ~lx,    ~ly, ~hjust,
   "E06000065", 560000, 535000, 0, # North Yorkshire
+  "E06000064", 285000, 500000, 1, # Westmorland and Furness
   "E06000009", 250000, 455000, 1, # Blackpool
   "E06000052", 185000, 135000, 1, # Cornwall
-  "E07000223", 500000,  45000, 1, # Adur
+  "E06000046", 440000,  14000, 1, # Isle of Wight
+  "E07000090", 490000, -32000, 1, # Havant
+  "E07000223", 500000, -32000, 0, # Adur
   "E07000062", 672000, 148000, 0  # Hastings
 )
 
