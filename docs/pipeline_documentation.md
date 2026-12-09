@@ -40,10 +40,13 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 - `combine_individ_edm_data.R`: combines cleaned historical EDM parquet files.
 - `combine_api_edm_data_2024_onwards.R`: combines cleaned API parquet files.
 - `clean_rainfall_data.R`: prepares rainfall inputs and site-grid lookup files.
-- `clean_lexis_nexis_search1.R`: converts the LexisNexis search_1 DOCX exports (one article per file, in `data/raw/lexis_nexis/search_1_zip/`) to article-level data (`search1_articles.parquet`) and aggregates to monthly counts (`search1_monthly.parquet`), consumed by the `05_news` analysis. Sources the helper `scripts/R/utils/nexis_docx_conversion.R`, which is not run standalone.
+- `clean_lexis_nexis.R`: converts the LexisNexis search_1 DOCX exports (one article per file, in `data/raw/lexis_nexis/search_1_zip/`) to `article_corpus.parquet`, keyed by the DOCX filename (`file`). It writes `monthly_search_hits.parquet`, keyed by `month_id`, with one row per occupied month. Its `article_count` includes every search hit and feeds the descriptive figure and `05_news` analyses. Sources the helper `scripts/R/utils/nexis_docx_conversion.R`, which is not run standalone.
 
 ### 03_data_enrichment
 
+- `classify_lexis_nexis_articles.R` classifies articles in a named model run. `combine_lexis_nexis_classifications.R` combines three runs into article labels and monthly coverage counts.
+- `extract_lexis_nexis_events.R` extracts events and place mentions from covered articles. `adjudicate_lexis_nexis_extractions.R` reconciles three named extraction runs or rebuilds a saved decision run offline. See [LexisNexis coverage and event extraction](#lexisnexis-coverage-and-event-extraction).
+- Geographic matching, candidate retrieval, review and export use the same adjudicated article and event keys. Follow the [matching](#match-place-mentions-and-build-the-geographic-review-queue) and [location review](#review-and-export-event-locations) instructions in order.
 - `aggregate_spill_stats.R`: reads the matched event feed and Site Group-year crosswalk,
   applies the Environment Agency 12/24 counting method at Site Group grain, and writes
   `agg_spill_yr.parquet`, `agg_spill_mo.parquet`, and `agg_spill_qtr.parquet` under
@@ -72,6 +75,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 
 ### 04_feature_engineering
 
+- `match_lexis_nexis_articles_to_districts.R` writes one row per qualifying article and English May 2025 district, retaining the mentions and features behind the assignment.
 - `site_house_sale_match.R`: spatially matches house sales to the unique Site Group projection using a configurable radius (currently 10 km) and writes `n_site_groups` as the nearby-group count.
 - `site_rental_match.R`: spatially matches rental listings to the unique Site Group projection using a configurable radius (currently 10 km) and writes `n_site_groups` as the nearby-group count.
 - `compute_spill_stats.R`: builds enhanced spill statistics and treatment indicators.
@@ -84,6 +88,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 
 ### 06_analysis_datasets
 
+- `build_lexis_nexis_district_month.R` combines district assignments with national classified coverage to build the monthly panel used by the local repeat-property regression.
 - `house_site_spills.R` and `rental_site_spills.R`: publish the unmasked measurement layer — one row per eligible transaction × nearby Site Group within the maximum radius, carrying the window-clipped spill hours, the 12/24-rule spill count, the pair distance, and the four atomic evidence flags, with no missingness masking. The published prior-exposure datasets are derivations over these tables; the tables publish through the staged gate but stay off the public enumerated list, with their schemas pinned in `test_prior_exposure_contracts.R`.
 - `cross_section_sales.R` and `cross_section_rental.R`: publish the fixed-window `study_period` sales (2021–2024) and rental (2021–2023) cross-sections from matched individual EDM events at 250, 500, and 1,000 m. Events are clipped to the window and spill counts recomputed under the 12/24 rule, the same measurement the prior-to-transaction builders use. They retain every source transaction and distinguish eligible zero exposure, unknown annual evidence, and spatial ineligibility.
 - `cross_section_sales_ea.R` and `cross_section_rental_ea.R`: publish the same cross-sections to `study_period_ea` from EA annual-return evidence instead. Both families share one pipeline in `cross_section_study_period_utils.R` and one missingness rule, so their outputs differ only in the exposure numbers; `scripts/R/testing/verify_study_period_exposure_sources.R` reports the difference.
@@ -123,6 +128,364 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
   leaves the live datasets current with no manual move. A failed run promotes
   nothing and leaves the previous generation in place, which is also the only
   copy of it — publication keeps no backup.
+
+## LexisNexis coverage and event extraction
+
+### Run on a selected corpus
+
+Run from a private project copy with R 4.6.0 and the rv library loaded. Give it
+its own writable `data/processed/lexis_nexis/`, `output/` and run destinations.
+The cleaner reads private DOCX ZIPs from `data/raw/lexis_nexis/search_1_zip/`.
+Run `Rscript scripts/R/02_data_cleaning/clean_lexis_nexis.R` to import them. Set
+`data` to the directory containing `article_corpus.parquet` and
+`monthly_search_hits.parquet` from `clean_lexis_nexis.R`.
+The fresh model steps require an authenticated CLI and the private extraction
+examples. Set `LEXIS_NEXIS_EXTRACTION_EXAMPLES` to the examples you intend to use.
+
+```sh
+set -e
+stage=scripts/R/03_data_enrichment
+data=data/processed/lexis_nexis
+corpus="$data/article_corpus.parquet"
+months="$data/monthly_search_hits.parquet"
+runs="$data/llm_runs"
+coverage="$data/coverage/study_a"
+judgments="$data/adjudications"
+export LEXIS_NEXIS_EXTRACTION_EXAMPLES="$data/extraction_examples.md"
+
+for i in 1 2 3; do
+  Rscript "$stage/classify_lexis_nexis_articles.R" --sample=all \
+    --run-id="study_a_vote_$i" --seed="$i" --tool=claude --model=claude-opus-5-5 \
+    --corpus="$corpus" --runs-dir="$runs"
+done
+Rscript "$stage/combine_lexis_nexis_classifications.R" \
+  --source-runs=study_a_vote_1,study_a_vote_2,study_a_vote_3 \
+  --runs-dir="$runs" --corpus="$corpus" --monthly="$months" --output-dir="$coverage"
+
+labels="$coverage/article_coverage_labels.parquet"
+for i in 1 2 3; do
+  Rscript "$stage/extract_lexis_nexis_events.R" \
+    --run-id="study_a_extract_$i" --seed="$i" --tool=codex --model=gpt-6-astra \
+    --corpus="$corpus" --labels="$labels" --runs-dir="$runs"
+done
+Rscript "$stage/adjudicate_lexis_nexis_extractions.R" --mode=fresh \
+  --run-id=study_a_decisions --seed=4 --model=gpt-6-astra --effort=medium \
+  --source-runs=study_a_extract_1,study_a_extract_2,study_a_extract_3 \
+  --corpus="$corpus" --labels="$labels" --runs-dir="$runs" --output-root="$judgments"
+```
+
+Each classification or extraction run can use its own `--tool=claude|codex`
+and a model supported by that CLI. The example uses repeated runs of one model
+within each stage. `combine_lexis_nexis_classifications.R` assigns each coverage
+label and pathway by a two-of-three majority, then takes the reason and quote
+from the first listed run matching both final labels. It checks every occupied
+month's total against `monthly_search_hits.parquet` before writing the labels,
+monthly counts and `run_info.json` into an unused directory.
+
+The extractor and the adjudicator read the labels file named in `--labels` and
+have no default. `benchmark_lexis_nexis_coverage.py` reads
+`article_coverage_labels.parquet` from its data directory, so copy the file
+there by hand from the coverage directory you choose.
+
+`adjudicate_lexis_nexis_extractions.R` uses exactly three named extraction runs
+over the same covered article IDs.
+When all three agree on event and place content and at least one supplies valid
+verbatim evidence, the first qualifying run supplies the accepted record.
+Other articles go to the separately selected Codex adjudication model. Each
+model run keeps its settings, upstream inputs and cached responses beside its
+tables. Repeat the same command to resume an interrupted model run. Give
+different inputs or model settings a new run ID. The worker count, the time-out
+and the adjudicator's token ceiling may change between resumes. Do not start
+the same run ID in two sessions at once. If that happens, stop both and resume
+once.
+
+The informal-area and shared-name examples in the public rules use fictional
+places. Completed adjudications replay with the instructions saved in the
+decision run. To resume an unfinished older model run, use a separate private
+copy of the code and prompts from that run. Restore its exact `extraction.md`
+and `adjudication_extraction_definitions.md` under `scripts/prompts/lexis_nexis/`,
+select its original private worked examples, and repeat the original command.
+Both stages check the prompt digest when resuming.
+
+### Rebuild saved decisions offline
+
+Select a complete saved decision run and an unused output name. Replay reads
+its ordered extraction run IDs, selected articles, seed, model, instructions,
+candidate mappings and decisions. It checks the source tables, article text,
+evidence and provenance before writing the rebuilt tables. The source path,
+model, manifest digest and decision-cache digest are in `replay_info.json`.
+
+```sh
+Rscript "$stage/adjudicate_lexis_nexis_extractions.R" --mode=replay \
+  --decision-run="$judgments/study_a_decisions" --run-id=study_a_rebuilt \
+  --corpus="$corpus" --labels="$labels" --runs-dir="$runs" --output-root="$judgments"
+```
+
+For geographic matching, select the directory of the desired adjudication
+or offline rebuild as the input. All four tables below come from that directory.
+
+| Table | Unique key | Content |
+|---|---|---|
+| `article_status.parquet` | `article_id` | Every selected article, including pending review or errors |
+| `extractions.parquet` | `article_id` | Accepted articles, including those with zero events |
+| `events.parquet` | `article_id, event_index` | Events linked to the accepted article |
+| `mentions.parquet` | `article_id, event_index, mention_index` | Places linked to their event |
+
+`provenance.json` links each accepted event and mention to the candidate records.
+The originating decision run holds the per-article candidate-to-source mappings
+in `mappings/`. Flagged proposals stay in `proposed/` pending review.
+
+### Match place mentions and build the geographic review queue
+
+Select a private adjudication, its corpus and unused output directories. The
+matcher reads the geographic sources listed in
+`scripts/config/lexis_nexis_geographic_sources.csv`. Use `--reference-root` to
+point to a project directory containing those assets. Where the adjudication
+recorded a corpus digest, the corpus must match it.
+
+```sh
+Rscript "$stage/match_lexis_nexis_place_mentions.R" \
+  --adjudication-dir="$judgments/study_a_rebuilt" --corpus="$corpus" \
+  --output-dir="$data/geographic_matches/study_a"
+
+Rscript "$stage/find_lexis_nexis_location_candidates.R" \
+  --match-dir="$data/geographic_matches/study_a" --mode=replay \
+  --response-dir="$data/saved_provider_responses" --output-dir="$data/location_search/study_a"
+```
+
+The mention decision carries its article, event and adjudication run, which is
+the name of the adjudication directory. Reference geometry describes the
+identified feature. Each stage records its inputs in `run_info.json`.
+
+| Matching table | Key | Contents |
+|---|---|---|
+| `mention_resolution.parquet` | `mention_id` | Status and reason for every place mention |
+| `resolved_places.parquet` | `mention_id, entity_id` | Accepted identities |
+| `candidate_places.parquet` | `mention_id, component_index, entity_id` | Register identities considered, with the reason each was accepted or rejected |
+| `retrieved_reference_records.parquet` | `entity_id` | Register record for each candidate identity |
+| `reference_geometry_index.parquet` | `geometry_id` | Candidate geometries held in `reference_places.gpkg` |
+| `retrieval_keys.parquet`, `retrieval_registry.parquet` | | Register names and identities read by the candidate search |
+
+| Retrieval table | Key | Contents |
+|---|---|---|
+| `location_queries.parquet` | `query_id` | Distinct normalized name and place type, with provider eligibility |
+| `location_candidates.parquet` | `query_id, provider, candidate_id` | Unreviewed local identities, OSM objects and EA permit versions |
+| `location_review_queue.parquet` | `article_id` | Articles with unresolved mentions, including articles with zero candidates |
+| `location_query_mentions.parquet` | `mention_id` | Each queued mention, its parent article and event, direct status and optional query ID |
+| `location_search_outcomes.parquet` | `query_id, provider` | Hit counts, skipped queries, errors and result limits |
+| `location_search_receipts.parquet` | `query_id, provider, page` | Request URL, relative path of the saved response and HTTP status |
+
+For a fresh retrieval, choose a new output directory, pass `--mode=fresh` and
+omit `--response-dir`. Eligible searches send the normalized place label or asset
+name to the provider. Responses are saved beside the output in
+`<output-dir>.responses/`. Repeating an interrupted run reuses its saved
+responses and asks again for those that failed. An HTTP 403 or 429 stops the run.
+OSM returns up to five records per search. EA returns up to three pages of 1,000
+records. A capped query or a provider error stays visible alongside the
+candidates already retrieved.
+
+### Review and export event locations
+
+Several stages write logs to `output/log/` even when an output directory is
+supplied. Keep the corpus, completed workbook, provider responses and model
+decisions in private storage. From the preceding
+matching example, use the same labels, match and search. The saved location
+run must be compatible with that queue, corpus, prompt and schema.
+
+```sh
+match="$data/geographic_matches/study_a"
+search="$data/location_search/study_a"
+saved=${LN_SAVED_LOCATION_RUN:?Set the directory of the compatible saved location run}
+locations="$data/location_resolution_runs"
+products="$data/products/study_a"
+Rscript "$stage/resolve_lexis_nexis_place_mentions.R" --mode=replay \
+  --run-id=study_a_replay --runs-dir="$locations" --match-dir="$match" \
+  --search-dir="$search" --reuse-dir="$saved"
+Rscript "$stage/build_lexis_nexis_location_data.R" \
+  --run-dir="$locations/study_a_replay" --output-dir="$products/geography"
+```
+
+If you already have a complete selected decision run, pass it directly to the
+exporter. It reads its recorded match and search directories, cached provider
+responses and any ancestor import receipts. Preserve the referenced paths when
+moving a run. Keep any private mention-level reuse review with its run and pass
+it to the resolver with `--reuse-review` when rebuilding those decisions.
+
+For fresh location decisions use `--mode=fresh`, a new run ID,
+`--article-ids=FILE` (one queued article ID per line), `--model` and `--effort`.
+Select the entire queue to create a complete run, or supply a compatible
+`--reuse-dir` for the remaining articles. The exporter can use a saved
+Gazetteer cache. `--fetch-imports=true` requests a new download. The default
+export runs offline.
+
+Inspect `mention_decisions.parquet` by `mention_id` for identity, evidence that
+the event happened there, and geographic scope. Follow `reference_links` from
+that mention to `reference_entities` and the GeoPackage via `entity_id`.
+`reference_geometry_index` describes the mapped features, `context_links` pairs
+unresolved mentions with located siblings, and `event_locations` summarises
+events that have mentions. The export's `run_info.json` names its upstream runs.
+
+### Build the figures, district panel and local regression
+
+Set `geo_data` to a private data root containing
+`processed/agg_spill_stats/agg_spill_yr.parquet` and
+`processed/matched_events_annual_data/site_group_crosswalk.parquet`. Set
+`LN_LAD_BOUNDARY` if the complete May 2025 UK BGC shapefile is held separately. Start with
+the selected export and its coverage labels. The dates below are for the
+1989–July 2026 corpus. Set the funnel's date range and period breaks for other
+corpora. The district maps have fixed 2021–24 and 2014–24 comparison windows.
+
+```sh
+geo_data=${LN_MAP_DATA:?Set the private data root for spill inputs}
+lad=${LN_LAD_BOUNDARY:-"$geo_data/raw/shapefiles/local_authorities_uk_bgc/LAD_MAY_2025_UK_BGC_V2.shp"}
+pairs="$products/article_districts.parquet"
+figures="$products/figures"
+plots=scripts/R/09_analysis/01_descriptive
+Rscript "$plots/lexis_nexis_article_funnel.R" --labels="$labels" \
+  --export-dir="$products/geography" --output-dir="$figures" \
+  --first-year=1989 --last-month=2026-07 --period-starts=2021,2025
+Rscript scripts/R/04_feature_engineering/match_lexis_nexis_articles_to_districts.R \
+  --export-dir="$products/geography" --districts="$lad" --output="$pairs"
+Rscript "$plots/lexis_nexis_district_maps.R" --labels="$labels" \
+  --assignments="$pairs" --districts="$lad" --data-dir="$geo_data" --output-dir="$figures"
+Rscript scripts/R/06_analysis_datasets/build_lexis_nexis_district_month.R \
+  --labels="$labels" --assignments="$pairs" --districts="$lad" \
+  --output="$data/district_month.parquet"
+```
+
+The two funnel PDFs count distinct articles. The three map PDFs show articles
+per district and average annual spill counts. The map script prints Spearman
+correlations for raw counts, counts adjusted for land area, and spills per
+observed overflow. The district Parquet contains nested mention evidence for
+each `article_id, LAD25CD` pair and stores the source export metadata and
+boundary filename. A London-wide mention supplies no district.
+
+The panel has one row per English `LAD25CD, month` from the first through the
+last classified month, including quiet months. `own_count` and `national_count`
+are monthly flows. `own` and `elsewhere` are month-end log cumulative stocks.
+National coverage includes covered articles without a district. Keep the chosen
+label file, assignments, boundary version and build command with the panel.
+
+The local regression reads `data/processed/lexis_nexis/district_month.parquet`
+in the project where it runs. Use a separate private project data layout for
+each candidate. Provide the two long-run property histories, the sales and
+rentals repeat-ID mappings, and `site_nearest_long_run.parquet` under
+`data/processed/`. It also reads `data/raw/uk_postcodes/2602_uk_postcodes.csv`
+and `Documents/LSOA (2011) names and codes UK as at 12_12.csv` under that same
+postcode directory. Run the analysis with the output redirection used for
+other news tables:
+
+```sh
+Rscript scripts/R/09_analysis/run_tools/run_redirected.R \
+  local_coverage_study_a scripts/R/09_analysis/05_news/did_attention_repeat_local_coverage.R main
+```
+
+Read `temp/analysis_runs/local_coverage_study_a/tables/ln_own_elsewhere_within.tex`.
+Each transaction takes the stocks at the end of the preceding quarter. The
+selected model uses property, calendar-quarter and MSOA-by-year fixed effects
+and 1 km Conley standard errors. The serial analysis runner includes the local
+table once the panel and property inputs are installed. The parallel national
+attention job list can still be run independently.
+
+To run the local paper regression, provide the selected district-month panel,
+the postcode and LSOA lookup files, and the transaction, repeat-property and
+nearest-site inputs described above. To rebuild the panel, retain the selected
+article–district assignments and classified articles. To recreate the assignments,
+retain the selected geography export, boundaries and reference layers. Replaying
+the location decisions also requires the saved run, its ancestors, matching and
+search inputs, and Gazetteer import cache. Keep those files together in durable
+private project storage with their manifests and checksums.
+
+The [exploratory analysis guide](../scripts/R/testing/lexis_nexis/README.md)
+covers further regressions of the near-far price gap on local coverage.
+
+### Reproduce the classifier appendix
+
+In an isolated `data/processed/lexis_nexis/`, provide the selected corpus, the
+saved original `hand_labels.parquet`, `llm_runs/v2_hand_run1` and `v2_hand_run2`,
+the completed `hand_label_review_v2.xlsx` with its selection Parquet, and
+`hand_label_checks_v3.csv`. The two R builders write the blank workbook in
+`review_template/` and the revised reference in `hand_labels_v3.parquet`.
+For the October comparison the saved original labels are the earliest verified
+starting point. For offline scoring, put the selected coverage labels beside
+the revised reference and copy the three saved held-out prediction Parquets
+into a new private scoring directory.
+
+```sh
+Rscript "$stage/build_lexis_nexis_review_workbook.R"
+Rscript "$stage/build_lexis_nexis_hand_labels.R"
+python scripts/python/09_analysis/benchmark_lexis_nexis_coverage.py score \
+  --data-dir="$data" --run-dir="${LN_SCORE_DIR:?Set the private prediction directory}"
+```
+
+The resulting `classifier_benchmark.csv` gives full-sample and reviewed-subset
+scores. The original October row-level supervised predictions are unavailable.
+
+### Reproduce the October classification and adjudication
+
+Use the original `search1_articles.parquet` beside the private October `llm_runs`
+directory. Its exact bytes match the corpus digest in the historical model manifests.
+Use the current `monthly_search_hits.parquet` and choose an unused directory
+for candidates.
+
+```sh
+stage=scripts/R/03_data_enrichment
+data=data/processed/lexis_nexis
+archive=/path/to/private/october/llm_runs
+reference_data=$(dirname "$archive")
+corpus="$reference_data/search1_articles.parquet"
+candidate="$data/checkpoints/october_rebuild"
+decision=adj_full_astra_medium_20261019_batch5_workers4
+
+Rscript "$stage/combine_lexis_nexis_classifications.R" \
+  --source-runs=v3_full_opus_run1,v3_full_opus_run2,v3_full_astra_run1 \
+  --runs-dir="$archive" --corpus="$corpus" \
+  --monthly="$data/monthly_search_hits.parquet" --output-dir="$candidate/coverage"
+Rscript "$stage/adjudicate_lexis_nexis_extractions.R" --mode=replay \
+  --decision-run="$archive/$decision" --run-id=october_2026 \
+  --runs-dir="$archive" --corpus="$corpus" \
+  --labels="$candidate/coverage/article_coverage_labels.parquet" \
+  --output-root="$candidate/adjudications"
+```
+
+The archive's extraction priority is `ext_full_codex_run1`, `ext_full_fable_run1`,
+`ext_full_opus_run1`. Its middle input contains 985 articles from Fable batches
+1–197 and 149 from `ext_full_fable_fill_astra` for unfinished batches 198–227.
+The merged rows retain `source_run`. Use that saved merged export and the
+corrected decision for one article in `raw/`. The decision run retains the
+earlier records under `manual_corrections/`.
+
+Check the saved source digests and compare the linked tables with the private
+reference before using this rebuild. The expected coverage count is 1,134 of
+1,399 articles. Run this comparison from the same shell.
+
+```sh
+Rscript - "$candidate" "$archive/$decision" "$reference_data" "$data" <<'RS'
+args <- commandArgs(trailingOnly = TRUE)
+coverage <- file.path(args[1], "coverage")
+rebuilt <- file.path(args[1], "adjudications", "october_2026")
+votes <- jsonlite::read_json(file.path(coverage, "run_info.json"))
+decisions <- jsonlite::read_json(file.path(rebuilt, "replay_info.json"))
+read_table <- function(dir, name) arrow::read_parquet(file.path(dir, paste0(name, ".parquet")))
+labels <- read_table(coverage, "article_coverage_labels")
+u2 <- file.path(args[4], "article_corpus.parquet")
+stopifnot(nrow(labels) == 1399L, sum(labels$sewage_pollution_coverage) == 1134L,
+  votes$corpus_sha256 == "d00b0a5b9052ac0be3bdabcf7d919fb6339d88ce54a12a6d016de0c853c2cbbb",
+  unname(tools::sha256sum(u2)) == "642ff383069af420e369b6f7b23e8653d5fd7781bb8458cd17d0cbd8eae68dea",
+  identical(arrow::read_parquet(u2), read_table(args[3], "search1_articles")),
+  identical(labels, read_table(args[3], "search1_articles_classified")),
+  identical(read_table(coverage, "monthly_coverage_counts"), read_table(args[3], "search1_monthly_coverage")),
+  identical(vapply(votes$source_runs, `[[`, character(1), "sha256"), c(
+    "b6d9e2c3bbd4e74534d52e0ef82429dd985046986cc9efd3a9dcc666b0427cd4",
+    "6545f5280bef923cb638aab62212016a74bf8190bdfdf637c2cca3d2d9b3f32d",
+    "7f28a9499df75398272ed49c780418da47f061124b96fbdeb87e4e20c13c6e32")),
+  decisions$manifest_sha256 == "12a05328dbdeaeee3c4ffbd4cb9b0d38b2895ceb08caa2d0bc089488e0cbcbf5",
+  decisions$decision_cache_sha256 == "1e9bfd16a7f220a5893492a08f5dc0c29e11ae72af7e296139b930edabf6d5a4")
+for (name in c("article_status", "extractions", "events", "mentions", "routing", "votes", "split_diagnostics")) {
+  stopifnot(identical(read_table(rebuilt, name), read_table(args[2], name)))
+}
+RS
+```
 
 ## Analysis Scripts
 
@@ -224,7 +587,7 @@ and regions from `house_price.parquet` and `zoopla/zoopla_rentals.parquet`;
 prior exposure from `cross_section/{sales,rentals}/prior_to_{sale,rental}/`;
 and the 250 m `prior_characteristics/` companions for intensive groups.
 All these paths are under `data/processed/`. Articles use
-`data/processed/lexis_nexis/search1_monthly.parquet`.
+`data/processed/lexis_nexis/monthly_search_hits.parquet`.
 
 #### Executable report and historical outputs
 
@@ -304,7 +667,7 @@ model grid.
 8. `process_edm_api_json_to_parquet_2024_onwards.R` — process raw API JSON snapshots into parquet.
 9. `combine_individ_edm_data.R` — combine the 2021–2024 individual EDM parquet files.
 10. `combine_api_edm_data_2024_onwards.R` — combine the 2024+ API parquet files.
-11. `clean_lexis_nexis_search1.R` — convert the LexisNexis search_1 DOCX exports to article-level data and monthly counts (sources the `nexis_docx_conversion.R` helper); feeds the `05_news` analysis.
+11. `clean_lexis_nexis.R` — convert the LexisNexis search_1 DOCX exports to article-level data and monthly counts (sources the `nexis_docx_conversion.R` helper); feeds the `05_news` analysis.
 
 ### Layer 03: Data Enrichment
 
@@ -360,7 +723,7 @@ Integration scripts are executed earlier for dependency reasons; see steps 12 an
 - Steps 1 and 2 can run in parallel.
 - Steps 3 to 6 are independent; step 5 is only needed for rental workflows.
 - Steps 7 to 10 depend on the ingestion outputs.
-- Step 11 is independent and only required for the `05_news` analysis.
+- Step 11 supplies raw search counts to the national news analyses and descriptive figure, and the corpus to the local coverage pipeline above.
 - Steps 18 to 22 form the rainfall and dry-spill sub-pipeline.
 - The layer-06 scripts build on spill aggregations and spatial matching outputs.
 - The cleaned long-run/study pairs are one atomic data generation: never rebuild

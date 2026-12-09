@@ -151,13 +151,13 @@ CONFIG <- list(
     "data",
     "processed",
     "lexis_nexis",
-    "search1_monthly.parquet"
+    "monthly_search_hits.parquet"
   ),
   article_records_path = here::here(
     "data",
     "processed",
     "lexis_nexis",
-    "search1_articles.parquet"
+    "article_corpus.parquet"
   ),
   article_zip_dir = here::here("data", "raw", "lexis_nexis", "search_1_zip"),
   article_origin = as.Date("2014-01-01"),

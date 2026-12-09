@@ -57,6 +57,7 @@ temp/
 *.accdb
 *.laccdb
 *.csv
+!/scripts/config/lexis_nexis_geographic_sources.csv
 *.dta
 *.nc
 *.RData

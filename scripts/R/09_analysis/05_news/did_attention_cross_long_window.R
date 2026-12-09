@@ -13,7 +13,7 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price_long_run.parquet
 #   - data/processed/zoopla/zoopla_rentals_long_run.parquet
 #   - data/processed/site_nearest_long_run.parquet
@@ -86,7 +86,7 @@ CONFIG <- list(
     rentals = "property_type + bedrooms + bathrooms"
   ),
   article_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   transaction_paths = c(
     sales = here::here("data", "processed", "house_price_long_run.parquet"),

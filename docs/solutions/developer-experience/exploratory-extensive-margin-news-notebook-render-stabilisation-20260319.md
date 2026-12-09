@@ -36,7 +36,7 @@ This was not just a new notebook-writing task. The broad `0-500m` vs `500-10km` 
   - `data/processed/zoopla/zoopla_rentals.parquet`
   - `data/processed/spill_house_lookup.parquet`
   - `data/processed/zoopla/spill_rental_lookup.parquet`
-  - `data/processed/lexis_nexis/search1_monthly.parquet`
+  - `data/processed/lexis_nexis/monthly_search_hits.parquet`
 - Main verification command:
 
 ```bash

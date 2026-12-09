@@ -240,7 +240,7 @@ load_peak_month_id <- function() {
 
 load_articles <- function() {
   arrow::read_parquet(
-    here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
+    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
   ) |>
     dplyr::filter(.data$month_id >= 1L, .data$month_id <= 36L) |>
     dplyr::arrange(.data$month_id) |>

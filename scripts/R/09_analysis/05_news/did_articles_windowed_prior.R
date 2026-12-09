@@ -11,7 +11,7 @@
 # Date: 2026-06-22
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/cross_section/sales/prior_to_sale/
 #   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/house_price.parquet
@@ -84,7 +84,7 @@ CONFIG <- list(
   windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
   article_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_cross_section_path = here::here(
     "data", "processed", "cross_section", "sales", "prior_to_sale"

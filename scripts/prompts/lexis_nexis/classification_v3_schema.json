@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["n_input", "classifications"],
+  "properties": {
+    "n_input": {"type": "integer"},
+    "classifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article_id",
+          "sewage_pollution_coverage",
+          "storm_overflow_specific",
+          "pathway_evidence",
+          "reason",
+          "supporting_quote",
+          "needs_review"
+        ],
+        "properties": {
+          "article_id": {"type": "string"},
+          "sewage_pollution_coverage": {"type": "integer", "enum": [0, 1]},
+          "storm_overflow_specific": {"type": "integer", "enum": [0, 1]},
+          "pathway_evidence": {
+            "type": "array",
+            "items": {"type": "string", "enum": ["storm_overflow", "other", "unspecified"]}
+          },
+          "reason": {"type": "string"},
+          "supporting_quote": {"type": ["string", "null"]},
+          "needs_review": {"type": "integer", "enum": [0, 1]}
+        }
+      }
+    }
+  }
+}

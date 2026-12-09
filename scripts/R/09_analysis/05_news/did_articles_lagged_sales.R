@@ -8,7 +8,7 @@
 #          are reported as references.
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/cross_section/sales/prior_to_sale/
@@ -84,7 +84,7 @@ CONFIG <- list(
   article_start_qtr_id = 2L,
   sales_end_qtr_id = 16L,
   articles_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_path = here::here("data", "processed", "house_price.parquet"),
   rental_path = here::here(

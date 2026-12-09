@@ -27,7 +27,7 @@ source(
 )
 
 ARTICLE_PATH <- here::here(
-  "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+  "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
 )
 END_MONTH_ID <- 48L
 

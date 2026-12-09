@@ -1,0 +1,251 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "article_id",
+    "reason",
+    "events",
+    "base_candidate",
+    "event_provenance",
+    "mention_provenance",
+    "override_reasons",
+    "review_flags"
+  ],
+  "properties": {
+    "article_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_kind",
+          "pathway",
+          "operator",
+          "polluter_type",
+          "period_text",
+          "non_uk",
+          "evidence_quote",
+          "mentions"
+        ],
+        "properties": {
+          "event_kind": {
+            "type": "string",
+            "enum": [
+              "incident",
+              "aggregate",
+              "recurring",
+              "background"
+            ]
+          },
+          "pathway": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "storm_overflow",
+                "other",
+                "unspecified"
+              ]
+            }
+          },
+          "operator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "polluter_type": {
+            "type": "string",
+            "enum": [
+              "sewerage_company",
+              "other",
+              "unknown"
+            ]
+          },
+          "period_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "non_uk": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "evidence_quote": {
+            "type": "string"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "type",
+                "role",
+                "quote"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "asset",
+                    "landmark",
+                    "water_body",
+                    "beach",
+                    "street",
+                    "settlement",
+                    "informal_area",
+                    "local_authority",
+                    "region",
+                    "company_area",
+                    "country"
+                  ]
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "discharge_site",
+                    "affected_place",
+                    "unclear"
+                  ]
+                },
+                "quote": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "base_candidate": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "event_provenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_index",
+          "candidate_event_ids"
+        ],
+        "properties": {
+          "event_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "candidate_event_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "mention_provenance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_index",
+          "mention_index",
+          "candidate_mention_ids"
+        ],
+        "properties": {
+          "event_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mention_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "candidate_mention_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "override_reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "reason"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "any_event",
+              "any_storm_overflow",
+              "event_count",
+              "finest_place_type"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "review_flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "reason",
+          "proposed_extraction",
+          "evidence_quote"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missed_event",
+              "missed_place"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "proposed_extraction": {
+            "type": "string"
+          },
+          "evidence_quote": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

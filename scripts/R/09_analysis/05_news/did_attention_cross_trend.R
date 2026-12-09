@@ -11,7 +11,7 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
@@ -74,7 +74,7 @@ CONFIG <- list(
     "data", "raw", "google_trends", "google_trends_uk.xlsx"
   ),
   article_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sample_builder_path = here::here(
     "scripts", "R", "09_analysis", "05_news", "did_trends_prior_extensive.R"

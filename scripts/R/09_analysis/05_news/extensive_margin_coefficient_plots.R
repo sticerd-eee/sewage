@@ -17,7 +17,7 @@
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/raw/google_trends/google_trends_uk.xlsx
 #   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
@@ -295,7 +295,7 @@ pretty_market <- function(market) {
 #' Load quarterly LexisNexis article counts with cumulative totals
 load_articles <- function() {
   news_utils$load_quarterly_articles_data(
-    here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
+    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
   )
 }
 

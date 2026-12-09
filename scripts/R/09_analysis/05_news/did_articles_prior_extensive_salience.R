@@ -11,7 +11,7 @@
 #   - data/processed/site_characteristics/site_group_characteristics.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive_salience_groups.tex
@@ -45,7 +45,7 @@ CONFIG <- list(
   output_prefix = "did_articles_prior_extensive_salience_groups",
   title = "Extensive-Margin Cumulative Articles by Salience Group",
   attention = "log_cumulative_articles",
-  articles_path = here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet"),
+  articles_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
   comparison = list(
     comparison_id = "500_vs_1000_2000", comparison_label = "0-500m vs 1000-2000m",
     near_min = 0L, near_max = 500L, far_min = 1000L, far_max = 2000L

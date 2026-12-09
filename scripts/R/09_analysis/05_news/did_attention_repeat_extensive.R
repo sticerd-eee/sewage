@@ -12,7 +12,7 @@
 #   - data/processed/repeated_transactions/repeated_sales.parquet
 #   - data/processed/repeated_transactions/repeated_rentals.parquet
 #   - data/processed/site_nearest_long_run.parquet
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # Outputs:
 #   - output/tables/did_attention_repeat_extensive.tex
@@ -49,7 +49,7 @@ CONFIG <- list(
     near_min = 0L, near_max = 500L, far_min = 1000L, far_max = 2000L
   ),
   lookup = here::here("data", "processed", "site_nearest_long_run.parquet"),
-  articles = here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet"),
+  articles = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
   # The attention calendar runs from the first month of the stored article
   # series, so the log stock is defined and smooth over both market windows.
   calendar_start = as.Date("1989-03-01"),
