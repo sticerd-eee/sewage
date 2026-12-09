@@ -11,7 +11,7 @@
 # Date: 2026-06-22
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
@@ -87,7 +87,7 @@ CONFIG <- list(
   windows = windowed_article_quarterly_windows,
   comparisons = unname(windowed_article_extensive_comparisons),
   article_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_path = here::here("data", "processed", "house_price.parquet"),
   sales_lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),

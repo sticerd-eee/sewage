@@ -95,6 +95,7 @@ scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R
 scripts/R/09_analysis/05_news/did_articles_lag4_prior_extensive.R
 scripts/R/09_analysis/05_news/did_attention_repeat_extensive.R
+scripts/R/09_analysis/05_news/did_attention_repeat_local_coverage.R
 scripts/R/09_analysis/05_news/did_attention_repeat_trend.R
 scripts/R/09_analysis/05_news/did_attention_repeat_placebo_dates.R
 scripts/R/09_analysis/05_news/es_attention_repeat_annual.R

@@ -43,7 +43,7 @@ A Record-Linkage Component containing more than one Annual-Return Site from the 
 The straight-line distance threshold within which a property is treated as exposed to a storm overflow, used to build the near-property cross-sections. The main analyses are run at several such thresholds, with the others serving as robustness checks. In regression specifications it is written generically as the radius buffer **B**, which takes the values 250, 500, and 1000 m across the sweep; each individual result table still reports its specific radius.
 
 ### District
-The local authority district a property lies in, taken from its LSOA name by removing the trailing LSOA code. The hedonic tables use it in district-by-year fixed effects, which absorb price shocks common to a district in a given year.
+The local authority area to which a property or an article location is assigned. The hedonic tables derive a district from the property's 2011 LSOA name for district-by-year fixed effects. The local news analysis uses May 2025 local authority districts (LAD25). It assigns article locations against those boundaries and maps each property's 2011 LSOA to the LAD25 containing the largest number of its postcodes.
 
 ### Site Coast Distance
 The straight-line distance from a Site Group's representative overflow location to the tidal Mean High Water coastline, including estuarine and tidal-river banks. It describes geographic proximity to that shoreline, not receiving-water type or direct recreational use.
@@ -211,6 +211,11 @@ A normalized time-series proxy for public search attention to sewage spills, use
 
 ### UK Media Article Count
 A time-series proxy for media coverage of sewage spills, used alongside Google Trends Search Interest to measure Public Attention.
+
+### Own-District Article Coverage
+For each English LAD25 and month, the number of distinct articles classified as covering sewage pollution with a qualifying event location in that district. An article can count once in each of several districts. A London-wide mention supplies no borough.
+
+The local repeat-property regression uses two stocks. The first accumulates own-district coverage. The second accumulates all classified coverage less the district's own count, including articles with no district assignment. Each stock enters as `log(1 + count)` through the end of the quarter preceding the transaction. The national search-hit series counts every retrieved article before classification.
 
 ### Windowed Article Count
 A trailing-window salience measure: the UK Media Article Count summed over the 1, 2, or 4 year-quarters ending with the year-quarter before a transaction's year-quarter. Contrasts with the cumulative article count (summed from the start of the sample), which rises mechanically over time; windowed counts fluctuate, capturing recent rather than accumulated attention. Months absent from the source count as zero, because the source stores only months with at least one article.

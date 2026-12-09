@@ -817,7 +817,7 @@ run_salience_intensive <- function(measure = c("trends", "articles"), reproduce_
     }
     tibble::tibble(month_id = 1:48, post = as.integer(month_id >= peak_month))
   } else {
-    arrow::read_parquet(here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")) |>
+    arrow::read_parquet(here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")) |>
       dplyr::filter(.data$month_id >= 1L, .data$month_id <= 48L) |>
       dplyr::arrange(.data$month_id) |>
       dplyr::transmute(month_id = .data$month_id,

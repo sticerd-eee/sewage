@@ -15,7 +15,7 @@
 # Date: 2026-01-09
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet - Monthly article counts
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet - Monthly article counts
 #   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
 #   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
 #   - data/processed/house_price.parquet - House sales transactions
@@ -83,7 +83,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 cat("Loading LexisNexis article counts...\n")
 
 articles <- load_quarterly_articles_data(
-  here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
+  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
 )
 
 cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))

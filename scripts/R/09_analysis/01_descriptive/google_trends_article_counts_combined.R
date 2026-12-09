@@ -11,7 +11,7 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx - Google Trends data
-#   - data/processed/lexis_nexis/search1_monthly.parquet - Monthly article counts
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet - Monthly article counts
 #
 # Outputs:
 #   - output/figures/google_trends_article_counts_combined.pdf
@@ -243,7 +243,7 @@ cat(sprintf("  Google Trends: %d months (max = %d)\n",
 
 # 4.2 Load LexisNexis article counts -------------------------------------------
 articles <- arrow::read_parquet(
-  here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
+  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
 )
 
 articles_clean <- articles %>%

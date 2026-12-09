@@ -11,7 +11,7 @@
 # Date: 2026-01-09
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet - Monthly article counts
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet - Monthly article counts
 #   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
 #   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
 #   - data/processed/house_price.parquet - House sales transactions
@@ -77,7 +77,7 @@ cat("Loading LexisNexis article counts...\n")
 cat(sprintf("  Using %d-quarter lag for cumulative articles\n", LAG_QUARTERS))
 
 articles <- load_quarterly_articles_data(
-  here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet"),
+  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
   end = as.Date("2023-12-01")
 )
 article_start_qtr_id <- min(articles$qtr_id)

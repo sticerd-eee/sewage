@@ -10,7 +10,7 @@
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
 #   - data/processed/cross_section/{sales,rentals}/prior_characteristics/
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
@@ -45,7 +45,7 @@ CONFIG <- list(
   output_prefix = "did_articles_prior_salience_groups",
   title = "Intensive-Margin Cumulative Articles by Salience Group",
   attention = "log_cumulative_articles",
-  articles_path = here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet"),
+  articles_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
   radius = 250L,
   groups = c("bathing", "coastal", "inland")
 )
