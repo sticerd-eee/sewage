@@ -212,6 +212,9 @@ A normalized time-series proxy for public search attention to sewage spills, use
 ### UK Media Article Count
 A time-series proxy for media coverage of sewage spills, used alongside Google Trends Search Interest to measure Public Attention.
 
+### Candidate Articles
+Every UK article that LexisNexis returns for the candidate search, before any classification: English-language coverage from 1989 onwards whose headline or lead paragraph mentions sewage, storm overflows, combined sewer overflows or burst sewers, and whose text contains a release or pollution cue. Newspapers and web-based publications are held apart so that either can be analysed alone. Candidate Articles are the input to classification, not a measure of coverage in themselves, because many of them will turn out not to cover sewage pollution.
+
 ### Own-District Article Coverage
 For each English LAD25 and month, the number of distinct articles classified as covering sewage pollution with a qualifying event location in that district. An article can count once in each of several districts. A London-wide mention supplies no borough.
 

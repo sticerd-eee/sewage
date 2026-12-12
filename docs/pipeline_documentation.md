@@ -21,6 +21,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 
 - `edm_individ_data_standardisation.R`: standardises historical EDM archive files.
 - `fetch_edm_api_data_2024_onwards.R`: downloads timestamped EDM API snapshots for the live England-only feed.
+- `scripts/python/01_data_ingestion/download_lexis_nexis_candidate_articles.py`: downloads the LexisNexis Candidate Articles as ZIPs of Word files into `data/raw/lexis_nexis/candidate_articles/`, 2,500 articles per person per day. The run guide is `docs/lexis_nexis_candidate_articles_download.md`.
 
 ### 02_data_cleaning
 
