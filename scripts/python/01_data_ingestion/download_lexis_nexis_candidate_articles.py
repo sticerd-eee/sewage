@@ -18,23 +18,27 @@ Inputs:
 Outputs:
   - data/raw/lexis_nexis/candidate_articles/{newspapers,web}/<start>_<end>.zip
     (one Word document per article)
-  - data/raw/lexis_nexis/candidate_articles/deliveries_<name>.csv (one row per date range)
+  - data/raw/lexis_nexis/candidate_articles/deliveries_<name>.csv (one row per attempt)
+  - data/raw/lexis_nexis/candidate_articles/failed_articles_<name>.csv (export failures)
 
 Local State:
   - ~/.lexis_nexis_browser/{profile,name.txt,last_delivery}
 
 Notes:
   Enforces Nexis's 5 deliveries/day quota and 30-min spacing, resumes idempotently
-  across all deliveries_*.csv logs, and fails closed on hit/file count mismatches.
+  across all deliveries_*.csv logs, and stops on unexplained count mismatches.
   See docs/lexis_nexis_candidate_articles_download.md for operational details.
 """
 
 import argparse
 import csv
+import io
 import os
+import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -121,13 +125,73 @@ def read_rows(path):
 
 
 def complete(row):
-    """Return True when the saved article count matches Nexis's hit count."""
-    return row["hits"] == row["files"]
+    return row["hits"] == row["files"] or bool(documented_failures(row))
+
+
+def documented_failures(row):
+    """Only trust a short export if its ZIP and both numbered lists reconcile."""
+    hits, files = int(row["hits"]), int(row["files"])
+    if files >= hits or not row["zip"]:
+        return []
+    path = ROOT / row["zip"]
+    try:
+        if article_files(path) != files:
+            return []
+        with zipfile.ZipFile(path) as archive:
+            indexes = [n for n in archive.namelist() if n.lower().endswith("_doclist.docx")]
+            if len(indexes) != 1 or archive.testzip() is not None:
+                return []
+            with zipfile.ZipFile(io.BytesIO(archive.read(indexes[0]))) as index:
+                xml = ET.fromstring(index.read("word/document.xml"))
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError, EOFError):
+        return []
+
+    paragraphs = ["".join(t.text or "" for t in p.findall(".//{*}t")).strip()
+                  for p in xml.findall(".//{*}p")]
+    lines = [p for p in paragraphs if p]
+    headers = [p for p in lines if re.fullmatch(r"(?:Failed )?Documents \(\d+\)", p)]
+    if headers != [f"Documents ({files})", f"Failed Documents ({hits - files})"]:
+        return []
+    split = lines.index(headers[1])
+    saved = [p for p in lines[lines.index(headers[0]) + 1:split] if re.match(r"^\d+\.", p)]
+    failed = lines[split + 1:]
+    if len(saved) != files or len(failed) != hits - files:
+        return []
+    for entries in (saved, failed):
+        if any(not re.match(rf"^{i}\.\s+\S", p) for i, p in enumerate(entries, 1)):
+            return []
+    return [p.split(".", 1)[1].strip() for p in failed]
+
+
+def record_failures(log, row, titles):
+    path = log.with_name(log.name.replace("deliveries_", "failed_articles_", 1))
+    fields = ["source", "start", "end", "title", "zip"]
+    # Preserve distinct results with identical headlines within a single export.
+    existing = read_rows(path)
+    with path.open("a", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        if not file.tell():
+            writer.writeheader()
+        for title in titles:
+            entry = {key: row[key] for key in fields if key != "title"}
+            entry["title"] = title
+            if entry in existing:
+                existing.remove(entry)
+            else:
+                writer.writerow(entry)
+
+
+def latest_ranges(rows):
+    """Retries overwrite the same ZIP. Keep every attempt only for quota accounting."""
+    latest = {}
+    for row in sorted(rows, key=lambda r: r["downloaded_at"]):
+        latest[row["source"], row["start"], row["end"]] = row
+    return list(latest.values())
 
 
 def all_rows():
     """Load and concatenate all delivery logs across operators."""
-    return [row for path in sorted(ROOT.glob("deliveries_*.csv")) for row in read_rows(path)]
+    return latest_ranges(row for path in sorted(ROOT.glob("deliveries_*.csv")) for row in read_rows(path))
 
 
 def shift(day, days):
@@ -568,7 +632,7 @@ def run(page, downloads, blocks, log, limit, dry_run):
             print(f"Dry run: {start} to {end} holds {count} articles. Nothing was downloaded.")
             return
 
-        # Audit-log every range (zero-hit rows use empty zip) and fail-stop on count mismatch.
+        # Audit every attempt, including failures, before deciding whether to advance.
         refused = 0
         files = article_files(ROOT / name) if count else 0
         with log.open("a", encoding="utf-8", newline="") as file:
@@ -582,8 +646,14 @@ def run(page, downloads, blocks, log, limit, dry_run):
             STAMP.write_text(str(pending))
         print(f"{datetime.now():%H:%M} {start} to {end}: {files} articles.", flush=True)
         if files != count:
-            print(f"Nexis counted {count} articles. Please tell Jacopo the dates and both counts.")
-            return
+            row = dict(source=block["source"], start=str(start), end=str(end),
+                       hits=count, files=files, zip=name)
+            titles = documented_failures(row)
+            if not titles:
+                print(f"Nexis counted {count} articles. Please tell Jacopo the dates and both counts.")
+                return
+            record_failures(log, row, titles)
+            print(f"Nexis reported {len(titles)} failed exports. Titles logged. Continuing.", flush=True)
 
 
 # Main
@@ -611,7 +681,13 @@ def main():
         return status(blocks)
     name = runner_name(blocks)
     log = ROOT / f"deliveries_{name}.csv"
-    before = delivered_today(read_rows(log))
+    history = read_rows(log)
+    if not args.dry_run:
+        for row in latest_ranges(history):
+            if titles := documented_failures(row):
+                record_failures(log, row, titles)
+                print(f"{row['start']} to {row['end']} complete with {len(titles)} logged export failures.")
+    before = delivered_today(history)
     if not args.dry_run and len(before) + unlogged_deliveries() >= args.deliveries:
         return print("Today's delivery limit has been reached.")
     assigned = [b for b in blocks if b["name"] == name]
@@ -634,7 +710,7 @@ def main():
         return
     # Slice past `before` to summarize only deliveries added during this run.
     today = delivered_today(read_rows(log))[len(before) :]
-    print(f"Saved {sum(int(r['files']) for r in today):,} articles in {len(today)} deliveries.")
+    print(f"Saved {sum(int(r['files']) for r in latest_ranges(today)):,} articles in {len(today)} deliveries.")
 
 
 if __name__ == "__main__":

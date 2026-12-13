@@ -7,6 +7,7 @@ Run with: uv run python tests/test_lexis_nexis_candidate_articles.py
 """
 
 import importlib.util
+import io
 import tempfile
 import unittest
 import zipfile
@@ -152,6 +153,50 @@ class Search(unittest.TestCase):
                 downloader.settle(Mock())
 
 
+class ExportFailures(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(downloader, "ROOT", self.root))
+        self.row = row(BLOCK["start"], BLOCK["end"], 3, 1)
+        self.path = self.root / self.row["zip"]
+        self.path.parent.mkdir()
+
+    def export(self, lines):
+        index = io.BytesIO()
+        with zipfile.ZipFile(index, "w") as doc:
+            body = "".join(f"<p><t>{line}</t></p>" for line in lines)
+            doc.writestr("word/document.xml", f"<document>{body}</document>")
+        with zipfile.ZipFile(self.path, "w") as archive:
+            archive.writestr("article.docx", "article")
+            archive.writestr("Files (3)_doclist.DOCX", index.getvalue())
+
+    def test_multiple_failures_and_retries(self):
+        self.export(["Documents (1)", "1. Saved", "Failed Documents (2)", "1. A", "2. B"])
+        log = self.root / "deliveries_jacopo.csv"
+        line = ",".join(self.row.values()) + "\n"
+        log.write_text(",".join(downloader.FIELDS) + "\n" + line * 2)
+        with patch.object(downloader, "TODAY", "2026-12-11"):
+            self.assertEqual(len(downloader.delivered_today(downloader.read_rows(log))), 2)
+        self.assertEqual(len(downloader.all_rows()), 1)
+        self.assertEqual(downloader.gaps(BLOCK, downloader.all_rows()), [])
+        for _ in range(2):
+            downloader.record_failures(log, self.row, downloader.documented_failures(self.row))
+        failures = downloader.read_rows(self.root / "failed_articles_jacopo.csv")
+        self.assertEqual([r["title"] for r in failures], ["A", "B"])
+
+    def test_reject_inconsistent_or_unreadable_exports(self):
+        for lines in [
+            ["Documents (1)", "1. Saved"],
+            ["Documents (1)", "1. Saved", "Failed Documents (2)", "1. A"],
+            ["Documents (2)", "1. Saved", "2. Other", "Failed Documents (1)", "1. A"],
+            ["<broken"],
+        ]:
+            self.export(lines)
+            self.assertFalse(downloader.complete(self.row))
+        self.path.write_bytes(b"bad zip")
+        self.assertFalse(downloader.complete(self.row))
+
+
 class Deliveries(unittest.TestCase):
     """Run the delivery loop with temporary logs, a simulated clock and no browser."""
 
@@ -258,6 +303,15 @@ class Deliveries(unittest.TestCase):
         self.run_block()
         self.send.assert_called_once()
         self.assertFalse(downloader.complete(downloader.read_rows(self.log)[0]))
+
+    def test_single_documented_failure_continues(self):
+        self.files.return_value = 499
+        with patch.object(downloader, "documented_failures", return_value=["Missing"]):
+            self.run_block(limit=2)
+        rows = downloader.read_rows(self.log)
+        self.assertEqual(len(rows), 2)
+        self.assertLess(rows[1]["end"], rows[0]["start"])
+        self.assertEqual(len(downloader.read_rows(self.log.parent / "failed_articles_jacopo.csv")), 2)
 
 
 if __name__ == "__main__":
