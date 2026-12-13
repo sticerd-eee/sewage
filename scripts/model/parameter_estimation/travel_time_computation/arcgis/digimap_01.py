@@ -50,10 +50,10 @@ import itertools
 from collections import Counter
 
 # Set paths 
-root = r"C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
-gpkg_fol = os.path.join(root, "model data", "temp", "combined gpkgs")
-gdb_fol = os.path.join(root, "model data", "temp", "GDBs")
-processed_fol = os.path.join(root, "model data", "processed")
+root = r"C:\Users\jpmcl\sewage"
+gpkg_fol = os.path.join(root, "data", "temp", "combined gpkgs")
+gdb_fol = os.path.join(root, "data", "temp", "GDBs")
+processed_fol = os.path.join(root, "data", "processed")
 
 # Get the appropriate proected coordinate system (British National Grid)
 PCS = 27700
@@ -76,7 +76,7 @@ arcpy.env.overwriteOutput = True
 # set paths for the data inputs
 raw_edges = os.path.join(gpkg_fol, "transport_network.gpkg", "main.transport_network")
 raw_speeds = os.path.join(gpkg_fol, "RAMI.gpkg", "main.RAMI")
-raw_centroids = os.path.join(root, "model data", "raw", "shapefiles", "PW_centroids_MSOA_2011", "MSOA_Dec_2011_PWC_in_England_and_Wales.shp")
+raw_centroids = os.path.join(root, "data", "raw", "shapefiles", "PW_centroids_MSOA_2011", "MSOA_Dec_2011_PWC_in_England_and_Wales.shp")
 
 # create a gdb for processing the data inputs
 print("Making geodatabase...")
@@ -429,7 +429,7 @@ with open(msoa_distance_file, "w", newline="", encoding="utf-8") as distance_out
 # add the ITL1 shapefile
 print("Adding ITL1 centroids...")
 raw_itl1_centroids = os.path.join(
-    root, "model data", "raw", "shapefiles", "ITL1_JAN_2025_UK_BUC", "ITL1_JAN_2025_UK_BUC.shp"
+    root, "data", "raw", "shapefiles", "ITL1_JAN_2025_UK_BUC", "ITL1_JAN_2025_UK_BUC.shp"
 )
 itl1_centroids = os.path.join(gdb, "itl1_centroids")
 
@@ -487,7 +487,7 @@ print(f"Exported {len(itl1_distances)} centroid pairs to {itl1_distance_file}")
 # Add the 2006 NUTS2 centroids
 print("Adding 2006 NUTS2 centroids...")
 raw_NUTS2_2006 = os.path.join(
-    root, "model data", "raw", "shapefiles", "NUTS_RG_20M_2006_3035.shp", "NUTS_RG_20M_2006_3035.shp"
+    root, "data", "raw", "shapefiles", "NUTS_RG_20M_2006_3035.shp", "NUTS_RG_20M_2006_3035.shp"
 )
 NUTS2_2006_polygons = os.path.join(gdb, "NUTS2_2006_polygons")
 NUTS2_2006_centroids = os.path.join(gdb, "NUTS2_2006_centroids")

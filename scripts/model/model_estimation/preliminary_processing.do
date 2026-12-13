@@ -18,14 +18,14 @@
 
 *set cd
 * cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code"
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
+cd "C:\Users\jpmcl\sewage"
 
 *************************************************************
 
 *first do the proccessing for the MSOA level OD data
 
 * import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA.csv", clear
-import delimited "model data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
+import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
 
 *remove Irish SOAs, Welsh MSOAs and Scottish IZs - keep if the origin and destination are both in England
 /* count if substr(v1, 1, 2) == "95"
@@ -58,7 +58,7 @@ rename v2 destination
 
 *export as csv
 * export delimited using "data\input\OD_matrix_NSSEC_2011_MSOA_tidy.csv", replace
-export delimited using "model data\processed\model_estimation\OD_matrix_NSSEC_2011_MSOA_tidy.csv", replace
+export delimited using "data\processed\model_estimation\OD_matrix_NSSEC_2011_MSOA_tidy.csv", replace
 
 *the reshaping will be done in Matlab
 
@@ -88,7 +88,7 @@ save `places'
 *also save this explicitly as a lookup
 gen label = _n
 * save "data\input\places_lookup.csv", replace
-save "model data\processed\model_estimation\places_lookup.csv", replace
+save "data\processed\model_estimation\places_lookup.csv", replace
 
 
 
@@ -96,7 +96,7 @@ save "model data\processed\model_estimation\places_lookup.csv", replace
 
 *load in data
 * import delimited "data\pre-processing\PW_centroids_MSOA_2011.csv", clear
-import delimited "model data\raw\model_estimation\PW_centroids_MSOA_2011.csv", clear
+import delimited "data\raw\model_estimation\PW_centroids_MSOA_2011.csv", clear
 
 *rename msoa11cd to place for the merge, and rename other variables
 rename msoa11cd place
@@ -111,7 +111,7 @@ sort place
 
 *export as csv
 * export delimited using "data\input\PW_centroids_MSOA_2011_tidy.csv", replace
-export delimited using "model data\processed\model_estimation\PW_centroids_MSOA_2011_tidy.csv", replace
+export delimited using "data\processed\model_estimation\PW_centroids_MSOA_2011_tidy.csv", replace
 
 
 
@@ -122,23 +122,23 @@ export delimited using "model data\processed\model_estimation\PW_centroids_MSOA_
 
 *load in the postcode lookup csv file and get the relevant variables
 * import delimited "data\pre-processing\postcode_lookup_2011.csv", clear
-import delimited "model data\raw\model_estimation\postcode_lookup_2011.csv", clear
+import delimited "data\raw\model_estimation\postcode_lookup_2011.csv", clear
 keep pcd7 msoa11cd
 rename pcd7 postcode
 replace postcode = subinstr(postcode, " ", "", .)
 * save "data\pre-processing\postcode_lookup_2011.dta", replace
-save "model data\temp\postcode_lookup_2011.dta", replace
+save "data\temp\postcode_lookup_2011.dta", replace
 
 *load in the price paid data file and do some minor cleaning
 * import delimited "data\pre-processing\price_paid.csv", clear
-import delimited "model data\raw\model_estimation\price_paid.csv", clear
+import delimited "data\raw\model_estimation\price_paid.csv", clear
 drop v1 v8-v14
 rename v4 postcode
 replace postcode = subinstr(postcode, " ", "", .)
 
 *merge with the postcode lookup file to get the MSOA for each postcode, keeping only matches
 * merge m:1 postcode using "data\pre-processing\postcode_lookup_2011.dta"
-merge m:1 postcode using "model data\temp\postcode_lookup_2011.dta"
+merge m:1 postcode using "data\temp\postcode_lookup_2011.dta"
     *c.92% match rate - try to improve
 keep if _merge == 3
 
@@ -182,7 +182,7 @@ sort place
 
 *export as csv
 * export delimited using "data\input\msoa_fixed_effects.csv", replace
-export delimited using "model data\processed\model_estimation\msoa_fixed_effects.csv", replace
+export delimited using "data\processed\model_estimation\msoa_fixed_effects.csv", replace
 restore
 
 
@@ -196,14 +196,14 @@ restore
 
 *clean the data without quasi workplaces without refinement, and save
 * import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv", clear
-import delimited "model data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv", clear
+import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv", clear
 * tempfile flows_excl
 tempfile flows_excl
 save `flows_excl'
 
 *compare with the data with quasi workplaces included
 * import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA.csv", clear
-import delimited "model data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
+import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
 
 *now merge on origin and destination
 merge 1:1 v1 v2 using `flows_excl'

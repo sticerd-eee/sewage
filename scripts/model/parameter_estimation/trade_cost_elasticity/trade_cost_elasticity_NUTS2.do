@@ -35,9 +35,9 @@
 *** LOAD IN AND CLEAN THE DATA ***
 
 *set cd and set up some temporary files for the intermediate steps.
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
+cd "C:\Users\jpmcl\sewage"
 set type double
-local io_data "model data/raw/trade_elasticity_estimation/PBL-EUREGIO-2000-2010-XLSB/xlsx conversions/RegionalIOtable_2010.xlsx"
+local io_data "data/raw/trade_elasticity_estimation/PBL-EUREGIO-2000-2010-XLSB/xlsx conversions/RegionalIOtable_2010.xlsx"
 tempfile origins destination_names intermediate final_demand
 
 *Rows 9-3732 of the sheet are supplying industry x region pairs (the value-added block below is excluded)
@@ -149,7 +149,7 @@ save `trade_flows'
 **** READ IN THE TRAVEL TIME DATA AT NUTS2 LEVEL ****
 
 *now import the travel time data, which is in origin-destination long format, and keep only the relevant variables
-import delimited using "model data/processed/travel times/NUTS2 times/NUTS2_2006_travel_cost_od_block_01.csv", varnames(1) case(lower) clear
+import delimited using "data/processed/travel times/NUTS2 times/NUTS2_2006_travel_cost_od_block_01.csv", varnames(1) case(lower) clear
 keep originname destinationname total_time total_distance
 rename originname origin
 rename destinationname destination
@@ -216,7 +216,7 @@ quietly reghdfe ln_time if plot_sample, absorb(origin_id destination_id) residua
 twoway (scatter ln_trade_flow_resid ln_time_resid if plot_sample, mcolor(navy) msymbol(O)) (lfit ln_trade_flow_resid ln_time_resid if plot_sample, lcolor(maroon)), xtitle("Log travel time, net of origin and destination FEs") ytitle("Log trade value, net of origin and destination FEs") title("Trade and travel time within region fixed effects") legend(order(1 "Region pairs" 2 "Linear fit")) graphregion(color(white)) name(NUTS2_gravity_time_residuals, replace)
 
 *export the graph to a pdf
-graph export "estimation outputs/parameter_estimation/figures/trade_elasticity_residuals_NUTS2_2006.pdf", replace
+graph export "output/parameter_estimation/figures/trade_elasticity_residuals_NUTS2_2006.pdf", replace
 
 
 
@@ -228,7 +228,7 @@ graph export "estimation outputs/parameter_estimation/figures/trade_elasticity_r
 *Read the separate distance workbook without losing the existing analysis data.
 tempfile straight_line_distances
 preserve
-import excel using "model data/processed/planar distances/NUTS2_2006_straight_line_distances.xlsx", sheet("distances") firstrow clear
+import excel using "data/processed/planar distances/NUTS2_2006_straight_line_distances.xlsx", sheet("distances") firstrow clear
 isid origin destination
 assert !missing(straight_line_dist_meters) & straight_line_dist_meters >= 0
 save `straight_line_distances'
@@ -273,7 +273,7 @@ foreach model in ols iv {
     }
 }
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/trade_elasticity_NUTS2_2006.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/trade_elasticity_NUTS2_2006.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lcc}" _n

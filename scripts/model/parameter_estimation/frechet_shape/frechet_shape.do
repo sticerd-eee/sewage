@@ -26,12 +26,12 @@
 **** READ IN AND CLEAN THE MSOA TRAVEL TIME DATA ****
 
 *Set the working directory, as in the trade-cost elasticity script.
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
+cd "C:\Users\jpmcl\sewage"
 
 *digimap_02 exports blocks of origins, each with all reachable destinations.
 *collect them all up, and merge them together
 *we use the 12pm-2pm times travel times throughout
-local block_folder "model data/processed/travel times/MSOA times"
+local block_folder "data/processed/travel times/MSOA times"
 local block_files : dir "`block_folder'" files "travel_cost_od_block_*.csv"
 local block_files : list sort block_files
 
@@ -71,7 +71,7 @@ save `travel_times', replace
 **** READ IN AND CLEAN THE MSOA COMMUTING FLOWS DATA ****
 
 *The tidy file contains England-only 2011 residence-to-workplace flows, aggregated into the three NS-SEC groups in preliminary_processing.do.
-import delimited using "model data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv", varnames(1) case(lower) stringcols(1 2) clear
+import delimited using "data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv", varnames(1) case(lower) stringcols(1 2) clear
 keep origin destination high mid low
 foreach group in high mid low {
     label variable `group' "2011 commuting flow, `group' NS-SEC group (people)"
@@ -167,7 +167,7 @@ foreach group in high mid low {
 
     *the residual regression line passes through zero; retain the full-sample slope.
     twoway (scatter ln_prob_`group'_resid ln_time_`group'_resid, mcolor(navy%20) msymbol(O) msize(tiny)) (function y = `full_slope' * x, range(ln_time_`group'_resid) lcolor(maroon)), xtitle("Log travel time, net of origin and destination FEs") ytitle("Log flow probability, net of origin and destination FEs") title("Commuting and travel time: `group' NS-SEC group") legend(order(1 "Random 5% of MSOA pairs" 2 "Full-sample OLS fit")) note("Full-sample slope = `slope_note'") graphregion(color(white)) name(gravity_`group'_residuals, replace)
-    graph export "estimation outputs/parameter_estimation/figures/frechet_shape_residuals_`group'_sample.pdf", replace
+    graph export "output/parameter_estimation/figures/frechet_shape_residuals_`group'_sample.pdf", replace
     restore
 
 }
@@ -200,9 +200,9 @@ foreach group in high mid low {
 }
 
 *now construct the table
-capture mkdir "estimation outputs/parameter_estimation/results"
+capture mkdir "output/parameter_estimation/results"
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/commuting_gravity_OLS.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/commuting_gravity_OLS.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lccc}" _n
@@ -245,7 +245,7 @@ preserve
 keep origin destination
 save `analysis_pairs', replace
 *load the planar distances
-import delimited using "model data/processed/planar distances/MSOA_straight_line_distances.csv", varnames(1) case(lower) stringcols(1 2) clear
+import delimited using "data/processed/planar distances/MSOA_straight_line_distances.csv", varnames(1) case(lower) stringcols(1 2) clear
 keep origin destination straight_line_dist_meters
 *merge them with the analysis pairs, keeping only the pairs used in the analysis
 merge 1:1 origin destination using `analysis_pairs', keep(match) nogen
@@ -301,9 +301,9 @@ foreach group in high mid low {
 }
 
 *now construct the table
-capture mkdir "estimation outputs/parameter_estimation/results"
+capture mkdir "output/parameter_estimation/results"
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/commuting_gravity_IV.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/commuting_gravity_IV.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lccc}" _n

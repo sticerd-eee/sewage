@@ -16,15 +16,15 @@ clear;
 
 % Root folder of working directory
 % cd 'C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code'
-cd 'C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local'
+cd 'C:\Users\jpmcl\sewage'
 
 % add relevant paths
 % addpath('scripts');
-addpath('model estimation codes/model_estimation');
+addpath('scripts/model/model_estimation');
 % addpath('data/input');
-addpath('model data/processed/model_estimation');
+addpath('data/processed/model_estimation');
 % addpath('data/output');
-addpath('estimation outputs/model_estimation');
+addpath('output/model_estimation');
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 
@@ -43,7 +43,7 @@ zeta = 0.43;   % elasticity of trade cost with respect to distance (estimated)
 G = numel(beta);   % number of groups g
 J = 6772;   % number of locations = number of MSOAs in England we have OD data and travel time data on
 
-save('model data\temp\parameters')  % save the parameters so they can be accessed by other scripts
+save('data\temp\parameters')  % save the parameters so they can be accessed by other scripts
 
 % to-do:
     % add the remaining parameters

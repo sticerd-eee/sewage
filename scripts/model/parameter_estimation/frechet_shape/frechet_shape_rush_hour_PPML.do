@@ -32,13 +32,13 @@
 **** READ IN AND CLEAN THE MSOA TRAVEL TIME DATA ****
 
 *Set the working directory, as in the trade-cost elasticity script.
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
+cd "C:\Users\jpmcl\sewage"
 
 
 *digimap_02 exports blocks of origins, each with all reachable destinations.
 *collect them all up, and merge them together
 *we use the rush hour times for this!
-local block_folder "model data/processed/travel times/MSOA rush hour times"
+local block_folder "data/processed/travel times/MSOA rush hour times"
 local block_files : dir "`block_folder'" files "rush_hour_travel_cost_od_block_*.csv"
 local block_files : list sort block_files
 
@@ -78,7 +78,7 @@ save `travel_times', replace
 **** READ IN AND CLEAN THE MSOA TRAVEL FLOWS DATA ****
 
 *The tidy file contains England-only 2011 residence-to-workplace flows, aggregated into the three NS-SEC groups in preliminary_processing.do
-import delimited using "model data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv", varnames(1) case(lower) stringcols(1 2) clear
+import delimited using "data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv", varnames(1) case(lower) stringcols(1 2) clear
 keep origin destination high mid low
 foreach group in high mid low {
     label variable `group' "2011 commuting flow, `group' NS-SEC group (people)"
@@ -179,9 +179,9 @@ foreach group in high mid low {
 }
 
 *now construct the table
-capture mkdir "estimation outputs/parameter_estimation/results"
+capture mkdir "output/parameter_estimation/results"
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/commuting_gravity_rush_hour_PPML.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/commuting_gravity_rush_hour_PPML.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lccc}" _n
@@ -215,7 +215,7 @@ display as text "PPML results saved to output/parameter_estimation/results/commu
 *import and clean the planar distances
 tempfile planar_distances
 preserve
-import delimited using "model data/processed/planar distances/MSOA_straight_line_distances.csv", varnames(1) case(lower) stringcols(1 2) clear
+import delimited using "data/processed/planar distances/MSOA_straight_line_distances.csv", varnames(1) case(lower) stringcols(1 2) clear
 keep origin destination straight_line_dist_meters
 save `planar_distances', replace
 restore
@@ -287,9 +287,9 @@ foreach group in high mid low {
 }
 
 *now construct the table
-capture mkdir "estimation outputs/parameter_estimation/results"
+capture mkdir "output/parameter_estimation/results"
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/commuting_gravity_rush_hour_PPML_control.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/commuting_gravity_rush_hour_PPML_control.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lccc}" _n
@@ -413,7 +413,7 @@ generate double ci_lower = coefficient - invnormal(0.975) * standard_error
 generate double ci_upper = coefficient + invnormal(0.975) * standard_error
 twoway (rcap ci_lower ci_upper mean_ln_time if group == "high", lcolor(red%50)) (connected coefficient mean_ln_time if group == "high", sort lcolor(red) mcolor(red)) (rcap ci_lower ci_upper mean_ln_time if group == "mid", lcolor(maroon%50)) (connected coefficient mean_ln_time if group == "mid", sort lcolor(maroon) mcolor(maroon)) (rcap ci_lower ci_upper mean_ln_time if group == "low", lcolor(black%50)) (connected coefficient mean_ln_time if group == "low", sort lcolor(black) mcolor(black)), xlabel(2(1)5) ylabel(-10(2)2) xtitle("Mean log road travel time (rush-hour)") ytitle("Coefficient estimate") title("Rush-hour travel time bins by NS-SEC group") legend(order(2 "High" 4 "Mid" 6 "Low")) graphregion(color(white)) name(gravity_bins, replace)
 *notes, omitted from the plot but to be added in the caption of the figure: note("Omitted group: most populated travel-time bin" "PPML estimation done with all pairs of a random 10% sample of MSOAs" "Error bars show 95% confidence intervals" "Plot restricted to bands within exp(1.5) to exp(5.5) minutes (c. 5 minutes - c. 4 hours)")
-graph export "estimation outputs/parameter_estimation/figures/commuting_gravity_PPML_bins_rush_hour_sample_10.pdf", replace
+graph export "output/parameter_estimation/figures/commuting_gravity_PPML_bins_rush_hour_sample_10.pdf", replace
 restore
 
 *note that we plot mean log time on the x-axis - by Jensen, this is not technically where the point should be

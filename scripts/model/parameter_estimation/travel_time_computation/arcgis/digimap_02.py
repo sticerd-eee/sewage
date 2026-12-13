@@ -45,10 +45,10 @@ import pandas as pd
 import datetime
 
 # Set paths 
-root = r"C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
-digimap_fol = os.path.join(root, "model data", "raw", "travel_time_computation", "digimap_2026")
-gdb_fol = os.path.join(root, "model data", "temp", "GDBs")
-time_fol = os.path.join(root, "model data", "processed", "travel times")
+root = r"C:\Users\jpmcl\sewage"
+digimap_fol = os.path.join(root, "data", "raw", "travel_time_computation", "digimap_2026")
+gdb_fol = os.path.join(root, "data", "temp", "GDBs")
+time_fol = os.path.join(root, "data", "processed", "travel times")
 
 # ArcGIS settings
 arcpy.env.parallelProcessingFactor = "200%"

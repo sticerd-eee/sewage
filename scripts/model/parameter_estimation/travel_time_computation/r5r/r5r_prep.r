@@ -33,8 +33,8 @@
 # SETUP
 ##########################################################
 
-# set WD
-root <- "C:/Users/jpmcl/OneDrive/Documents/Economics/2026 Summer/Balboni RA/Code/BD WP code/model_local/model data"
+# set data paths
+root <- here::here("data")
 input <- file.path(root, "processed/r5r")
 
 # load in relevant packages

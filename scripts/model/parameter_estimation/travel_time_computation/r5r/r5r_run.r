@@ -19,8 +19,8 @@
 # SETUP
 ##########################################################
 
-# set WD
-root <- "C:/Users/jpmcl/OneDrive/Documents/Economics/2026 Summer/Balboni RA/Code/BD WP code/model_local/model data"
+# set data paths
+root <- here::here("data")
 input <- file.path(root, "processed/r5r")
 
 # allocate memory
@@ -53,7 +53,7 @@ r5r_sitrep()
 # we therefore have to convert the easting/northing BNG coordinates to lat/lon (WGS) first
 
 # read in data
-centroids_old <- read.csv("C:/Users/jpmcl/OneDrive/Documents/Economics/2026 Summer/Balboni RA/Code/BD WP code/model_local/model data/raw/model_estimation/PW_centroids_MSOA_2011.csv")
+centroids_old <- read.csv(here::here("data", "raw", "model_estimation", "PW_centroids_MSOA_2011.csv"))
 # convert to an sf object, specifying BNG (EPSG: 27700)
 sf_bng <- st_as_sf(centroids_old, coords = c("x", "y"), crs = 27700)
 # convert to WGS and extract coordinates
@@ -119,7 +119,7 @@ r5r_network_temp <- build_network(data_path = file.path(input, "clipped_data"), 
 # we therefore have to convert our coordinates to that first
 
 # read in data
-centroids_old <- read.csv("C:/Users/jpmcl/OneDrive/Documents/Economics/2026 Summer/Balboni RA/Code/BD WP code/model_local/model data/raw/model_estimation/PW_centroids_MSOA_2011.csv")
+centroids_old <- read.csv(here::here("data", "raw", "model_estimation", "PW_centroids_MSOA_2011.csv"))
 # convert to an sf object, specifying BNG (EPSG: 27700)
 sf_bng <- st_as_sf(centroids_old, coords = c("x", "y"), crs = 27700)
 # convert to WGS and extract coordinates

@@ -24,10 +24,10 @@
 **** PREPARE THE TRADE FLOW DATA ****
 
 *set cd
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
+cd "C:\Users\jpmcl\sewage"
 
 *Import 2019 interregional trade in goods; row 8 contains the column headings.
-import excel using "model data/raw/trade_elasticity_estimation/2019interregionaltradeuk.xlsx", sheet("Table 3 ITL1 Industry TiG") cellrange(A8:L398) allstring clear
+import excel using "data/raw/trade_elasticity_estimation/2019interregionaltradeuk.xlsx", sheet("Table 3 ITL1 Industry TiG") cellrange(A8:L398) allstring clear
 
 *For imports, Region is the destination and Partner Region is the origin.
 *Use the published all-industries total (column L), in GBP millions.
@@ -62,7 +62,7 @@ save `trade_flows'
 **** READ IN THE TRAVEL TIME DATA AT ILT1 LEVEL ****
 
 *Import the single ITL1 solver block (already in origin-destination long format).
-import delimited using "model data/processed/travel times/ITL1 times/itl1_travel_cost_od_block_01.csv", varnames(1) case(lower) clear
+import delimited using "data/processed/travel times/ITL1 times/itl1_travel_cost_od_block_01.csv", varnames(1) case(lower) clear
 keep originname destinationname total_time total_distance
 
 rename originname origin
@@ -136,7 +136,7 @@ quietly reghdfe ln_time if plot_sample, absorb(origin_id destination_id) residua
 twoway (scatter ln_trade_flow_resid ln_time_resid if plot_sample, mcolor(navy) msymbol(O)) (lfit ln_trade_flow_resid ln_time_resid if plot_sample, lcolor(maroon)), xtitle("Log travel time, net of origin and destination FEs") ytitle("Log trade value, net of origin and destination FEs") title("Trade and travel time within region fixed effects") legend(order(1 "Region pairs" 2 "Linear fit")) graphregion(color(white)) name(gravity_time_residuals, replace)
 
 *export the graph to a pdf
-graph export "estimation outputs/parameter_estimation/figures/trade_elasticity_residuals_ITL1.pdf", replace
+graph export "output/parameter_estimation/figures/trade_elasticity_residuals_ITL1.pdf", replace
 
 
 
@@ -147,7 +147,7 @@ graph export "estimation outputs/parameter_estimation/figures/trade_elasticity_r
 *Import the separate distance workbook while preserving the analysis data.
 tempfile straight_line_distances
 preserve
-import excel using "model data/processed/planar distances/ITL1_straight_line_distances.xlsx", sheet("distances") firstrow clear
+import excel using "data/processed/planar distances/ITL1_straight_line_distances.xlsx", sheet("distances") firstrow clear
 keep origin destination straight_line_dist_meters
 
 *Apply the same region-name harmonisation used for the travel-time file.
@@ -200,7 +200,7 @@ foreach model in ols iv {
     }
 }
 tempname results_table
-file open `results_table' using "estimation outputs/parameter_estimation/results/trade_elasticity_ITL1.tex", write replace text
+file open `results_table' using "output/parameter_estimation/results/trade_elasticity_ITL1.tex", write replace text
 file write `results_table' "\begin{table}[htbp]" _n
 file write `results_table' "\centering" _n
 file write `results_table' "\begin{tabular}{lcc}" _n

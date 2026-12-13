@@ -24,7 +24,7 @@
 
 % read in the parameters
 clear;
-load('model data/temp/parameters');
+load('data/temp/parameters');
 
 
 %% Read in data on endogenous variables
@@ -50,7 +50,7 @@ load('model data/temp/parameters');
 
 % load in the data
 % T = readtable('OD_matrix_NSSEC_2011_MSOA_tidy.csv', 'VariableNamingRule', 'preserve');
-T = readtable('model data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv', 'VariableNamingRule', 'preserve');
+T = readtable('data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv', 'VariableNamingRule', 'preserve');
 
 % get the list of MSOAs
 places = unique([string(T.origin); string(T.destination)]);
@@ -100,13 +100,12 @@ employment = squeeze(sum(commuting_flows, 1));
 % read in MSOA-pair travel times
 
 % % read in the travel-time blocks
-% block_folder = fullfile('model data', 'temp', 'time blocks');
-% files = dir(fullfile(block_folder, 'full_travel_cost_od_block_*.csv'));
+% block_folder = fullfile('data', 'processed', 'travel times', 'MSOA rush hour times');
+% files = dir(fullfile(block_folder, 'rush_hour_travel_cost_od_block_*.csv'));
 
 % NEED TO EDIT THE ABOVE
-% - we need to read from the processed > travel times folder, not the above
-% - we need rush hour travel times for commuting
-% - then uncomment the above
+% - use rush hour travel times for commuting and midday travel times for trade
+% - adapt and uncomment the above when both sets are handled
 
 
 
@@ -183,7 +182,7 @@ commuting_costs = travel_times.^nu;  % commuting costs are time^nu
     % the code to do this is in the preliminary_processing.do file
 
 % T = readtable('msoa_fixed_effects.csv', 'VariableNamingRule', 'preserve');
-T = readtable('model data/processed/model_estimation/msoa_fixed_effects.csv', 'VariableNamingRule', 'preserve');
+T = readtable('data/processed/model_estimation/msoa_fixed_effects.csv', 'VariableNamingRule', 'preserve');
 labels = string(T{:,1});    % 1st column: MSOA labels
 land_price = T{:,2};            % 2nd column: imputed rental rate
 
@@ -268,23 +267,23 @@ prod_shifters = relemp.^(mu/(1-mu)) .* relwage.^(1/(1-mu));
 
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 1), 'Log amenity index - high', 'figures', 'log_amenity_high', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 1), 'Log amenity index - high', 'figures', 'log_amenity_high', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 1), 'Log amenity index - high', 'estimation outputs/model_estimation', 'log_amenity_high', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 1), 'Log amenity index - high', 'output/model_estimation', 'log_amenity_high', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 2), 'Log amenity index - mid', 'figures', 'log_amenity_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 2), 'Log amenity index - mid', 'figures', 'log_amenity_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 2), 'Log amenity index - mid', 'estimation outputs/model_estimation', 'log_amenity_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 2), 'Log amenity index - mid', 'output/model_estimation', 'log_amenity_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 3), 'Log amenity index - low', 'figures', 'log_amenity_low', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 3), 'Log amenity index - low', 'figures', 'log_amenity_low', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 3), 'Log amenity index - low', 'estimation outputs/model_estimation', 'log_amenity_low', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 3), 'Log amenity index - low', 'output/model_estimation', 'log_amenity_low', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, productivities, 'Productivity', 'figures', 'productivities', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, wage(:, 1), 'Wage - high', 'figures', 'wage_high', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 1), 'Wage - high', 'figures', 'wage_high', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 1), 'Wage - high', 'estimation outputs/model_estimation', 'wage_high', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 1), 'Wage - high', 'output/model_estimation', 'wage_high', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, wage(:, 2), 'Wage - mid', 'figures', 'wage_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 2), 'Wage - mid', 'figures', 'wage_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 2), 'Wage - mid', 'estimation outputs/model_estimation', 'wage_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 2), 'Wage - mid', 'output/model_estimation', 'wage_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, wage(:, 3), 'Wage - low', 'figures', 'wage_low', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 3), 'Wage - low', 'figures', 'wage_low', 'EdgeColor', 'none', 'Colormap', parula(256));
-RESULT = MSOAMAPIT('model data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 3), 'Wage - low', 'estimation outputs/model_estimation', 'wage_low', 'EdgeColor', 'none', 'Colormap', parula(256));
+RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 3), 'Wage - low', 'output/model_estimation', 'wage_low', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, employment(:, 1), 'Employment - high', 'figures', 'employment_high', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, employment(:, 2), 'Employment - mid', 'figures', 'employment_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
 % RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, employment(:, 3), 'Employment - low', 'figures', 'employment_low', 'EdgeColor', 'none', 'Colormap', parula(256));
@@ -318,7 +317,7 @@ ylim([1 4]);
 plot([1 4], [1 4], 'b--', 'LineWidth', 2);   % overlay a line y=x
 title(sprintf('Commuting flows by group, all groups, model vs data'));
 % saveas(gcf, "figures/commuting_flows_model_vs_data.jpg");
-saveas(gcf, "estimation outputs/model_estimation/commuting_flows_model_vs_data.jpg");
+saveas(gcf, "output/model_estimation/commuting_flows_model_vs_data.jpg");
 
 % we're systematically missing the 45 degree line - maybe a parameter issue?
 

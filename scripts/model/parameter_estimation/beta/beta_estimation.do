@@ -27,8 +27,8 @@ clear all
 set more off
 
 *set cd and path of the data
-cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
-local workbook "model data/raw/beta_estimation/familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx"
+cd "C:\Users\jpmcl\sewage"
+local workbook "data/raw/beta_estimation/familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx"
 
 *import the table in its original layout
 *allstring retains Excel column letters and makes checks on the row labels straightforward.
@@ -78,7 +78,7 @@ format beta_group_expenditure %9.4f
 sort skill_group
 list skill_group beta_group_expenditure, noobs
 keep skill_group beta_group_expenditure
-export delimited using "estimation outputs/parameter_estimation/results/beta_estimates.csv", replace
+export delimited using "output/parameter_estimation/results/beta_estimates.csv", replace
 
 
 

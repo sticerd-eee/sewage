@@ -27,11 +27,9 @@
 library(data.table)
 library(fixest)
 
-# set the working directory and input/output paths
-root <- "C:/Users/jpmcl/OneDrive/Documents/Economics/2026 Summer/Balboni RA/Code/BD WP code/model_local"
-setwd(root)
-block_folder <- "model data/processed/travel times/MSOA rush hour times"
-output_folder <- "estimation outputs/parameter_estimation/results"
+# set the input/output paths
+block_folder <- here::here("data", "processed", "travel times", "MSOA rush hour times")
+output_folder <- here::here("output", "parameter_estimation", "results")
 groups <- c("high", "mid", "low")
 
 # write a function to read in csvs
@@ -58,7 +56,7 @@ travel_times <- rbindlist(lapply(block_files, function(path) {
 }))
 
 # read in the commuting flows
-flows <- read_csv("model data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv")
+flows <- read_csv(here::here("data", "processed", "model_estimation", "OD_matrix_NSSEC_2011_MSOA_tidy.csv"))
 flows <- flows[, .(origin, destination, high, mid, low)]
 
 
@@ -143,7 +141,7 @@ write_table(gravity_ppml, file.path(output_folder, "commuting_gravity_rush_hour_
 
 
 # Match each OD pair to its straight-line distance.
-distances <- read_csv("model data/processed/planar distances/MSOA_straight_line_distances.csv")
+distances <- read_csv(here::here("data", "processed", "planar distances", "MSOA_straight_line_distances.csv"))
 distances <- distances[, .(origin, destination, straight_line_dist_meters)]
 if (anyDuplicated(distances, by = c("origin", "destination"))) {
   stop("Straight-line distances contain duplicate origin-destination pairs.")

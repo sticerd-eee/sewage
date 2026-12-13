@@ -38,14 +38,18 @@ This assumption is at least preliminarily defensible:
 
 ## Road travel times
 
-The scripts in `arcgis/` use the following data:
-- 2026 OS NGD Transport Network Road Link tiles, from EDINA Digimap
-- 2026 OS NGD RAMI average speed tiles, from EDINA Digimap
-- 2011 population-weighted MSOA centroids (`MSOA_Dec_2011_PWC_in_England_and_Wales.shp`)
-- 2025 ITL1 regions shapefile (`ITL1_JAN_2025_UK_BUC.shp`)
-- 2006 NUTS2 regions shapefile (`NUTS_RG_20M_2006_3035.shp`)
+Paths below are relative to the project root.
 
-For more details on the sources and contents, see the README in the `model data` folder.
+The scripts in `arcgis/` use the following data:
+- 2026 OS NGD Transport Network Road Link tiles, from EDINA Digimap (`data/raw/travel_time_computation/digimap_2026/transport_network`)
+- 2026 OS NGD RAMI average speed tiles, from EDINA Digimap (`data/raw/travel_time_computation/digimap_2026/RAMI`)
+- 2011 population-weighted MSOA centroids (`data/raw/shapefiles/PW_centroids_MSOA_2011/MSOA_Dec_2011_PWC_in_England_and_Wales.shp`)
+- 2025 ITL1 regions shapefile (`data/raw/shapefiles/ITL1_JAN_2025_UK_BUC/ITL1_JAN_2025_UK_BUC.shp`)
+- 2006 NUTS2 regions shapefile (`data/raw/shapefiles/NUTS_RG_20M_2006_3035.shp/NUTS_RG_20M_2006_3035.shp`)
+
+For more details on the sources and contents, see the data README (NOTE - need to find a place to put this!)
+
+The scripts store intermediate geopackages and geodatabases in `data/temp/combined gpkgs` and `data/temp/GDBs`.
 
 In each case, we take the version of the data available closest to our benchmark calibration year of 2011. Often this is not possible - for example, getting data on the road network and recorded average speeds for each road link at any time before 2026 is challenging.
 
@@ -65,10 +69,10 @@ The scripts in this folder rely on an ArcGIS installation, and are to be run in 
         - standard (midday) time uses average recorded speeds on weekdays between 12pm and 2pm in the relevant direction - this represents the relevant time for trade flows
         - rush hour time uses average recorded speeds on weekdays between 7am and 9am in the relevant direction - this represents the relevant time for commuting flows
     - adds flags for one-way restrictions to be incorporated into the travel time computation
-    - reads in MSOA, ITL1 and NUTS2 centroids, computing them from the region shapefile in the latter two cases, and exports the straight-line distances between each pair of points for each (to be used as instruments) to `model data\processed\planar distances`.
+    - reads in MSOA, ITL1 and NUTS2 centroids, computing them from the region shapefile in the latter two cases, and exports the straight-line distances between each pair of points for each (to be used as instruments) to `data/processed/planar distances`.
     - creates the network dataset, to then be used in digimap_02.py (done manually in ArcGIS)
 
-**`digimap_02.py`** takes the ArcGIS network dataset from the previous file and uses it to calculate the fastest driving time using standard midday speeds between each directed pair of MSOA centroids, as well as NUTS2 centroids and ITL1 centroids. It also calculates the fastest driving time using rush hour speeds between each directed pair of MSOA centroids. The travel times (in minutes) and road distances (in meters) between each pair of locations are written to the `model data\processed\travel times` folder. Specifically, it does the following:
+**`digimap_02.py`** takes the ArcGIS network dataset from the previous file and uses it to calculate the fastest driving time using standard midday speeds between each directed pair of MSOA centroids, as well as NUTS2 centroids and ITL1 centroids. It also calculates the fastest driving time using rush hour speeds between each directed pair of MSOA centroids. The travel times (in minutes) and road distances (in meters) between each pair of locations are written to the `data/processed/travel times` folder. Specifically, it does the following:
     - sets up a general function to compute the travel times
     - runs it on each of the three sets of centroids at standard speeds, and the MSOA centroids at rush hour speeds, outputting sets of CSVs for each
 
@@ -97,9 +101,11 @@ The scripts in `r5r/` use the following data:
 - Transport for London timetable data (`LULDLRTRAMRIVERCABLE FULL 09112026.zip`)
 - 2011 population-weighted MSOA centroids (`PW_centroids_MSOA_2011.csv`)
 
+The network extract and timetable files are in `data/raw/travel_time_computation/r5r`; the centroids are in `data/raw/model_estimation`. Prepared network and timetable files are stored in `data/processed/r5r`, with the London test inputs in its `clipped_data` subfolder. The test travel-time matrix is written to `data/processed/travel times/r5r MSOA times/r5r_travel_time_temp.csv`.
+
 The main `r5r` function used for computing travel times, `travel_time_matrix()` (or alternatively `arrival_travel_time_matrix()`) requires GTFS feeds of all timetable data for the transit modes we use, and an OSM road network in .pbf form. We allow for the use of trains and buses, as well as all TfL services within London (e.g. the tube), and hence require three different GTFS feeds.
 
-For more details on the sources and contents, see the README in the `model data` folder. Again, doing this with network data from closer to 2011 seems impossible - I couldn't find any timetable information in the appropriate format from any time other than the present. The scripts use R packages including `r5r`, `UK2GTFS` and `gtfstools`; `r5r` also requires Java.
+For more details on the sources and contents, see the data README (NOTE - need to find a place to put this!). Again, doing this with network data from closer to 2011 seems impossible - I couldn't find any timetable information in the appropriate format from any time other than the present. The scripts use R packages including `r5r`, `UK2GTFS` and `gtfstools`; `r5r` also requires Java.
 
 The scripts in this folder compute the public transport travel time between each pair of MSOAs. They run as follows:
 

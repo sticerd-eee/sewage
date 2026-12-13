@@ -37,11 +37,11 @@ import glob
 import itertools
 
 # set paths 
-root = r"C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code\model_local"
-digimap_fol = os.path.join(root, "model data", "raw", "travel_time_computation", "digimap_2026")
+root = r"C:\Users\jpmcl\sewage"
+digimap_fol = os.path.join(root, "data", "raw", "travel_time_computation", "digimap_2026")
 rami_fol = os.path.join(digimap_fol, "RAMI")
 tn_fol = os.path.join(digimap_fol, "transport_network")
-int_fol = os.path.join(root, "model data", "temp", "combined gpkgs")
+int_fol = os.path.join(root, "data", "temp", "combined gpkgs")
 
 # ArcGIS settings
 arcpy.env.parallelProcessingFactor = "200%"

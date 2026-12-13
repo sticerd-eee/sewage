@@ -16,6 +16,8 @@
 
 ### Intro
 
+Data and output paths below are relative to the project root.
+
 This folder contains code to estimate the following parameters:
 - $\beta_g$, the group-specific housing expenditure share
     - contained in `beta/`
@@ -35,18 +37,20 @@ To do many of these, we require estimates of the travel time between relevant po
 #### `beta/`
 
 The code in `beta/` uses the following data:
-- ONS Family Spending Workbook 4, Table A22: 2019 household expenditure by socio-economic classification (`familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx`).
+- ONS Family Spending Workbook 4, Table A22: 2019 household expenditure by socio-economic classification (`data/raw/beta_estimation/familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx`).
 
 This folder contains the calibration of group-specific housing expenditure shares:
 - `beta_estimation.do` uses ONS household expenditure data to calculate and export our estimate of $\beta_g$ for each skill group.
 - `beta_estimation.md` describes the calibration and its data sources in more detail.
 
+The estimates are written to `output/parameter_estimation/results/beta_estimates.csv`.
+
 #### `trade_cost_elasticity/`
 
 The scripts in `trade_cost_elasticity/` use the following data:
-- 2010 PBL EUREGIO interregional input-output data (`RegionalIOtable_2010.xlsx`).
-- 2019 UK interregional trade in goods by ITL1 region (`2019interregionaltradeuk.xlsx`).
-- Midday (weekday, 12pm-2pm) road travel times and straight-line distances between NUTS2 and ITL1 centroids, computed in `travel_time_computation/arcgis`.
+- 2010 PBL EUREGIO interregional input-output data (`data/raw/trade_elasticity_estimation/PBL-EUREGIO-2000-2010-XLSB/xlsx conversions/RegionalIOtable_2010.xlsx`).
+- 2019 UK interregional trade in goods by ITL1 region (`data/raw/trade_elasticity_estimation/2019interregionaltradeuk.xlsx`).
+- Midday (weekday, 12pm-2pm) road travel times and straight-line distances between NUTS2 and ITL1 centroids, computed in `travel_time_computation/arcgis` and stored in `data/processed/travel times` and `data/processed/planar distances`.
 
 This folder estimates the elasticity of trade costs with respect to travel time, using gravity regressions with origin and destination fixed effects. Each script estimates OLS and instrumental-variable specifications, using straight-line distance as an instrument for travel time:
 - `trade_cost_elasticity_NUTS2.do` uses 2010 NUTS2 interregional input-output data.
@@ -55,8 +59,10 @@ This folder estimates the elasticity of trade costs with respect to travel time,
 #### `frechet_shape/`
 
 The Stata scripts in `frechet_shape/` use the following data:
-- 2011 MSOA residence-to-workplace commuting flows, aggregated into three NS-SEC groups (`OD_matrix_NSSEC_2011_MSOA_tidy.csv`).
-- Morning rush-hour (weekday 7am-9am) and midday (weekday 12pm-2pm) road travel times and straight-line distances between MSOA centroids, computed in `travel_time_computation/arcgis`.
+- 2011 MSOA residence-to-workplace commuting flows, aggregated into three NS-SEC groups (`data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv`).
+- Morning rush-hour (weekday 7am-9am) and midday (weekday 12pm-2pm) road travel times and straight-line distances between MSOA centroids, computed in `travel_time_computation/arcgis` and stored in `data/processed/travel times` and `data/processed/planar distances`.
+
+The trade-cost and Fréchet scripts write tables to `output/parameter_estimation/results` and figures to `output/parameter_estimation/figures`.
 
 This folder estimates the group-specific composite $\epsilon_g\nu$ from MSOA commuting flows and road travel times:
 - `frechet_shape_rush_hour.do` estimates log-linear gravity regressions using OLS and instrumental variables, with straight-line distance as the instrument, using the rush-hour travel times. Note that we use the log of straight line distance to instrument for log of travel time: this is a modelling choice but seems like the obvious one.
@@ -66,7 +72,7 @@ This folder estimates the group-specific composite $\epsilon_g\nu$ from MSOA com
 
 Note that in both PPML scripts, the control-function standard errors do not yet account for error in the estimation of the first-stage residuals. This can be accounted for by using the `ivpoisson` function, but the matrix is too big to run it in Stata/SE. Anyone with Stata/MP can run this function and recover the appropriate standard errors.
 
-However, for now we can do the two stage estimation procedure manually, using a pigeonhole bootstrap following e.g. Davezies et al (2018), to estimate the appropriate standard errors. This is implemented in `frechet_shape_PPML.R`, which does the same as `frechet_shape_PPML.do`, but implements the bootstrap. It is in R only because it is faster - doing this in Stata would take ages. Note that it isn't entirely clear the theoretical properties of the pigeonhole bootstrap of Davezies et al (2018) transfer to this estimator (i.e. whether the estimator fits the conditions of the theorem), but it is a temporary fix until someone runs the code in Stata/MP.
+However, for now we can do the two stage estimation procedure manually, using a pigeonhole bootstrap following e.g. Davezies et al (2018), to estimate the appropriate standard errors. This is implemented in `frechet_shape_rush_hour_PPML.R`, which does the same as `frechet_shape_rush_hour_PPML.do`, but implements the bootstrap. It is in R only because it is faster - doing this in Stata would take ages. Note that it isn't entirely clear the theoretical properties of the pigeonhole bootstrap of Davezies et al (2018) transfer to this estimator (i.e. whether the estimator fits the conditions of the theorem), but it is a temporary fix until someone runs the code in Stata/MP.
 - See [here](https://arxiv.org/pdf/1807.07925) for the Davezies et al (2018) paper (also see their 2021 paper in Annals of Statistics [here](https://projecteuclid.org/journalArticle/Download?urlid=10.1214%2F20-AOS1981&referringURL=https%3A%2F%2Fprojecteuclid.org%2Fjournals%2Fannals-of-statistics%2Fvolume-49%2Fissue-2&isResultClick=True))
 
 Note also that the coefficients are highly significant, and the bootstrap in R barely moved the standard errors. This issue therefore doesn't seem to be problematic, but should still be fixed.
