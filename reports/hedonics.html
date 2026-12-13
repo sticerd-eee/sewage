@@ -85,8 +85,8 @@ $$\log p_{it} = \alpha + \beta\,\overline{S}^{250}_{it} + \boldsymbol{X}_i'\gamm
   <li>\(\overline{S}^{250}_{it}\): average weekly spill events within 250m, Jan. 2021 to transaction date</li>
   <li>\(\boldsymbol{X}_i\): property characteristics</li>
   <li>\(\lambda_{\ell(i)}\): location fixed effects, where \(\ell(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
-  <li>\(f(t)\) captures common changes over time through a linear trend or time fixed effects. The trend is measured in years at quarterly intervals, starting at zero in 2021 Q1. Calendar-quarter effects allow for recurring seasonal differences.</li>
-  <li>\(g_{d(i)}(t)\) allows changes over time to differ across districts or MSOAs through location-by-time fixed effects.</li>
+  <li>\(f(t)\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
+  <li>\(g_{d(i)}(t)\): location-by-time fixed effects, where \(d(i)\) is the district or MSOA of property \(i\)</li>
 </ul>
 </div>
 
@@ -138,7 +138,7 @@ $$\log p_{it} = \alpha + \beta\,\overline{S}^{250}_{it} + \boldsymbol{X}_i'\gamm
 </div>
 
 <div class="notes">
-  <p>Sample: properties within 250m of a storm overflow, 2021–2024 (sales) / 2021–2023 (rentals). Dependent variable: log price (sales) or log weekly rent (rentals). Spill exposure: average weekly spill events (12/24 count) from Jan. 2021 to transaction date. Property characteristics: type, new build status, and tenure (sales) / type, bedrooms, and bathrooms (rentals). N varies across cells because each regression drops the observations that its fixed effects fit perfectly. SEs in parentheses, selected with the buttons: Conley (1km cutoff), clustered by MSOA or LSOA, or heteroskedasticity-robust (HC1). *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1.</p>
+  <p>Sample: properties within 250m of a storm overflow, 2021–2024 (sales) / 2021–2023 (rentals). Dependent variable: log price (sales) or log weekly rent (rentals). Spill exposure: average weekly spill events (12/24 count) from Jan. 2021 to transaction date. Property characteristics: type, new build status, and tenure (sales) / type, bedrooms, and bathrooms (rentals). Linear trend: measured in years at quarterly intervals, starting at zero in 2021 Q1. N varies across cells because each regression drops the observations that its fixed effects fit perfectly. SEs in parentheses, selected with the buttons: Conley (1km cutoff), clustered by MSOA or LSOA, or heteroskedasticity-robust (HC1). *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1.</p>
 </div>
 
 </main>
