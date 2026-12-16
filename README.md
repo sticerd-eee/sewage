@@ -143,11 +143,18 @@ To setup the project on a new machine, follow the steps below.
 
 3. **Create symbolic links to the shared data and output folders.**
 
-   The `data/` and `output/` directories are stored in Dropbox and are not tracked by Git. From the root of the cloned repository, run:
+   The `data/` and `output/` directories are stored in Dropbox and are not tracked by Git. On macOS or Linux, from the root of the cloned repository, run:
 
    ```bash
    ln -s "<your Dropbox>/sewage/data" data
    ln -s "<your Dropbox>/sewage/output" output
+   ```
+
+   On Windows, from the root of the cloned repository in Command Prompt, run:
+
+   ```bat
+   mklink /J data "<your Dropbox>\sewage\data"
+   mklink /J output "<your Dropbox>\sewage\output"
    ```
 
    Replace `<your Dropbox>` with the path to your local Dropbox directory.

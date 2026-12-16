@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "article_id": {
+      "type": "string"
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mention_id": {
+            "type": "string"
+          },
+          "event_index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "identity_status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "ambiguous",
+              "no_supported_candidate",
+              "insufficient_description"
+            ]
+          },
+          "selection": {
+            "type": "string",
+            "enum": [
+              "none",
+              "supplied_candidate",
+              "web_proposal"
+            ]
+          },
+          "selected_candidate_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canonical_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_level": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "web_proposal": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "source_url": {
+                    "type": "string"
+                  },
+                  "source_native_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "feature_type": {
+                    "type": "string"
+                  },
+                  "locality": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "country": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "source_url",
+                  "source_native_id",
+                  "feature_type",
+                  "locality",
+                  "country"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "alternative_candidate_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rejected_candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "candidate_id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "candidate_id",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "event_role": {
+            "type": "string",
+            "enum": [
+              "source_asset",
+              "affected_place",
+              "affected_water_feature",
+              "nearby_landmark",
+              "aggregate_area",
+              "operator_service_area",
+              "background_reference",
+              "unclear"
+            ]
+          },
+          "article_evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "supplied_candidate",
+                    "web_page"
+                  ]
+                },
+                "candidate_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "publisher": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "supporting_fact": {
+                  "type": "string"
+                },
+                "verbatim_excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "candidate_id",
+                "url",
+                "publisher",
+                "supporting_fact",
+                "verbatim_excerpt"
+              ],
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "web_page"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "candidate_id": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "candidate_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "url": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "remaining_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geometry_limitation": {
+            "type": "string"
+          },
+          "incident_geometry_status": {
+            "type": "string",
+            "enum": [
+              "not_assigned"
+            ]
+          },
+          "requires_review": {
+            "type": "boolean",
+            "const": true
+          },
+          "entity_scope": {
+            "type": "string",
+            "enum": [
+              "england",
+              "outside_england",
+              "cross_border_england",
+              "broader_than_england",
+              "unknown"
+            ]
+          },
+          "event_locality_scope": {
+            "type": "string",
+            "enum": [
+              "england",
+              "outside_england",
+              "cross_border_england",
+              "broader_than_england",
+              "unknown"
+            ]
+          },
+          "historical_applicability": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "conflicting",
+              "unverified",
+              "not_material"
+            ]
+          },
+          "incident_period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "historical_basis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "review_completeness": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ]
+          },
+          "candidate_truncation_material": {
+            "type": "boolean"
+          },
+          "candidate_truncation_basis": {
+            "type": ["string", "null"]
+          },
+          "stop_reason": {
+            "type": "string",
+            "enum": [
+              "sufficient_evidence",
+              "reviewed_no_support",
+              "insufficient_description",
+              "multiple_plausible_identities",
+              "tool_failure",
+              "access_blocked",
+              "candidate_truncation",
+              "awaiting_evidence",
+              "input_defect"
+            ]
+          },
+          "external_alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "canonical_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "source_url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "source_native_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "canonical_name",
+                "source_url",
+                "source_native_id",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "mention_id",
+          "event_index",
+          "identity_status",
+          "selection",
+          "selected_candidate_id",
+          "canonical_name",
+          "place_level",
+          "web_proposal",
+          "alternative_candidate_ids",
+          "rejected_candidates",
+          "event_role",
+          "article_evidence",
+          "source_evidence",
+          "rationale",
+          "remaining_issue",
+          "geometry_limitation",
+          "incident_geometry_status",
+          "requires_review",
+          "entity_scope",
+          "event_locality_scope",
+          "historical_applicability",
+          "incident_period",
+          "historical_basis",
+          "review_completeness",
+          "candidate_truncation_material",
+          "candidate_truncation_basis",
+          "stop_reason",
+          "external_alternatives"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "identity_status": {
+                  "const": "supported"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "selection": {
+                  "type": "string",
+                  "enum": [
+                    "supplied_candidate",
+                    "web_proposal"
+                  ]
+                },
+                "canonical_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "place_level": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "article_evidence": {
+                  "minItems": 1
+                },
+                "source_evidence": {
+                  "minItems": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "selection": {
+                  "const": "none"
+                },
+                "selected_candidate_id": {
+                  "type": "null"
+                },
+                "canonical_name": {
+                  "type": "null"
+                },
+                "place_level": {
+                  "type": "null"
+                },
+                "web_proposal": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "selection": {
+                  "const": "supplied_candidate"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "selected_candidate_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "web_proposal": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "selection": {
+                  "const": "web_proposal"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "selected_candidate_id": {
+                  "type": "null"
+                },
+                "web_proposal": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "review_completeness": {
+                  "const": "complete"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "stop_reason": {
+                  "type": "string",
+                  "enum": [
+                    "sufficient_evidence",
+                    "reviewed_no_support",
+                    "insufficient_description",
+                    "multiple_plausible_identities"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "stop_reason": {
+                  "type": "string",
+                  "enum": [
+                    "tool_failure",
+                    "access_blocked",
+                    "candidate_truncation",
+                    "awaiting_evidence",
+                    "input_defect"
+                  ]
+                },
+                "remaining_issue": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "historical_applicability": {
+                  "enum": [
+                    "supported",
+                    "conflicting"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "incident_period": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "historical_basis": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "review_flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mention_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "extraction_issue",
+              "candidate_truncation",
+              "source_conflict",
+              "temporal_uncertainty",
+              "tool_unavailable",
+              "missing_input"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mention_id",
+          "kind",
+          "detail"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "article_id",
+    "decisions",
+    "review_flags"
+  ],
+  "additionalProperties": false
+}

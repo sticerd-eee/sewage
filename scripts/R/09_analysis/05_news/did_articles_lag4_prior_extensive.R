@@ -9,10 +9,10 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-04-07
+# Date Modified: 2026-12-02
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
@@ -48,6 +48,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
@@ -63,7 +65,8 @@ source(
 CONFIG <- list(
   analysis_start_month_id = 1L,
   analysis_end_month_id = 36L,
-  lag_months = 4L,
+  article_start_qtr_id = 2L,
+  lag_quarters = 1L,
   comparison = list(
     comparison_id = "500_vs_1000_2000",
     comparison_label = "0-500m vs 1000-2000m",
@@ -73,7 +76,7 @@ CONFIG <- list(
     far_max = 2000L
   ),
   article_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_path = here::here("data", "processed", "house_price.parquet"),
   sales_lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
@@ -105,7 +108,7 @@ initialise_environment <- function() {
 #' Prepare the sales estimation sample
 #'
 #' @param comparison Validated comparison config.
-#' @param articles Article-count panel from `load_articles_data()`.
+#' @param articles Article-count panel from `load_quarterly_articles_data()`.
 #' @return Tibble ready for estimation.
 prepare_sales_analysis_data <- function(comparison, articles) {
   cat("Loading sales transactions...\n")
@@ -131,12 +134,13 @@ prepare_sales_analysis_data <- function(comparison, articles) {
     id_col = "house_id",
     comparison = comparison
   ) |>
-    mutate(lagged_month_id = .data$month_id - CONFIG$lag_months) |>
-    filter(.data$lagged_month_id >= CONFIG$analysis_start_month_id) |>
+    add_calendar_quarter() |>
+    mutate(lagged_qtr_id = .data$qtr_id - CONFIG$lag_quarters) |>
+    filter(.data$lagged_qtr_id >= CONFIG$article_start_qtr_id) |>
     inner_join(
       articles |>
-        select("month_id", "cumulative_articles", "log_cumulative_articles"),
-      by = c("lagged_month_id" = "month_id")
+        select("qtr_id", "cumulative_articles", "log_cumulative_articles"),
+      by = c("lagged_qtr_id" = "qtr_id")
     ) |>
     mutate(log_price = log(.data$price)) |>
     filter(
@@ -153,13 +157,13 @@ prepare_sales_analysis_data <- function(comparison, articles) {
     standardise_sales_estimation_data()
 
   cat(sprintf(
-    "  Using %d-month lag for cumulative articles\n",
-    CONFIG$lag_months
+    "  Using %d-quarter lag for cumulative articles\n",
+    CONFIG$lag_quarters
   ))
   print_extensive_margin_summary(dat, "Sales", comparison)
   cat(sprintf(
-    "    Excluded first %d months of 2021 because of the lag\n",
-    CONFIG$lag_months
+    "    Excluded the first %d quarters of 2021 because of the lag\n",
+    CONFIG$article_start_qtr_id + CONFIG$lag_quarters - 1L
   ))
 
   dat
@@ -168,7 +172,7 @@ prepare_sales_analysis_data <- function(comparison, articles) {
 #' Prepare the rental estimation sample
 #'
 #' @param comparison Validated comparison config.
-#' @param articles Article-count panel from `load_articles_data()`.
+#' @param articles Article-count panel from `load_quarterly_articles_data()`.
 #' @return Tibble ready for estimation.
 prepare_rental_analysis_data <- function(comparison, articles) {
   cat("Loading rental transactions...\n")
@@ -194,12 +198,13 @@ prepare_rental_analysis_data <- function(comparison, articles) {
     id_col = "rental_id",
     comparison = comparison
   ) |>
-    mutate(lagged_month_id = .data$month_id - CONFIG$lag_months) |>
-    filter(.data$lagged_month_id >= CONFIG$analysis_start_month_id) |>
+    add_calendar_quarter() |>
+    mutate(lagged_qtr_id = .data$qtr_id - CONFIG$lag_quarters) |>
+    filter(.data$lagged_qtr_id >= CONFIG$article_start_qtr_id) |>
     inner_join(
       articles |>
-        select("month_id", "cumulative_articles", "log_cumulative_articles"),
-      by = c("lagged_month_id" = "month_id")
+        select("qtr_id", "cumulative_articles", "log_cumulative_articles"),
+      by = c("lagged_qtr_id" = "qtr_id")
     ) |>
     mutate(log_price = log(.data$listing_price)) |>
     filter(
@@ -217,8 +222,8 @@ prepare_rental_analysis_data <- function(comparison, articles) {
 
   print_extensive_margin_summary(dat_rental, "Rentals", comparison)
   cat(sprintf(
-    "    Excluded first %d months of 2021 because of the lag\n",
-    CONFIG$lag_months
+    "    Excluded the first %d quarters of 2021 because of the lag\n",
+    CONFIG$article_start_qtr_id + CONFIG$lag_quarters - 1L
   ))
 
   dat_rental
@@ -242,43 +247,43 @@ estimate_models <- function(dat, dat_rental) {
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles,
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_sale_2 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles | lsoa + qtr_id,
+        near_bin:log_cumulative_articles | lsoa + .[time_fe()],
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles + property_type + old_new + duration |
-        lsoa + qtr_id,
+        lsoa + .[time_fe()],
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_1 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles,
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_2 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles | lsoa + qtr_id,
+        near_bin:log_cumulative_articles | lsoa + .[time_fe()],
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
       log_price ~ near_bin + log_cumulative_articles +
         near_bin:log_cumulative_articles + property_type + bedrooms + bathrooms |
-        lsoa + qtr_id,
+        lsoa + .[time_fe()],
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     )
   )
 
-  cat("  Using LSOA-clustered SEs\n")
+  cat("  Using Conley 1 km SEs\n")
 
   models
 }
@@ -298,7 +303,7 @@ export_table <- function(models, comparison) {
 
   coef_labels <- c(
     "near_bin" = "Near bin",
-    "log_cumulative_articles" = "Log cumulative articles (4-mo lag)",
+    "log_cumulative_articles" = "Log cumulative articles (1-qtr lag)",
     "near_bin:log_cumulative_articles" = "{Near bin \\\\ $\\times$ Log cumulative articles}"
   )
 
@@ -312,7 +317,7 @@ export_table <- function(models, comparison) {
     ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
     "Property controls", "No", "No", "Yes", "No", "No", "Yes",
     "LSOA FE", "No", "Yes", "Yes", "No", "Yes", "Yes",
-    "Quarter FE", "No", "Yes", "Yes", "No", "Yes", "Yes"
+    paste(time_fe_label(), "FE"), "No", "Yes", "Yes", "No", "Yes", "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -325,10 +330,11 @@ export_table <- function(models, comparison) {
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
-    " band. Log cumulative articles (4-month lag) is the natural log of total UK ",
-    "news coverage of sewage from January 2021 to four months before the transaction ",
-    "(LexisNexis). Standard errors clustered at the LSOA level are reported in ",
-    "parentheses. Property controls include type (flat, semi-detached, terraced, ",
+    " band. Log cumulative articles (one-quarter lag) is the natural log of total UK ",
+    "news coverage of sewage from January 2021 to the end of the second quarter ",
+    "before the transaction quarter (LexisNexis). The sample covers 2021 Q3--2023 Q4. ",
+    spatial_se_note(),
+    " Property controls include type (flat, semi-detached, terraced, ",
     "other), new build status, and tenure for sales; and type (bungalow, detached, ",
     "semi-detached, terraced), bedrooms, and bathrooms for rentals. *** p<0.01, ",
     "** p<0.05, * p<0.1.}},"
@@ -361,7 +367,7 @@ export_table <- function(models, comparison) {
     add_rows = add_rows,
     notes = " ",
     title = paste0(
-      "Effect of Overflow Proximity on Property Values: 4-Month Lagged Media Coverage (",
+      "Effect of Overflow Proximity on Property Values: One-Quarter Lagged Media Coverage (",
       comparison$comparison_label,
       ")"
     )
@@ -390,11 +396,11 @@ main <- function() {
   initialise_environment()
 
   comparison <- validate_comparison_config(CONFIG$comparison)
-  articles <- load_articles_data(
+  articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
-    start_month_id = CONFIG$analysis_start_month_id,
-    end_month_id = CONFIG$analysis_end_month_id
+    end = as.Date("2023-12-01")
   )
+  stopifnot(min(articles$qtr_id) == CONFIG$article_start_qtr_id)
 
   dat <- prepare_sales_analysis_data(comparison, articles)
   dat_rental <- prepare_rental_analysis_data(comparison, articles)

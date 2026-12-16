@@ -9,7 +9,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-04-07
+# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
@@ -48,6 +48,8 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
+
+source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
@@ -131,9 +133,10 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
     id_col = "house_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter(CONFIG$base_year) |>
     mutate(
       log_price = log(.data$price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -149,9 +152,9 @@ prepare_sales_analysis_data <- function(comparison, peak_info) {
     standardise_sales_estimation_data()
 
   cat(sprintf(
-    "  Google Trends peak: %s (month_id = %d)\n",
+    "  Google Trends peak: %s (qtr_id = %d)\n",
     peak_info$peak_date,
-    peak_info$peak_month_id
+    peak_info$peak_qtr_id
   ))
   print_extensive_margin_summary(dat, "Sales", comparison)
   cat(sprintf(
@@ -195,9 +198,10 @@ prepare_rental_analysis_data <- function(comparison, peak_info) {
     id_col = "rental_id",
     comparison = comparison
   ) |>
+    add_calendar_quarter(CONFIG$base_year) |>
     mutate(
       log_price = log(.data$listing_price),
-      post = as.integer(.data$month_id >= peak_info$peak_month_id)
+      post = as.integer(.data$qtr_id >= peak_info$peak_qtr_id)
     ) |>
     filter(
       !is.na(.data$lsoa),
@@ -242,38 +246,38 @@ estimate_models <- function(dat, dat_rental) {
     model_sale_1 = fixest::feols(
       log_price ~ near_bin + post + near_bin:post,
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_sale_2 = fixest::feols(
-      log_price ~ near_bin + near_bin:post | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post | lsoa + .[time_fe()],
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_sale_3 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + old_new + duration | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + old_new + duration | lsoa + .[time_fe()],
       data = dat,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_1 = fixest::feols(
       log_price ~ near_bin + post + near_bin:post,
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_2 = fixest::feols(
-      log_price ~ near_bin + near_bin:post | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post | lsoa + .[time_fe()],
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     ),
     model_rent_3 = fixest::feols(
-      log_price ~ near_bin + near_bin:post +
-        property_type + bedrooms + bathrooms | lsoa + qtr_id,
+      log_price ~ near_bin + post + near_bin:post +
+        property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
       data = dat_rental,
-      vcov = ~lsoa
+      vcov = spatial_vcov()
     )
   )
 
-  cat("  Using LSOA-clustered SEs\n")
+  cat("  Using Conley 1 km SEs\n")
 
   models
 }
@@ -307,7 +311,7 @@ export_table <- function(models, comparison) {
     ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
     "Property controls", "No", "No", "Yes", "No", "No", "Yes",
     "LSOA FE", "No", "Yes", "Yes", "No", "Yes", "Yes",
-    "Quarter FE", "No", "Yes", "Yes", "No", "Yes", "Yes"
+    paste(time_fe_label(), "FE"), "No", "Yes", "Yes", "No", "Yes", "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -322,12 +326,14 @@ export_table <- function(models, comparison) {
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
-    " band. Post is an indicator equal to one for transactions occurring on or ",
-    "after August 2022, the peak month for Google Trends searches about sewage ",
-    "spills. Property controls include type (flat, semi-detached, terraced, other), ",
+    " band. Post is an indicator equal to one for transactions occurring in or ",
+    "after 2022 Q3, the quarter containing August 2022, the peak month for Google ",
+    "Trends searches about sewage spills. Property controls include type (flat, ",
+    "semi-detached, terraced, other), ",
     "new build status, and tenure for sales; and type (bungalow, detached, ",
-    "semi-detached, terraced), bedrooms, and bathrooms for rentals. Standard errors ",
-    "clustered at the LSOA level are reported in parentheses. *** p<0.01, ",
+    "semi-detached, terraced), bedrooms, and bathrooms for rentals. ",
+    spatial_se_note(),
+    " *** p<0.01, ",
     "** p<0.05, * p<0.1.}},"
   )
 

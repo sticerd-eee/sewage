@@ -290,4 +290,6 @@ dependencies = [
     "nanoparquet",
     "ggmapinset",
     "pdftools",
+    "languageserver",
+    "officer",
 ]

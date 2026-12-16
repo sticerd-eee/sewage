@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Offline unit tests for LexisNexis candidate article download helpers.
+
+Covers resume gaps, daily delivery quota, adaptive span sizing,
+timeline chip parsing, and ZIP article counting (use --dry-run for live UI).
+Run with: uv run python tests/test_lexis_nexis_candidate_articles.py
+"""
+
+import importlib.util
+import tempfile
+import unittest
+import zipfile
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+# Module loading and fixtures
+############################################################
+
+# Load script directly by path since scripts/python is not an installed package.
+PROJECT = Path(__file__).resolve().parents[1]
+SCRIPT = PROJECT / "scripts/python/01_data_ingestion/download_lexis_nexis_candidate_articles.py"
+spec = importlib.util.spec_from_file_location("downloader", SCRIPT)
+downloader = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(downloader)
+
+BLOCK = {"name": "jacopo", "source": "newspapers", "start": "2026-01-01", "end": "2026-12-10"}
+
+
+def row(start, end, hits, files, source="newspapers", when="2026-12-11T10:00:00"):
+    """Build a synthetic delivery log CSV row dict."""
+    return {
+        "source": source,
+        "start": start,
+        "end": end,
+        "hits": str(hits),
+        "files": str(files),
+        "zip": f"{source}/{start}_{end}.zip" if hits else "",
+        "downloaded_at": when,
+    }
+
+
+# Resume and daily quota tests
+############################################################
+
+
+class Resume(unittest.TestCase):
+    """Tests for remaining gaps and daily quota counting."""
+
+    def test_gaps_skip_adjacent_complete_ranges(self):
+        rows = [row("2026-10-01", "2026-12-10", 480, 480), row("2026-08-15", "2026-09-30", 0, 0)]
+        self.assertEqual(downloader.gaps(BLOCK, []), [("2026-01-01", "2026-12-10")])
+        self.assertEqual(downloader.gaps(BLOCK, rows), [("2026-01-01", "2026-08-14")])
+
+    def test_gaps_include_a_mismatch_and_ignore_the_other_source(self):
+        rows = [
+            row("2026-10-01", "2026-12-10", 480, 480),
+            row("2026-08-15", "2026-09-30", 300, 299),
+            row("2026-08-15", "2026-09-30", 40, 40, source="web"),
+        ]
+        self.assertEqual(downloader.gaps(BLOCK, rows), [("2026-01-01", "2026-09-30")])
+
+    def test_reassigned_dates_skip_what_others_already_saved(self):
+        rows = [
+            row("2026-10-01", "2026-12-10", 480, 480),
+            row("2026-03-01", "2026-05-31", 450, 450),
+        ]
+        block = dict(BLOCK, end="2026-11-15")
+        self.assertEqual(
+            downloader.gaps(block, rows),
+            [("2026-06-01", "2026-09-30"), ("2026-01-01", "2026-02-28")],
+        )
+        self.assertEqual(downloader.gaps(BLOCK, [row("2026-01-01", "2026-12-10", 9, 9)]), [])
+
+    def test_only_saved_zips_count_towards_today(self):
+        # Excludes zero-hit rows (empty zip) and prior days; includes past-midnight rows.
+        now = datetime.fromisoformat(downloader.TODAY)
+        after_midnight = (now + timedelta(days=1)).isoformat()
+        yesterday = (now - timedelta(days=1)).isoformat()
+        rows = [
+            row("2026-10-01", "2026-12-10", 480, 480, when=now.isoformat()),
+            row("2026-09-01", "2026-09-30", 0, 0, when=now.isoformat()),
+            row("2026-08-01", "2026-08-31", 300, 300, when=yesterday),
+            row("2026-07-01", "2026-07-31", 200, 200, when=after_midnight),
+        ]
+        self.assertEqual(downloader.delivered_today(rows), [rows[0], rows[3]])
+
+
+# Range sizing, timeline, and archive tests
+############################################################
+
+
+class Ranges(unittest.TestCase):
+    """Tests for adaptive span sizing, timeline chip parsing, and ZIP counting."""
+
+    def test_next_span_aims_at_the_target(self):
+        self.assertEqual(downloader.next_span(60, 940), 30)
+        self.assertEqual(downloader.next_span(60, 235), 120)
+        # Count=0 is floored at 30 inside next_span -> 10 * 470 // 30 = 156.
+        self.assertEqual(downloader.next_span(10, 0), 156)
+        self.assertEqual(downloader.next_span(1, 5000), 1)
+
+    def test_timeline_label_round_trip(self):
+        dates = [date(2026, 9, 1), date(2026, 12, 10)]
+        label = downloader.timeline_label(*dates)
+        self.assertEqual(label, "Timeline: 01 Sep, 2026 to 10 Dec, 2026")
+        self.assertEqual(downloader.timeline_dates(label), dates)
+        with self.assertRaises(ValueError):
+            downloader.timeline_dates("Timeline: Previous 2 years")
+        with self.assertRaises(ValueError):
+            downloader.timeline_dates("Timeline: 01 Sep, 2026")
+
+    def test_fit_shrinks_an_oversized_range_and_stops_at_one_day(self):
+        end = date(2026, 12, 10)
+        with patch.object(downloader, "set_dates", side_effect=[501, 500, 501]):
+            self.assertEqual(downloader.fit(None, end, end - timedelta(days=1), 2), (end, 500))
+            with self.assertRaisesRegex(SystemExit, "alone has 501"):
+                downloader.fit(None, end, end, 1)
+
+    def test_article_files_skips_the_document_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "range.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name in ("Files (2)_doclist.DOCX", "Sewage spill.DOCX", "Storm overflow.docx"):
+                    archive.writestr(name, "x")
+            self.assertEqual(downloader.article_files(path), 2)
+
+
+class Search(unittest.TestCase):
+    def test_confirm_reloads_and_checks_every_setting(self):
+        page = Mock()
+        day = date(2026, 9, 1)
+        chips = ["Source Type: Newspapers", "Source Language: English", "Source Location: Europe",
+                 f"Source Location: {downloader.UK}", downloader.timeline_label(day, day)]
+        for shown, off, count, error in [
+            (chips[:-1], 1, 10, "filters"),
+            (chips[1:], 1, 10, "filters"),
+            (chips, 0, 10, "duplicate"),
+            (chips, 1, 11, "articles"),
+        ]:
+            page.evaluate.return_value = shown
+            page.locator.return_value.first.locator.return_value.count.return_value = off
+            page.wait_for_function.return_value.json_value.return_value = {"count": count}
+            with self.assertRaisesRegex(ValueError, error):
+                downloader.confirm(page, "newspapers", day, day, 10)
+        self.assertEqual(page.reload.call_count, 4)
+        page.evaluate.assert_any_call(downloader.MARK)
+
+    def test_settle_does_not_proceed_with_requests_in_flight(self):
+        with patch.object(downloader, "PENDING", {object()}):
+            with self.assertRaises(downloader.PlaywrightTimeout):
+                downloader.settle(Mock())
+
+
+class Deliveries(unittest.TestCase):
+    """Run the delivery loop with temporary logs, a simulated clock and no browser."""
+
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.log = root / "deliveries_jacopo.csv"
+        self.stamp = root / "last_delivery"
+        self.enterContext(patch.multiple(downloader, ROOT=root, BROWSER=root, STAMP=self.stamp))
+        self.output = self.enterContext(patch("builtins.print"))
+        self.enterContext(patch.object(downloader, "search"))
+        self.confirm = self.enterContext(patch.object(downloader, "confirm"))
+        self.count = self.enterContext(patch.object(downloader, "set_dates", return_value=500))
+        self.files = self.enterContext(patch.object(downloader, "article_files", return_value=500))
+        self.prepare = self.enterContext(patch.object(downloader, "prepare_delivery"))
+        self.prepare.return_value = True
+        self.send = self.enterContext(patch.object(downloader, "deliver", return_value=True))
+        self.page = Mock()
+        self.clock = self.enterContext(patch.object(downloader.time, "time", return_value=0))
+        self.page.wait_for_timeout.side_effect = self.end_wait
+
+    def end_wait(self, milliseconds):
+        self.assertEqual(downloader.GAP, 1800)
+        self.clock.return_value = self.stamp.stat().st_mtime + downloader.GAP
+
+    def run_block(self, limit=5, dry_run=False):
+        downloader.run(self.page, [], [BLOCK], self.log, limit, dry_run)
+
+    def test_restart_counts_earlier_deliveries_and_confirms_each_range(self):
+        self.run_block(limit=1)
+        self.run_block()
+        self.run_block()
+        self.assertEqual(self.send.call_count, 5)
+        self.assertEqual(self.confirm.call_count, 5)
+        self.assertEqual(len(downloader.read_rows(self.log)), 5)
+        self.assertEqual(downloader.unlogged_deliveries(), 0)
+
+    def test_status_omits_totals_when_a_zip_crosses_a_block_boundary(self):
+        self.run_block(limit=1)
+        downloader.status([BLOCK, dict(BLOCK, start="2026-12-01")])
+        first, second = self.output.call_args_list[-2:]
+        self.assertIn("500 articles saved", first.args[0])
+        self.assertNotIn("articles saved", second.args[0])
+        self.assertIn("complete", second.args[0])
+
+    def test_rereads_team_logs_after_waiting(self):
+        self.stamp.touch()
+
+        def sync_log(milliseconds):
+            self.end_wait(milliseconds)
+            (self.log.parent / "deliveries_other.csv").write_text(
+                "source,start,end,hits,files,zip,downloaded_at\n"
+                "newspapers,2026-01-01,2026-12-10,0,0,,2026-12-10T10:00:00\n"
+            )
+
+        self.page.wait_for_timeout.side_effect = sync_log
+        self.run_block()
+        self.send.assert_not_called()
+
+    def test_limit_holds_across_blocks_even_if_synced_logs_fall_behind(self):
+        blocks = [dict(BLOCK, start=f"2026-01-0{i}", end=f"2026-01-0{i}") for i in range(1, 7)]
+        with patch.object(downloader, "delivered_today", return_value=[]):
+            downloader.run(self.page, [], blocks, self.log, 5, False)
+        self.assertEqual(self.send.call_count, 5)
+
+    def test_interrupted_submission_uses_a_slot_without_completing_the_range(self):
+        self.send.side_effect = downloader.PlaywrightError("save failed")
+        with self.assertRaises(downloader.PlaywrightError):
+            self.run_block()
+        self.assertFalse(self.log.exists())
+        self.assertEqual(downloader.unlogged_deliveries(), 1)
+        self.send.side_effect = None
+        self.run_block()
+        self.assertEqual(self.send.call_count, 5)
+        self.assertEqual(len(downloader.read_rows(self.log)), 4)
+
+    def test_refusals_are_spaced_and_retries_are_limited(self):
+        def refuse(*args):
+            self.clock.return_value = self.stamp.stat().st_mtime
+            return False
+
+        self.send.side_effect = refuse
+        self.run_block()
+        self.assertEqual(self.send.call_count, 3)
+        self.assertEqual(self.page.wait_for_timeout.call_count, 2)
+        self.assertEqual(downloader.unlogged_deliveries(), 0)
+        self.assertFalse(self.log.exists())
+
+    def test_dry_run_never_submits_or_writes(self):
+        self.run_block(dry_run=True)
+        self.prepare.assert_called_once()
+        self.send.assert_not_called()
+        self.assertFalse(self.stamp.exists())
+        self.assertFalse(self.log.exists())
+
+    def test_zero_hits_use_no_slot(self):
+        self.count.return_value = 0
+        self.run_block()
+        self.assertFalse(self.stamp.exists())
+        self.assertEqual(downloader.delivered_today(downloader.read_rows(self.log)), [])
+        self.assertFalse(downloader.gaps(BLOCK, downloader.read_rows(self.log)))
+
+    def test_mismatch_stops_the_run(self):
+        self.files.return_value = 499
+        self.run_block()
+        self.send.assert_called_once()
+        self.assertFalse(downloader.complete(downloader.read_rows(self.log)[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,147 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "n_input",
+    "extractions"
+  ],
+  "properties": {
+    "n_input": {
+      "type": "integer"
+    },
+    "extractions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article_id",
+          "reason",
+          "events"
+        ],
+        "properties": {
+          "article_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "event_kind",
+                "pathway",
+                "operator",
+                "polluter_type",
+                "period_text",
+                "non_uk",
+                "evidence_quote",
+                "mentions"
+              ],
+              "properties": {
+                "event_kind": {
+                  "type": "string",
+                  "enum": [
+                    "incident",
+                    "aggregate",
+                    "recurring",
+                    "background"
+                  ]
+                },
+                "pathway": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "storm_overflow",
+                      "other",
+                      "unspecified"
+                    ]
+                  }
+                },
+                "operator": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "polluter_type": {
+                  "type": "string",
+                  "enum": [
+                    "sewerage_company",
+                    "other",
+                    "unknown"
+                  ]
+                },
+                "period_text": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "non_uk": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    1
+                  ]
+                },
+                "evidence_quote": {
+                  "type": "string"
+                },
+                "mentions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "type",
+                      "role",
+                      "quote"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "asset",
+                          "landmark",
+                          "water_body",
+                          "beach",
+                          "street",
+                          "settlement",
+                          "informal_area",
+                          "local_authority",
+                          "region",
+                          "company_area",
+                          "country"
+                        ]
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "discharge_site",
+                          "affected_place",
+                          "unclear"
+                        ]
+                      },
+                      "quote": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

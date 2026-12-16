@@ -27,7 +27,7 @@ CLAUDE.local.md
 AGENTS.override.md
 .claude/settings.local.json
 .claude/worktrees/
-.agents/
+.agents
 .codex/
 .tmp_skill_refresh/
 compound-engineering.local.md
@@ -57,6 +57,7 @@ temp/
 *.accdb
 *.laccdb
 *.csv
+!/scripts/config/lexis_nexis_geographic_sources.csv
 *.dta
 *.nc
 *.RData
@@ -108,3 +109,7 @@ _old/
 # Embedded subprojects blocked entirely
 RiverNetworks/
 upstream_downstream/
+.scratch/
+
+# Quarto render cache
+.quarto/

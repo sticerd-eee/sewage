@@ -101,7 +101,7 @@ The mechanics the helper now owns, unchanged in principle:
    override.
 
 4. **Slides (plain `tabular`): use call-site `\resizebox`.** The beamer-table
-   converter (`scripts/python/convert_paper_tables_to_beamer.py`) rewrites the
+   converter (`scripts/python/utils/convert_paper_tables_to_beamer.py`) rewrites the
    `talltblr` into a plain `tabular` fragment. Slide decks then size each table
    with `\inputslidetable[<x>]{...}`, which expands to
    `\resizebox{<x>\linewidth}{!}{...}` and defaults to `x = 1`.
@@ -180,4 +180,4 @@ Same table family, two environments, two fit mechanisms:
 - [rescale-regressor-at-source-for-interpretable-units.md](rescale-regressor-at-source-for-interpretable-units.md) — the weekly-spill rescale that forced the 3-dp precision standard.
 - `docs/solutions/design-patterns/parameterize-analysis-scripts-over-a-config-vector.md` — companion pattern; mentions the `X[c]` rewrite as an adjacent sub-pattern.
 - `docs/plans/2026-06-26-001-feat-table-fit-and-precision-plan.md` — plan with the full keep/trade-off/decision rationale (uniform 3 dp, adaptive font tiers, rejected alternatives).
-- `scripts/python/convert_paper_tables_to_beamer.py` — converts paper `talltblr` tables into plain slide `tabular` fragments (ignores colspec/font, so the helper's changes are transparent to it).
+- `scripts/python/utils/convert_paper_tables_to_beamer.py` — converts paper `talltblr` tables into plain slide `tabular` fragments (ignores colspec/font, so the helper's changes are transparent to it).

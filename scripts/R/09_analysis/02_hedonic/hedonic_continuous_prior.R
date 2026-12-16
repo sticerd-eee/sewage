@@ -5,8 +5,9 @@
 # Purpose: Estimate the effect of sewage spills on property values using
 #          continuous daily average measures (spill count and hours).
 #          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). Each panel includes OLS, Controls, MSOA FE, MSOA FE +
-#          Controls, LSOA FE, and LSOA FE + Controls.
+#          prices). Each panel includes OLS, Controls, and Controls with MSOA
+#          FE, LSOA FE, LSOA FE + district x year FE, and LSOA FE + district
+#          x year FE + calendar-quarter FE.
 #
 #          The analysis is run for every radius in RADII (see Configuration);
 #          each radius writes its own radius-suffixed tables.
@@ -59,6 +60,7 @@ install_if_missing(required_packages)
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 # Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
@@ -79,7 +81,6 @@ sales <- import(
   trust = TRUE
 ) |>
   select(
-    -transaction_id,
     -date_of_transfer,
     -quality,
     -paon,
@@ -163,6 +164,7 @@ run_for_radius <- function(RAD) {
       !is.na(old_new),
       !is.na(duration)
     ) |>
+    add_district_year() |>
     mutate(
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
@@ -203,6 +205,7 @@ run_for_radius <- function(RAD) {
       !is.na(bedrooms),
       !is.na(bathrooms)
     ) |>
+    add_district_year() |>
     mutate(
       lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
       msoa = forcats::fct_drop(forcats::as_factor(msoa)),
@@ -220,74 +223,74 @@ run_for_radius <- function(RAD) {
   model_sales_count_1 <- fixest::feols(
     log_price ~ spill_count_weekly_avg,
     data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_count_1b <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + old_new + duration,
     data = dat_sales_clean,
-    vcov = "hetero"
-  )
-
-  model_sales_count_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg | lsoa,
-    data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_count_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa,
     data = dat_sales_clean,
-    vcov = "hetero"
-  )
-
-  model_sales_count_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg | msoa,
-    data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_count_5 <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + old_new + duration | msoa,
     data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
+  )
+
+  model_sales_count_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa + lad^year,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_sales_count_7 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa + lad^year + quarter,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
   )
 
   # Rental Models
   model_rental_count_1 <- fixest::feols(
     log_price ~ spill_count_weekly_avg,
     data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_count_1b <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms,
     data = dat_rental_clean,
-    vcov = "hetero"
-  )
-
-  model_rental_count_2 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg | lsoa,
-    data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_count_3 <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa,
     data = dat_rental_clean,
-    vcov = "hetero"
-  )
-
-  model_rental_count_4 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg | msoa,
-    data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_count_5 <- fixest::feols(
     log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | msoa,
     data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
+  )
+
+  model_rental_count_6 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_rental_count_7 <- fixest::feols(
+    log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
   )
 
   # ============================================================================
@@ -299,74 +302,74 @@ run_for_radius <- function(RAD) {
   model_sales_hrs_1 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg,
     data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_hrs_1b <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration,
     data = dat_sales_clean,
-    vcov = "hetero"
-  )
-
-  model_sales_hrs_2 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg | lsoa,
-    data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_hrs_3 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa,
     data = dat_sales_clean,
-    vcov = "hetero"
-  )
-
-  model_sales_hrs_4 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg | msoa,
-    data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_sales_hrs_5 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | msoa,
     data = dat_sales_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
+  )
+
+  model_sales_hrs_6 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa + lad^year,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_sales_hrs_7 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa + lad^year + quarter,
+    data = dat_sales_clean,
+    vcov = spatial_vcov()
   )
 
   # Rental Models
   model_rental_hrs_1 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg,
     data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_hrs_1b <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms,
     data = dat_rental_clean,
-    vcov = "hetero"
-  )
-
-  model_rental_hrs_2 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg | lsoa,
-    data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_hrs_3 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa,
     data = dat_rental_clean,
-    vcov = "hetero"
-  )
-
-  model_rental_hrs_4 <- fixest::feols(
-    log_price ~ spill_hrs_weekly_avg | msoa,
-    data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
   )
 
   model_rental_hrs_5 <- fixest::feols(
     log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | msoa,
     data = dat_rental_clean,
-    vcov = "hetero"
+    vcov = spatial_vcov()
+  )
+
+  model_rental_hrs_6 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
+  )
+
+  model_rental_hrs_7 <- fixest::feols(
+    log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
+    data = dat_rental_clean,
+    vcov = spatial_vcov()
   )
 
   # ============================================================================
@@ -385,33 +388,34 @@ run_for_radius <- function(RAD) {
     "House Sales" = list(
       "(1)" = model_sales_count_1,
       "(2)" = model_sales_count_1b,
-      "(3)" = model_sales_count_4,
-      "(4)" = model_sales_count_5,
-      "(5)" = model_sales_count_2,
-      "(6)" = model_sales_count_3
+      "(3)" = model_sales_count_5,
+      "(4)" = model_sales_count_3,
+      "(5)" = model_sales_count_6,
+      "(6)" = model_sales_count_7
     ),
     "House Rentals" = list(
       "(7)" = model_rental_count_1,
       "(8)" = model_rental_count_1b,
-      "(9)" = model_rental_count_4,
-      "(10)" = model_rental_count_5,
-      "(11)" = model_rental_count_2,
-      "(12)" = model_rental_count_3
+      "(9)" = model_rental_count_5,
+      "(10)" = model_rental_count_3,
+      "(11)" = model_rental_count_6,
+      "(12)" = model_rental_count_7
     )
   )
 
   # Add rows for fixed effects and controls
   add_rows <- tibble::tribble(
     ~term                , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  ,
-    "Location FE"        , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" ,
-    "Time FE"            , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"   , "No"
+    "Property controls"        , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  ,
+    "Location FE"              , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" ,
+    "Time FE"                  , "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter", "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter",
+    "District $\\times$ year FE", "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"  , "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"
   )
   attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes_count <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2023. The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. Heteroskedasticity-robust standard errors are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -419,6 +423,7 @@ run_for_radius <- function(RAD) {
     panels_count,
     shape = "cbind",
     output = "latex",
+    escape = FALSE,
     estimate = "{estimate}{stars}",
     statistic = "({std.error})",
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
@@ -455,23 +460,23 @@ run_for_radius <- function(RAD) {
     "House Sales" = list(
       "(1)" = model_sales_hrs_1,
       "(2)" = model_sales_hrs_1b,
-      "(3)" = model_sales_hrs_4,
-      "(4)" = model_sales_hrs_5,
-      "(5)" = model_sales_hrs_2,
-      "(6)" = model_sales_hrs_3
+      "(3)" = model_sales_hrs_5,
+      "(4)" = model_sales_hrs_3,
+      "(5)" = model_sales_hrs_6,
+      "(6)" = model_sales_hrs_7
     ),
     "House Rentals" = list(
       "(7)" = model_rental_hrs_1,
       "(8)" = model_rental_hrs_1b,
-      "(9)" = model_rental_hrs_4,
-      "(10)" = model_rental_hrs_5,
-      "(11)" = model_rental_hrs_2,
-      "(12)" = model_rental_hrs_3
+      "(9)" = model_rental_hrs_5,
+      "(10)" = model_rental_hrs_3,
+      "(11)" = model_rental_hrs_6,
+      "(12)" = model_rental_hrs_7
     )
   )
   # Notes
   custom_notes_hrs <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2023. The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. Heteroskedasticity-robust standard errors are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -479,6 +484,7 @@ run_for_radius <- function(RAD) {
     panels_hrs,
     shape = "cbind",
     output = "latex",
+    escape = FALSE,
     estimate = "{estimate}{stars}",
     statistic = "({std.error})",
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
@@ -529,7 +535,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 cat("\nBuilding cross-radius robustness summary...\n")
 
 custom_notes_summary <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the hedonic spill-count estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021--2023. Each cell is the coefficient on the weekly spill count from the fully-saturated specification including property controls and the stated fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. Heteroskedasticity-robust standard errors are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the hedonic spill-count estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. Each cell is the coefficient on the weekly spill count from the fully-saturated specification including property controls and the stated fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 write_radius_robustness_table(

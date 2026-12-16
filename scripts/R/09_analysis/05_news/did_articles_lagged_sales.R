@@ -4,11 +4,11 @@
 #
 # Purpose: Estimate the preferred intensive-margin sales specification over a
 #          cumulative-article lag-by-radius grid. Main sales comparisons use a
-#          common Jan 2022--Dec 2023 sample; full-sample contemporaneous sales
-#          and rental estimates are reported as references.
+#          common sales sample; full-sample lag-0 sales and rental estimates
+#          are reported as references.
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/cross_section/sales/prior_to_sale/
@@ -36,12 +36,25 @@ REQUIRED_PACKAGES <- c(
   "fixest",
   "forcats",
   "here",
+  "modelsummary",
   "tibble",
   "tidyr"
 )
 
 check_required_packages(REQUIRED_PACKAGES)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
+# Shared table formatting and inference helpers
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+
+source(
+  here::here(
+    "scripts", "R", "09_analysis", "05_news",
+    "extensive_margin_news_utils.R"
+  ),
+  local = TRUE
+)
 source(
   here::here(
     "scripts", "R", "09_analysis", "05_news", "news_lag_utils.R"
@@ -63,12 +76,15 @@ source(
 
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
-  lags = c(0L, 3L, 6L, 12L),
-  max_lag = 12L,
+  lags = c(0L, 1L, 2L, 4L),
+  max_lag = 4L,
   analysis_start_month_id = 1L,
-  analysis_end_month_id = 36L,
+  sales_end_month_id = 48L,
+  rental_end_month_id = 36L,
+  article_start_qtr_id = 2L,
+  sales_end_qtr_id = 16L,
   articles_path = here::here(
-    "data", "processed", "lexis_nexis", "search1_monthly.parquet"
+    "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_path = here::here("data", "processed", "house_price.parquet"),
   rental_path = here::here(
@@ -95,24 +111,19 @@ CONFIG <- list(
 # ==============================================================================
 
 load_articles <- function() {
-  articles <- arrow::read_parquet(CONFIG$articles_path) |>
-    dplyr::filter(
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$analysis_end_month_id
-    ) |>
-    dplyr::arrange(.data$month_id) |>
-    dplyr::mutate(
-      cumulative_articles = cumsum(.data$article_count),
-      log_cumulative_articles = log(.data$cumulative_articles)
-    ) |>
+  expected_qtr_ids <- seq.int(
+    CONFIG$article_start_qtr_id,
+    CONFIG$sales_end_qtr_id
+  )
+  articles <- load_quarterly_articles_data(path = CONFIG$articles_path) |>
     dplyr::select(
-      "month_id", "cumulative_articles", "log_cumulative_articles"
+      "qtr_id", "cumulative_articles", "log_cumulative_articles"
     )
 
   stopifnot(
-    nrow(articles) == 36L,
-    !anyDuplicated(articles$month_id),
-    all(articles$month_id == seq.int(1L, 36L)),
+    nrow(articles) == length(expected_qtr_ids),
+    !anyDuplicated(articles$qtr_id),
+    all(articles$qtr_id == expected_qtr_ids),
     all(is.finite(articles$cumulative_articles)),
     all(is.finite(articles$log_cumulative_articles)),
     all(diff(articles$cumulative_articles) >= 0),
@@ -120,7 +131,7 @@ load_articles <- function() {
   )
 
   cat(sprintf(
-    "Loaded %d article months; cumulative count ranges from %d to %d.\n",
+    "Loaded %d article quarters; cumulative count ranges from %d to %d.\n",
     nrow(articles), min(articles$cumulative_articles),
     max(articles$cumulative_articles)
   ))
@@ -134,13 +145,14 @@ load_global_transactions <- function() {
     dplyr::filter(
       !is.na(.data$month_id),
       .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$analysis_end_month_id
+      .data$month_id <= CONFIG$sales_end_month_id
     ) |>
     dplyr::select(
-      "house_id", "price", "month_id", "lsoa", "latitude", "longitude",
-      "property_type", "old_new", "duration"
+      "house_id", "price", "month_id", "qtr_id", "lsoa", "latitude",
+      "longitude", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter() |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -151,13 +163,14 @@ load_global_transactions <- function() {
     dplyr::filter(
       !is.na(.data$month_id),
       .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$analysis_end_month_id
+      .data$month_id <= CONFIG$rental_end_month_id
     ) |>
     dplyr::select(
-      "rental_id", "listing_price", "month_id", "lsoa", "latitude",
-      "longitude", "property_type", "bedrooms", "bathrooms"
+      "rental_id", "listing_price", "month_id", "qtr_id", "lsoa",
+      "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
     ) |>
     dplyr::collect() |>
+    add_calendar_quarter() |>
     dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
 
   list(sales = sales, rentals = rentals)
@@ -168,15 +181,23 @@ prepare_sales_base <- function(radius, sales) {
 
   dat_cs <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
     dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select("house_id", "price", "spill_count_weekly_avg") |>
+    dplyr::select(
+      "house_id", "price", "spill_count_weekly_avg",
+      "annual_returns_na_then_absent"
+    ) |>
     dplyr::collect()
+
+  stopifnot(all(
+    !dat_cs$annual_returns_na_then_absent |
+      is.na(dat_cs$spill_count_weekly_avg)
+  ))
 
   dat <- dat_cs |>
     dplyr::inner_join(sales, by = "house_id") |>
     dplyr::mutate(log_price = log(.data$price.y)) |>
     dplyr::filter(
       .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$analysis_end_month_id,
+      .data$month_id <= CONFIG$sales_end_month_id,
       !is.na(.data$spill_count_weekly_avg),
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -197,6 +218,11 @@ prepare_sales_base <- function(radius, sales) {
   if (nrow(dat) == 0L) {
     stop("No complete sales observations at radius ", radius, ".", call. = FALSE)
   }
+  stopifnot(
+    !any(dat$annual_returns_na_then_absent),
+    min(dat$month_id) == CONFIG$analysis_start_month_id,
+    max(dat$month_id) == CONFIG$sales_end_month_id
+  )
 
   cat(sprintf("  Sales base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat
@@ -207,15 +233,23 @@ prepare_rental_base <- function(radius, rentals) {
 
   dat_cs <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
     dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select("rental_id", "listing_price", "spill_count_weekly_avg") |>
+    dplyr::select(
+      "rental_id", "listing_price", "spill_count_weekly_avg",
+      "annual_returns_na_then_absent"
+    ) |>
     dplyr::collect()
+
+  stopifnot(all(
+    !dat_cs$annual_returns_na_then_absent |
+      is.na(dat_cs$spill_count_weekly_avg)
+  ))
 
   dat <- dat_cs |>
     dplyr::inner_join(rentals, by = "rental_id") |>
     dplyr::mutate(log_price = log(.data$listing_price.y)) |>
     dplyr::filter(
       .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$analysis_end_month_id,
+      .data$month_id <= CONFIG$rental_end_month_id,
       !is.na(.data$spill_count_weekly_avg),
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -234,27 +268,32 @@ prepare_rental_base <- function(radius, rentals) {
   if (nrow(dat) == 0L) {
     stop("No complete rental observations at radius ", radius, ".", call. = FALSE)
   }
+  stopifnot(
+    !any(dat$annual_returns_na_then_absent),
+    min(dat$month_id) == CONFIG$analysis_start_month_id,
+    max(dat$month_id) == CONFIG$rental_end_month_id
+  )
 
   cat(sprintf("  Rental base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat
 }
 
 validate_joined_articles <- function(dat) {
-  monthly_values <- dat |>
+  quarterly_values <- dat |>
     dplyr::distinct(
-      .data$lagged_month_id,
+      .data$lagged_qtr_id,
       .data$cumulative_articles,
       .data$log_cumulative_articles
     ) |>
-    dplyr::arrange(.data$lagged_month_id)
+    dplyr::arrange(.data$lagged_qtr_id)
 
   stopifnot(
-    nrow(monthly_values) > 0L,
-    !anyDuplicated(monthly_values$lagged_month_id),
-    all(is.finite(monthly_values$cumulative_articles)),
-    all(is.finite(monthly_values$log_cumulative_articles)),
-    all(diff(monthly_values$cumulative_articles) >= 0),
-    all(diff(monthly_values$log_cumulative_articles) >= 0)
+    nrow(quarterly_values) > 0L,
+    !anyDuplicated(quarterly_values$lagged_qtr_id),
+    all(is.finite(quarterly_values$cumulative_articles)),
+    all(is.finite(quarterly_values$log_cumulative_articles)),
+    all(diff(quarterly_values$cumulative_articles) >= 0),
+    all(diff(quarterly_values$log_cumulative_articles) >= 0)
   )
   invisible(dat)
 }
@@ -265,28 +304,24 @@ validate_joined_articles <- function(dat) {
 # ==============================================================================
 
 estimate_sales_model <- function(dat) {
-  # The lagged article measure is constant within month and its main effect is
-  # absorbed by month FE. Identification comes from its interaction with spill
-  # exposure. Month FE are a deliberate departure from did_articles_lag4_prior.R
-  # (quarter FE) and match model_sale_5 in did_articles_prior.R.
+  # The specification matches model_sale_5 in did_articles_prior.R.
   fixest::feols(
-    log_price ~ spill_count_weekly_avg +
+    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + old_new + duration | lsoa + month_id,
+      property_type + old_new + duration | lsoa + .[time_fe()],
     data = dat,
-    vcov = ~lsoa,
+    vcov = spatial_vcov(),
     lean = TRUE
   )
 }
 
 estimate_rental_model <- function(dat) {
-  # As above, month FE absorb the article-measure main effect.
   fixest::feols(
-    log_price ~ spill_count_weekly_avg +
+    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + bedrooms + bathrooms | lsoa + month_id,
+      property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
     data = dat,
-    vcov = ~lsoa,
+    vcov = spatial_vcov(),
     lean = TRUE
   )
 }
@@ -296,7 +331,7 @@ estimate_sales_lag_path <- function(base_sample, articles, radius) {
   names(models) <- paste0("lag_", CONFIG$lags)
   common_base <- restrict_to_common_sample(
     base_sample,
-    start_month_id = CONFIG$analysis_start_month_id,
+    start_qtr_id = CONFIG$article_start_qtr_id,
     max_lag = CONFIG$max_lag
   )
 
@@ -305,21 +340,22 @@ estimate_sales_lag_path <- function(base_sample, articles, radius) {
       common_base,
       articles,
       lag = lag,
-      start_month_id = CONFIG$analysis_start_month_id
+      start_qtr_id = CONFIG$article_start_qtr_id
     )
 
     stopifnot(
       nrow(dat) > 0L,
-      min(dat$month_id) == 13L,
-      all(dat$month_id >= 13L),
-      all(dat$lagged_month_id == dat$month_id - lag)
+      min(dat$qtr_id) == 6L,
+      max(dat$month_id) == CONFIG$sales_end_month_id,
+      all(dat$qtr_id >= 6L),
+      all(dat$lagged_qtr_id == dat$qtr_id - lag)
     )
     validate_joined_articles(dat)
 
     models[[paste0("lag_", lag)]] <- estimate_sales_model(dat)
     cat(sprintf(
-      "  Sales %dm lag %2d common sample: min month = %d, N = %s; dropped %s base rows\n",
-      radius, lag, min(dat$month_id), format(nrow(dat), big.mark = ","),
+      "  Sales %dm lag %2d common sample: min quarter = %d, N = %s; dropped %s base rows\n",
+      radius, lag, min(dat$qtr_id), format(nrow(dat), big.mark = ","),
       format(nrow(base_sample) - nrow(common_base), big.mark = ",")
     ))
   }
@@ -334,12 +370,12 @@ estimate_full_sales_reference <- function(base_sample, articles, radius) {
     base_sample,
     articles,
     lag = 0L,
-    start_month_id = CONFIG$analysis_start_month_id
+    start_qtr_id = CONFIG$article_start_qtr_id
   )
   validate_joined_articles(dat)
   model <- estimate_sales_model(dat)
   cat(sprintf(
-    "  Sales %dm full-sample contemporaneous reference: N = %s\n",
+    "  Sales %dm full-sample lag-0 reference: N = %s\n",
     radius, format(stats::nobs(model), big.mark = ",")
   ))
   model
@@ -350,12 +386,12 @@ estimate_full_rental_reference <- function(base_sample, articles, radius) {
     base_sample,
     articles,
     lag = 0L,
-    start_month_id = CONFIG$analysis_start_month_id
+    start_qtr_id = CONFIG$article_start_qtr_id
   )
   validate_joined_articles(dat)
   model <- estimate_rental_model(dat)
   cat(sprintf(
-    "  Rentals %dm full-sample contemporaneous benchmark: N = %s\n",
+    "  Rentals %dm full-sample lag-0 benchmark: N = %s\n",
     radius, format(stats::nobs(model), big.mark = ",")
   ))
   model
@@ -529,14 +565,19 @@ export_grid_table <- function(component_results) {
   notes <- paste0(
     "\\multicolumn{7}{p{0.97\\linewidth}}{\\footnotesize \\textit{Notes:} ",
     "This table is the intensive-margin extension. Cells report the coefficient ",
-    "on weekly-average spill count $\\times$ log cumulative articles, with ",
-    "LSOA-clustered standard errors in parentheses. Common-sample sales models ",
-    "retain January 2022--December 2023 (month\\_id $\\geq 13$) at every lag. ",
-    "The Full lag-0 column reports contemporaneous January 2021--December 2023 ",
-    "references; rentals appear only in that column and are not lagged. All ",
-    "models include property controls, LSOA fixed effects, and month fixed ",
-    "effects. Month effects absorb the article-measure main effect. Cumulative ",
-    "articles originate in January 2021. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\")
+    "on weekly-average spill count $\\times$ log cumulative articles. ",
+    spatial_se_note(),
+    " Log cumulative articles count UK LexisNexis sewage coverage from January ",
+    "2021 to the end of the quarter before the transaction quarter, shifted back ",
+    "by $L$ quarters. Common-sample sales models ",
+    "retain 2022 Q2--2024 Q4 (qtr\\_id 6--16) at every lag. ",
+    "The sales Full lag-0 column reports 2021 Q2--2024 Q4; ",
+    "rentals use 2021 Q2--2023 Q4 and appear only in the Full ",
+    "lag-0 column. All ",
+    "models include property controls, LSOA fixed effects, ", time_fe_note(), ", and the ",
+    "article-measure main effect where the time effects do not absorb it. Exposure is ",
+    "missing and observations are excluded when annual returns are reported NA ",
+    "and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\")
 
   latex <- c(
     "\\begin{table}[H]",
@@ -545,7 +586,7 @@ export_grid_table <- function(component_results) {
     paste0("\\label{", CONFIG$table_label, "}"),
     "\\begin{tabular}{llccccc}",
     "\\toprule",
-    "Market & Radius & Full lag 0 & Common lag 0 & Common lag 3 & Common lag 6 & Common lag 12 \\\\ ",
+    "Market & Radius & Full lag 0 & Common lag 0 & Common lag 1 & Common lag 2 & Common lag 4 \\\\ ",
     "\\midrule",
     body[1:3],
     "\\addlinespace",
@@ -601,9 +642,11 @@ main <- function() {
   run_news_lag_sanity_checks()
   stopifnot(
     identical(CONFIG$radii, c(250L, 500L, 1000L)),
-    identical(CONFIG$lags, c(0L, 3L, 6L, 12L)),
+    identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
     CONFIG$max_lag == max(CONFIG$lags),
-    CONFIG$analysis_start_month_id + CONFIG$max_lag == 13L
+    CONFIG$article_start_qtr_id + CONFIG$max_lag == 6L,
+    CONFIG$sales_end_month_id == 48L,
+    CONFIG$rental_end_month_id == 36L
   )
 
   articles <- load_articles()

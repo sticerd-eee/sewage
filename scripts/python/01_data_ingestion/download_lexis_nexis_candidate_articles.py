@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""LexisNexis Candidate Articles Download
+
+Purpose: Download UK news articles matching the candidate sewage search from
+         LexisNexis in resumable, <=500-article ZIP deliveries.
+
+Author: Jacopo Olivieri
+Date: 2026-12-11
+
+Usage:
+  uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_articles.py [--status] [--dry-run] [--deliveries {1..5}]
+
+Inputs:
+  - data/raw/lexis_nexis/candidate_articles/blocks.csv (name, source, start, end:
+    assigned date blocks per operator)
+  - data/raw/lexis_nexis/candidate_articles/deliveries_*.csv (logged ranges across team)
+
+Outputs:
+  - data/raw/lexis_nexis/candidate_articles/{newspapers,web}/<start>_<end>.zip
+    (one Word document per article)
+  - data/raw/lexis_nexis/candidate_articles/deliveries_<name>.csv (one row per date range)
+
+Local State:
+  - ~/.lexis_nexis_browser/{profile,name.txt,last_delivery}
+
+Notes:
+  Enforces Nexis's 5 deliveries/day quota and 30-min spacing, resumes idempotently
+  across all deliveries_*.csv logs, and fails closed on hit/file count mismatches.
+  See docs/lexis_nexis_candidate_articles_download.md for operational details.
+"""
+
+import argparse
+import csv
+import os
+import subprocess
+import sys
+import time
+import zipfile
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import sync_playwright
+from pyprojroot import here
+
+# Configuration
+############################################################
+
+# Search query and filter vocabulary
+HOME = "https://advance.lexis.com/nexis?federationidp=WTX3KD59615"
+TERMS = (
+    'sewage OR "storm overflow" OR "storm overflows" OR "combined sewer overflow" OR '
+    '"combined sewer overflows" OR "burst sewer" OR "burst sewers"'
+)
+QUERY = (
+    f"hlead({TERMS}) AND (spill! OR overflow! OR discharg! OR dump! OR leak! OR pollut! OR "
+    "contaminat! OR raw OR untreated OR outfall! OR effluent OR incident!)"
+)
+SOURCE_TYPES = {"newspapers": "Newspapers", "web": "Web-based Publications"}
+FILTERS = {
+    "publicationtype": "Source Type",
+    "language": "Source Language",
+    "location-bis": "Source Location",
+}
+UK = "United Kingdom of Great Britain & Northern Ireland"
+# Fixed English month abbreviations so timeline chips stay independent of OS locale.
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+# Paths, log schema, and local state
+ROOT = here("data/raw/lexis_nexis/candidate_articles")
+# Kept outside Dropbox so Chromium profiles, identity, and pacing stay machine-local.
+BROWSER = Path.home() / ".lexis_nexis_browser"
+STAMP = BROWSER / "last_delivery"
+FIELDS = ["source", "start", "end", "hits", "files", "zip", "downloaded_at"]
+# A run that passes midnight keeps counting against the day it started.
+TODAY = date.today().isoformat()
+
+# Delivery quota, pacing, and span sizing
+DELIVERY_SIZE = 500  # Max articles per Nexis delivery
+DAILY_DELIVERIES = 5
+GAP = 30 * 60  # Seconds between deliveries (30 min)
+RETRIES = 2
+TARGET = 470  # Target articles per range (headroom below DELIVERY_SIZE)
+FIRST_SPAN = 60  # Initial lookback window in days
+REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
+
+# LexisNexis DOM selectors and browser JS helpers
+# The exact News counter loads after the page. A missing badge is never zero.
+COUNTS = "span[data-actualresultscount]"
+# Tag existing count badges so NEWS_COUNT waits for freshly rendered results.
+MARK = f"() => document.querySelectorAll('{COUNTS}').forEach(e => e.dataset.seen = 1)"
+NEWS_COUNT = f"""() => {{
+    const counts = [...document.querySelectorAll('{COUNTS}')];
+    if (counts.some(e => e.dataset.seen)) return;
+    if (document.body.innerText.includes('No documents found in News.')) return {{count: 0}};
+    const news = counts.find(e => e.textContent.trim() === 'News');
+    if (news && /^\\d+$/.test(news.dataset.actualresultscount))
+        return {{count: Number(news.dataset.actualresultscount)}};
+}}"""
+# Normalize Nexis's occasional "Sept," chip abbreviation to match MONTHS.
+CHIPS = """() => [...document.querySelectorAll('button.toremove')]
+    .map(e => e.title.replaceAll('Sept,', 'Sep,'))"""
+TIMELINE = f"() => ({CHIPS})().find(t => t.startsWith('Timeline')) || ''"
+DUPLICATES_OFF = "[data-action=changeduplicates][data-value=off]"
+
+# Runtime state: in-flight lexis.com requests tracked by watch() for settle().
+PENDING = set()
+
+
+# Delivery log and resume state
+############################################################
+
+
+def read_rows(path):
+    """Read a CSV into a list of dicts, or [] if missing."""
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def complete(row):
+    """Return True when the saved article count matches Nexis's hit count."""
+    return row["hits"] == row["files"]
+
+
+def all_rows():
+    """Load and concatenate all delivery logs across operators."""
+    return [row for path in sorted(ROOT.glob("deliveries_*.csv")) for row in read_rows(path)]
+
+
+def shift(day, days):
+    """Shift an ISO date string by `days` calendar days."""
+    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+
+
+def gaps(block, rows):
+    """Stretches of the block still to download, newest first."""
+    done = [(r["end"], r["start"]) for r in rows
+            if r["source"] == block["source"] and complete(r)]
+    day = block["end"]
+    found = []
+    for end, start in sorted(done, reverse=True):
+        if end < block["start"] or day < block["start"]:
+            break
+        if start > day:
+            continue
+        if end < day:
+            found.append((shift(end, 1), day))
+        day = shift(start, -1)
+    if day >= block["start"]:
+        found.append((block["start"], day))
+    return found
+
+
+def delivered_today(rows):
+    """Return ZIP-backed deliveries logged on or after TODAY."""
+    # Zero-hit audit rows have an empty zip (no quota used); >= TODAY includes past-midnight rows.
+    return [r for r in rows if r["zip"] and r["downloaded_at"][:10] >= TODAY]
+
+
+def unlogged_deliveries():
+    """Count today's requests interrupted between submission and logging."""
+    if not STAMP.exists():
+        return 0
+    if datetime.fromtimestamp(STAMP.stat().st_mtime).date().isoformat() < TODAY:
+        return 0
+    return int(STAMP.read_text() or 0)
+
+
+# Date ranges, timeline chips, and archive checks
+############################################################
+
+
+def next_span(span, count):
+    """Days to try next so the range holds close to the target number of articles."""
+    # Floor count at 30 to cap single-step window expansion on sparse or zero-hit ranges.
+    return max(1, span * TARGET // max(count, 30))
+
+
+def initial_span(rows, source):
+    # Estimate initial span from the last non-empty delivery's article density.
+    for row in reversed(rows):
+        if row["source"] == source and complete(row) and int(row["files"]):
+            days = (date.fromisoformat(row["end"]) - date.fromisoformat(row["start"])).days + 1
+            return next_span(days, int(row["hits"]))
+    return FIRST_SPAN
+
+
+def timeline_label(start, end):
+    """Format a date range as the Nexis Timeline filter chip string."""
+    days = (f"{d.day:02d} {MONTHS[d.month - 1]}, {d.year}" for d in (start, end))
+    return "Timeline: " + " to ".join(days)
+
+
+def timeline_dates(label):
+    """Parse a Nexis Timeline chip label back into [start, end] dates."""
+    start, end = label.removeprefix("Timeline: ").split(" to ")
+    parts = (part.replace(",", "").split() for part in (start, end))
+    return [date(int(year), MONTHS.index(month) + 1, int(day)) for day, month, year in parts]
+
+
+def article_files(path):
+    """Count article .docx files in a delivery ZIP, excluding Nexis's *_doclist.docx index."""
+    with zipfile.ZipFile(path) as archive:
+        names = [name.lower() for name in archive.namelist()]
+    return sum(name.endswith(".docx") and not name.endswith("_doclist.docx") for name in names)
+
+
+# Runner identity, status, and host helpers
+############################################################
+
+
+def runner_name(blocks):
+    """Load or prompt for the operator name matching blocks.csv."""
+    names = {b["name"].lower(): b["name"] for b in blocks}
+    saved = BROWSER / "name.txt"
+    name = saved.read_text().strip() if saved.exists() else ""
+    while name not in names:
+        name = input(f"Which of these are you? {', '.join(sorted(names))}: ").strip().lower()
+    BROWSER.mkdir(exist_ok=True)
+    saved.write_text(name)
+    return names[name]
+
+
+def status(blocks):
+    """Print saved article totals and remaining date gaps for every block."""
+    rows = all_rows()
+    for block in blocks:
+        saved = [r for r in rows if complete(r) and r["source"] == block["source"]
+                 and r["start"] <= block["end"] and r["end"] >= block["start"]]
+        # A ZIP that straddles reassigned blocks has no per-day article counts.
+        total = ""
+        if all(block["start"] <= r["start"] and r["end"] <= block["end"] for r in saved):
+            total = f"{sum(int(r['files']) for r in saved):,} articles saved, "
+        left = "; ".join(f"{start} to {end}" for start, end in gaps(block, rows))
+        print(
+            f"{block['name']:<10}{block['source']:<11}{block['start']} to {block['end']}: "
+            f"{total}{'still to do ' + left if left else 'complete'}"
+        )
+
+
+def keep_awake():
+    """Prevent OS idle sleep while the downloader process is running."""
+    if sys.platform == "darwin":
+        # -i blocks idle sleep; -w ties caffeinate's lifetime to this PID.
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    elif sys.platform == "win32":
+        import ctypes
+
+        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED prevents idle sleep until exit.
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+
+
+# Browser setup and page synchronisation
+############################################################
+
+
+def open_browser(play):
+    """Launch a persistent Chromium context, installing Playwright Chromium if missing."""
+    BROWSER.mkdir(exist_ok=True)
+    options = dict(
+        user_data_dir=BROWSER / "profile",
+        headless=False,
+        accept_downloads=True,
+        viewport={"width": 1400, "height": 900},
+    )
+    try:
+        return play.chromium.launch_persistent_context(**options)
+    except PlaywrightError as exc:
+        if "Executable doesn't exist" not in str(exc):
+            raise
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+        return play.chromium.launch_persistent_context(**options)
+
+
+def watch(page):
+    """Track the requests Nexis has in flight, so that `settle` can wait for them."""
+
+    def started(request):
+        # Ignore static assets (images/CSS/scripts); only page and API calls affect results.
+        if "lexis.com" in request.url and request.resource_type in ("document", "xhr", "fetch"):
+            PENDING.add(request)
+
+    page.on("request", started)
+    page.on("requestfinished", PENDING.discard)
+    page.on("requestfailed", PENDING.discard)
+
+
+def settle(page):
+    """Wait until Nexis has been quiet for two seconds.
+
+    Nexis redraws the count before it has finished updating the search behind the page, and
+    a step taken in between is applied to the search as it was before.
+    """
+    # 240 * 250ms = 60s cap; 8 consecutive empty ticks = 2s of network quiet.
+    quiet = 0
+    for _ in range(240):
+        page.wait_for_timeout(250)
+        quiet = 0 if PENDING else quiet + 1
+        if quiet == 8:
+            return
+    # Fallback: drop wedged/long-lived requests so later steps do not stall.
+    PENDING.clear()
+    raise PlaywrightTimeout("Nexis was still updating the search after 60 seconds.")
+
+
+def refreshed(page, action):
+    """Run a step that changes the results and return the News count Nexis draws after it."""
+    page.evaluate(MARK)
+    action()
+    count = page.wait_for_function(NEWS_COUNT, polling=250, timeout=120_000).json_value()
+    settle(page)
+    return count["count"]
+
+
+# LexisNexis search and delivery
+############################################################
+
+
+def refine(page, pod, value):
+    """Expand a filter pod, select a value, and wait for its filter chip."""
+    button = page.locator(f"#podfiltersbutton{pod}")
+    if button.get_attribute("data-action") == "expand":
+        button.click()
+    options = page.locator(f'ul.filters[data-id="{pod}"]')
+    options.locator("input[type=checkbox]").first.wait_for(state="attached")
+    option = options.locator(f'input[data-value="{value}"]')
+    if not option.count():
+        options.locator("[data-action=moreless]").click()
+        option.wait_for(state="attached")
+    refreshed(page, options.locator(f'label[for="{option.get_attribute("id")}"]').click)
+    page.locator(f'button.toremove[title="{FILTERS[pod]}: {value}"]').wait_for(timeout=120_000)
+
+
+def search(page, source):
+    """Open Nexis, run the candidate query, apply filters, and disable duplicate grouping."""
+    # Allow 20s for a cached session before waiting up to 15 min for manual LSE SSO login.
+    page.goto(HOME, wait_until="domcontentloaded")
+    box = page.locator("lng-expanding-textarea")
+    try:
+        box.wait_for(timeout=20_000)
+    except PlaywrightTimeout:
+        print("Sign in to LSE in the browser window.", flush=True)
+        box.wait_for(timeout=15 * 60 * 1000)
+    settle(page)
+
+    # Insert query atomically to avoid typing quirks, and retry the date dropdown during hydration.
+    box.click()
+    page.keyboard.insert_text(QUERY)
+    dates = page.locator("date-selector")
+    chosen = dates.locator(".dropdown-label", has_text="All available dates")
+    for _ in range(5):
+        if chosen.count():
+            break
+        try:
+            dates.locator("button.options-button").click(timeout=5_000)
+            dates.locator('button[data-track="All available dates"]').click(timeout=5_000)
+            chosen.wait_for(timeout=5_000)
+        except PlaywrightTimeout:
+            page.keyboard.press("Escape")
+    chosen.wait_for(timeout=5_000)
+
+    # Submit search and apply filters (Europe must precede UK in Nexis's nested location tree).
+    page.get_by_role("button", name="Search", exact=True).click()
+    page.locator("#podfiltersbuttonpublicationtype").wait_for(timeout=120_000)
+    settle(page)
+    refine(page, "publicationtype", SOURCE_TYPES[source])
+    refine(page, "language", "English")
+    refine(page, "location-bis", "Europe")
+    refine(page, "location-bis", UK)
+
+    # Disable duplicate grouping unless already active (.la-Correct marks the selected item).
+    off = page.locator(DUPLICATES_OFF).first
+    if not off.locator(".la-Correct").count():
+        page.locator("li.more-dropdown > button.trigger").click()
+        refreshed(page, off.click)
+        off.locator(".la-Correct").wait_for(state="attached", timeout=120_000)
+
+
+def set_dates(page, start, end):
+    """Apply the date range and return the News count for it."""
+    label = timeline_label(start, end)
+    shown = page.evaluate(TIMELINE)
+    if shown == label:
+        return page.wait_for_function(NEWS_COUNT, polling=250).json_value()["count"]
+
+    if shown:
+        # Nexis only accepts new dates inside the range already applied. A chip such as
+        # "Previous 2 years" has no dates to compare and is removed.
+        try:
+            old = timeline_dates(shown)
+        except ValueError:
+            old = None
+        if not old or not old[0] <= start <= end <= old[1]:
+            refreshed(page, page.locator('button.toremove[title^="Timeline"]').click)
+
+    if not page.locator(".date-form .min-val").is_visible():
+        page.locator("#podfiltersbuttondatestr-news").click()
+    for selector, value in ((".min-val", start), (".max-val", end)):
+        field = page.locator(".date-form " + selector)
+        field.fill(value.strftime("%d/%m/%Y"))
+        # Tab blurs the input so Nexis validates the date and enables Save.
+        field.press("Tab")
+    count = refreshed(page, page.locator(".date-form .save").click)
+    page.wait_for_function(f"label => ({TIMELINE})() === label", arg=label, timeout=120_000)
+    return count
+
+
+def fit(page, end, floor, span):
+    """Find a range ending on `end` that fits in one delivery."""
+    widened = False
+    while True:
+        start = max(floor, end - timedelta(days=span - 1))
+        span = (end - start).days + 1
+        count = set_dates(page, start, end)
+        if count > DELIVERY_SIZE and span > 1:
+            # Shrink by at least 1 day to guarantee termination.
+            span = min(span - 1, next_span(span, count))
+        elif count > DELIVERY_SIZE:
+            # Hard stop: a single day exceeds one delivery's 500-article ceiling.
+            raise SystemExit(f"{end} alone has {count} articles, more than one delivery holds.")
+        elif count < 0.6 * TARGET and start > floor and not widened:
+            # Widen at most once per range to avoid shrink/widen oscillation.
+            span = min(8 * span, next_span(span, count))
+            widened = True
+        else:
+            return start, count
+
+
+def confirm(page, source, start, end, count):
+    """Reload the results and check that Nexis itself holds these filters and this count."""
+    # Full reload verifies server-side filter state rather than stale client-side DOM.
+    found = refreshed(page, lambda: page.reload(wait_until="domcontentloaded"))
+    expected = {
+        f"Source Type: {SOURCE_TYPES[source]}",
+        "Source Language: English",
+        "Source Location: Europe",
+        f"Source Location: {UK}",
+        timeline_label(start, end),
+    }
+    shown = set(page.evaluate(CHIPS))
+    off = page.locator(DUPLICATES_OFF).first.locator(".la-Correct").count()
+    if shown != expected:
+        raise ValueError(f"Unexpected Nexis filters: {sorted(shown)}")
+    if not off:
+        raise ValueError("Nexis has not disabled duplicate grouping.")
+    if found != count:
+        raise ValueError(f"Nexis shows {found} articles, expected {count}.")
+
+
+def prepare_delivery(page, count, target, dry_run):
+    """Set up a ZIP of Word files. False means Nexis refused to open the dialog."""
+    dialog = page.locator("aside.gvs-dialog.delivery")
+    rows = dialog.locator("#SelectedRange:visible")
+    page.locator("button[data-action=downloadopt]:visible").first.click()
+    # offsetWidth verifies that #SelectedRange is visibly rendered in the dialog.
+    page.wait_for_function(
+        "text => [...document.querySelectorAll('#SelectedRange')].some(e => e.offsetWidth) "
+        "|| document.body.innerText.includes(text)",
+        arg=REFUSED,
+        timeout=120_000,
+    )
+    if not rows.count():
+        return False
+
+    dialog.locator("#DocumentsOnly").check()
+    rows.fill(f"1-{count}")
+    dialog.locator("#Docx").check()
+    dialog.locator("#SeparateFiles").check()
+    dialog.locator("#FileName").fill(target.stem)
+    if dry_run:
+        dialog.locator("button[data-action=cancel]:visible").last.click()
+    return True
+
+
+def deliver(page, downloads, target):
+    """Submit once. Only an explicit refusal is safe to retry."""
+    downloads.clear()
+    page.locator("aside.gvs-dialog.delivery button[data-action=download]").click()
+    deadline = time.time() + 30 * 60
+    while not downloads:
+        if REFUSED in page.inner_text("body"):
+            return False
+        if time.time() > deadline:
+            raise RuntimeError(f"Nexis did not send {target.name} within 30 minutes.")
+        page.wait_for_timeout(1000)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    downloads[0].save_as(target)
+    # Re-stamp after saving so the 30-min cooldown starts from completion.
+    STAMP.touch()
+    return True
+
+
+# Block execution
+############################################################
+
+
+def run(page, downloads, blocks, log, limit, dry_run):
+    """Work through the assigned blocks in order, newest dates first within each block."""
+    pending = 0 if dry_run else unlogged_deliveries()
+    used = refused = failures = 0
+    searched = False
+    while blocks:
+        block = blocks[0]
+        # Re-read logs each iteration so Dropbox-synced updates from teammates are seen.
+        rows = read_rows(log)
+        remaining = gaps(block, all_rows())
+        if not remaining:
+            blocks = blocks[1:]
+            searched = False
+            continue
+        # A stale Dropbox copy must never give this run extra deliveries.
+        used = max(used, len(delivered_today(rows)))
+        if not dry_run and used + pending >= limit:
+            return
+
+        # Pace deliveries with Playwright's timer so the browser event loop stays responsive.
+        ready = STAMP.stat().st_mtime + GAP if not dry_run and STAMP.exists() else 0
+        if ready > time.time():
+            print(f"Next delivery at {datetime.fromtimestamp(ready):%H:%M}.", flush=True)
+            while ready > time.time():
+                page.wait_for_timeout(10_000)
+            continue
+
+        floor, end = map(date.fromisoformat, remaining[0])
+        span = initial_span(rows, block["source"])
+
+        # Search, fit, verify, and deliver; reset browser state on transient UI/verification errors.
+        try:
+            if not searched:
+                search(page, block["source"])
+                searched = True
+            start, count = fit(page, end, floor, span)
+            confirm(page, block["source"], start, end, count)
+            name = f"{block['source']}/{start}_{end}.zip"
+            # Stamp before opening the dialog so even refused attempts respect GAP.
+            if count and not dry_run:
+                STAMP.write_text(str(pending))
+            accepted = not count or prepare_delivery(page, count, ROOT / name, dry_run)
+        except (PlaywrightError, ValueError) as exc:
+            failures += 1
+            if failures == 5:
+                raise
+            print(
+                f"Starting the search again after: {' '.join(str(exc).split())[:300]}", flush=True
+            )
+            searched = False
+            page.wait_for_timeout(120_000)
+            continue
+
+        failures = 0
+        if accepted and count and not dry_run:
+            # A click can succeed even if saving the ZIP or writing the log then fails.
+            STAMP.write_text(str(pending + 1))
+            accepted = deliver(page, downloads, ROOT / name)
+        if not accepted:
+            if not dry_run:
+                STAMP.write_text(str(pending))
+            refused += 1
+            searched = False
+            print(f"{datetime.now():%H:%M} Nexis refused the delivery request.", flush=True)
+            if refused > RETRIES or dry_run:
+                return
+            continue
+        if dry_run:
+            print(f"Dry run: {start} to {end} holds {count} articles. Nothing was downloaded.")
+            return
+
+        # Audit-log every range (zero-hit rows use empty zip) and fail-stop on count mismatch.
+        refused = 0
+        files = article_files(ROOT / name) if count else 0
+        with log.open("a", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file)
+            if not file.tell():
+                writer.writerow(FIELDS)
+            writer.writerow([block["source"], start, end, count, files, name if count else "",
+                             datetime.now().isoformat(timespec="seconds")])
+        if count:
+            used += 1
+            STAMP.write_text(str(pending))
+        print(f"{datetime.now():%H:%M} {start} to {end}: {files} articles.", flush=True)
+        if files != count:
+            print(f"Nexis counted {count} articles. Please tell Jacopo the dates and both counts.")
+            return
+
+
+# Main
+############################################################
+
+
+def main():
+    """Parse CLI flags, check daily quota, and execute the operator's assigned blocks."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--status", action="store_true", help="show what each person has left")
+    parser.add_argument("--dry-run", action="store_true", help="stop at the delivery dialog")
+    parser.add_argument(
+        "--deliveries",
+        type=int,
+        default=DAILY_DELIVERIES,
+        choices=range(1, DAILY_DELIVERIES + 1),
+        help="deliveries per day",
+    )
+    args = parser.parse_args()
+
+    blocks = read_rows(ROOT / "blocks.csv")
+    if not blocks:
+        parser.error(f"Missing or empty {ROOT / 'blocks.csv'}. Check your Dropbox link.")
+    if args.status:
+        return status(blocks)
+    name = runner_name(blocks)
+    log = ROOT / f"deliveries_{name}.csv"
+    before = delivered_today(read_rows(log))
+    if not args.dry_run and len(before) + unlogged_deliveries() >= args.deliveries:
+        return print("Today's delivery limit has been reached.")
+    assigned = [b for b in blocks if b["name"] == name]
+    rows = all_rows()
+    if not any(gaps(block, rows) for block in assigned):
+        return print(f"All dates assigned to {name} are complete.")
+
+    with sync_playwright() as play:
+        context = open_browser(play)
+        keep_awake()
+        downloads = []
+        # Capture downloads triggered from popup tabs as well as the main page.
+        context.on("page", lambda opened: opened.on("download", downloads.append))
+        page = context.pages[0]
+        page.on("download", downloads.append)
+        watch(page)
+        run(page, downloads, assigned, log, args.deliveries, args.dry_run)
+        context.close()
+    if args.dry_run:
+        return
+    # Slice past `before` to summarize only deliveries added during this run.
+    today = delivered_today(read_rows(log))[len(before) :]
+    print(f"Saved {sum(int(r['files']) for r in today):,} articles in {len(today)} deliveries.")
+
+
+if __name__ == "__main__":
+    main()

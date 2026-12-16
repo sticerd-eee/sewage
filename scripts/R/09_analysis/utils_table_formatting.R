@@ -1,8 +1,9 @@
 # ==============================================================================
 # Shared helper: regression table formatting
 # ==============================================================================
-# Centralizes modelsummary precision and the tabularray post-processing used by
-# the analysis scripts.
+# Centralizes modelsummary precision, the tabularray post-processing, the
+# spatial standard errors and the public-attention time effects used by the
+# analysis scripts.
 
 fmt_table <- modelsummary::fmt_decimal(3)
 
@@ -106,7 +107,83 @@ fit_tblr_latex <- function(latex,
     latex <- sub("note\\{\\}=\\{\\s*\\},", notes, latex)
   }
 
-  latex <- gsub("-0\\.000", "0.000", latex)
+  # Strip only rounded negative zero; preserve small negatives at higher precision.
+  latex <- gsub("-(0\\.0+)(?![0-9])", "\\1", latex, perl = TRUE)
 
   latex
+}
+
+# ------------------------------------------------------------------------------
+# Property-Level Inference
+# ------------------------------------------------------------------------------
+# Every regression estimated on individual transactions with coordinates
+# (hedonic cross-sections, upstream/downstream, long differences, repeat sales,
+# and the public-attention difference-in-differences, event-study and
+# lagged-attention regressions) reports Conley spatial standard errors with a
+# 1 km cutoff and fixest's uniform kernel, under which every pair of
+# observations within the cutoff gets full weight. So far only the hedonic and
+# public-attention scripts call it; upstream/downstream, long differences and
+# repeat sales have not been switched yet. The estimation data must
+# carry `latitude`/`longitude`, which conley() detects automatically. See
+# "Property-Level Inference" in CONCEPTS.md.
+
+SPATIAL_CONLEY_CUTOFF_KM <- 1
+
+spatial_vcov <- function() {
+  fixest::conley(cutoff = SPATIAL_CONLEY_CUTOFF_KM)
+}
+
+spatial_se_note <- function() {
+  paste0(
+    "Conley standard errors with a ", SPATIAL_CONLEY_CUTOFF_KM,
+    " km cutoff are reported in parentheses."
+  )
+}
+
+# ------------------------------------------------------------------------------
+# Public-Attention Time Effects
+# ------------------------------------------------------------------------------
+# SEWAGE_TIME_FE sets how time is absorbed: by year and calendar-quarter effects
+# (calendar_quarter, the default) or by one effect per dated quarter, held in the
+# `period` column (year_quarter). `area_year` marks specifications that already
+# contain an area x year effect, which nests year. See "Year-Quarter" and
+# "Calendar Quarter" in CONCEPTS.md.
+
+time_fe_setting <- function() {
+  setting <- Sys.getenv("SEWAGE_TIME_FE", unset = "calendar_quarter")
+  if (!setting %in% c("year_quarter", "calendar_quarter")) {
+    stop("SEWAGE_TIME_FE must be year_quarter or calendar_quarter.", call. = FALSE)
+  }
+  if (setting != "calendar_quarter" &&
+      grepl("Dropbox|CloudStorage",
+            normalizePath(here::here("output"), mustWork = FALSE))) {
+    stop("SEWAGE_TIME_FE = ", setting, " would write to the shared output folder. ",
+         "Run alternative time effects through ",
+         "scripts/R/09_analysis/run_tools/run_parallel.py.",
+         call. = FALSE)
+  }
+  setting
+}
+
+time_fe <- function(period = "qtr_id", area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return(period)
+  if (area_year) "quarter" else "year + quarter"
+}
+
+time_fe_label <- function(area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return("Year-quarter")
+  if (area_year) "Calendar quarter" else "Year + calendar quarter"
+}
+
+# Table-cell form of the label, stacked on two lines where it is long.
+time_fe_cell <- function(area_year = FALSE) {
+  if (time_fe_setting() == "calendar_quarter" && !area_year) {
+    return("\\shortstack{Year + \\\\ calendar quarter}")
+  }
+  time_fe_label(area_year)
+}
+
+time_fe_note <- function(area_year = FALSE) {
+  if (time_fe_setting() == "year_quarter") return("year-quarter fixed effects")
+  if (area_year) "calendar-quarter fixed effects" else "year and calendar-quarter fixed effects"
 }

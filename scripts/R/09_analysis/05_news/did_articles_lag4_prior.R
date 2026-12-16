@@ -1,8 +1,8 @@
 # ==============================================================================
-# News/Information DiD Analysis (4-Month Lagged Cumulative Article Count)
+# News/Information DiD Analysis (One-Quarter Lagged Cumulative Article Count)
 # ==============================================================================
 #
-# Purpose: Estimate whether cumulative media coverage (with a 4-month lag)
+# Purpose: Estimate whether cumulative media coverage (with a one-quarter lag)
 #          amplifies the capitalization of sewage spill exposure into house
 #          prices. The lag captures information available to buyers before
 #          they started their property search.
@@ -11,7 +11,7 @@
 # Date: 2026-01-09
 #
 # Inputs:
-#   - data/processed/lexis_nexis/search1_monthly.parquet - Monthly article counts
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet - Monthly article counts
 #   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
 #   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
 #   - data/processed/house_price.parquet - House sales transactions
@@ -27,7 +27,7 @@
 # 1. Configuration
 # ==============================================================================
 RAD <- 250L
-LAG_MONTHS <- 4L      # Number of months to lag the article count
+LAG_QUARTERS <- 1L    # Number of quarters to lag the article count
 
 
 # ==============================================================================
@@ -52,8 +52,11 @@ install_if_missing <- function(packages) {
 }
 install_if_missing(required_packages)
 
+source(here::here("scripts", "R", "utils", "district_utils.R"))
+
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"))
 
 
 # ==============================================================================
@@ -71,19 +74,15 @@ if (!dir.exists(output_dir)) {
 
 # 4.1 Load LexisNexis article counts and compute cumulative -----------------------
 cat("Loading LexisNexis article counts...\n")
-cat(sprintf("  Using %d-month lag for cumulative articles\n", LAG_MONTHS))
+cat(sprintf("  Using %d-quarter lag for cumulative articles\n", LAG_QUARTERS))
 
-articles <- arrow::read_parquet(
-  here::here("data", "processed", "lexis_nexis", "search1_monthly.parquet")
-) |>
-  filter(month_id >= 1, month_id <= 36) |>  # Jan 2021 - Dec 2023
-  arrange(month_id) |>
-  mutate(
-    cumulative_articles = cumsum(article_count),
-    log_cumulative_articles = log(cumulative_articles)
-  )
+articles <- load_quarterly_articles_data(
+  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+  end = as.Date("2023-12-01")
+)
+article_start_qtr_id <- min(articles$qtr_id)
 
-cat(sprintf("  Article counts: %d months\n", nrow(articles)))
+cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 cat(sprintf("  Cumulative range: %d to %d articles\n",
             min(articles$cumulative_articles),
             max(articles$cumulative_articles)))
@@ -118,16 +117,17 @@ sales <- import(
 
 cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 
-# 4.4 Merge and create sales analysis variables (with 4-month lag) ------------
+# 4.4 Merge and create sales analysis variables (with one-quarter lag) --------
 cat("Creating sales analysis dataset...\n")
 
 dat <- dat_cs_sales |>
   inner_join(sales, by = "house_id") |>
-  mutate(lagged_month_id = month_id - LAG_MONTHS) |>
-  filter(lagged_month_id >= 1) |>  # Exclude transactions without valid lag
+  add_calendar_quarter() |>
+  mutate(lagged_qtr_id = qtr_id - LAG_QUARTERS) |>
+  filter(lagged_qtr_id >= article_start_qtr_id) |>  # Exclude transactions without valid lag
   inner_join(
-    articles |> select(month_id, cumulative_articles, log_cumulative_articles),
-    by = c("lagged_month_id" = "month_id")
+    articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
+    by = c("lagged_qtr_id" = "qtr_id")
   ) |>
   mutate(log_price = log(price.y)) |>
   filter(
@@ -150,7 +150,7 @@ dat <- dat_cs_sales |>
   )
 
 cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
-cat(sprintf("  (Excluded transactions from first %d months of 2021)\n", LAG_MONTHS))
+cat(sprintf("  Transaction quarters: %d to %d\n", min(dat$qtr_id), max(dat$qtr_id)))
 cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
             mean(dat$spill_count_weekly_avg, na.rm = TRUE),
             sd(dat$spill_count_weekly_avg, na.rm = TRUE),
@@ -192,16 +192,17 @@ rentals <- import(
 
 cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
 
-# 4.7 Merge and create rental analysis variables (with 4-month lag) -----------
+# 4.7 Merge and create rental analysis variables (with one-quarter lag) -------
 cat("Creating rental analysis dataset...\n")
 
 dat_rental <- dat_cs_rentals |>
   inner_join(rentals, by = "rental_id") |>
-  mutate(lagged_month_id = month_id - LAG_MONTHS) |>
-  filter(lagged_month_id >= 1) |>  # Exclude transactions without valid lag
+  add_calendar_quarter() |>
+  mutate(lagged_qtr_id = qtr_id - LAG_QUARTERS) |>
+  filter(lagged_qtr_id >= article_start_qtr_id) |>  # Exclude transactions without valid lag
   inner_join(
-    articles |> select(month_id, cumulative_articles, log_cumulative_articles),
-    by = c("lagged_month_id" = "month_id")
+    articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
+    by = c("lagged_qtr_id" = "qtr_id")
   ) |>
   mutate(log_price = log(listing_price.y)) |>
   filter(
@@ -222,7 +223,7 @@ dat_rental <- dat_cs_rentals |>
   )
 
 cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
-cat(sprintf("  (Excluded transactions from first %d months of 2021)\n", LAG_MONTHS))
+cat(sprintf("  Transaction quarters: %d to %d\n", min(dat_rental$qtr_id), max(dat_rental$qtr_id)))
 cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
             mean(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
             sd(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
@@ -252,26 +253,26 @@ model_sale_1 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
               spill_count_weekly_avg:log_cumulative_articles,
   data = dat,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Sales Model 1 (no controls, no FE) estimated\n")
 
-# Model 2: LSOA + Quarter FE only
+# Model 2: LSOA + time FE only
 model_sale_2 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-              spill_count_weekly_avg:log_cumulative_articles | lsoa + qtr_id,
+              spill_count_weekly_avg:log_cumulative_articles | lsoa + .[time_fe()],
   data = dat,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Sales Model 2 (FE only) estimated\n")
 
-# Model 3: LSOA + Quarter FE + property controls
+# Model 3: LSOA + time FE + property controls
 model_sale_3 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
               spill_count_weekly_avg:log_cumulative_articles +
-              property_type + old_new + duration | lsoa + qtr_id,
+              property_type + old_new + duration | lsoa + .[time_fe()],
   data = dat,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Sales Model 3 (FE + controls) estimated\n")
 
@@ -282,30 +283,30 @@ model_rent_1 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
               spill_count_weekly_avg:log_cumulative_articles,
   data = dat_rental,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Rental Model 1 (no controls, no FE) estimated\n")
 
-# Model 5: LSOA + Quarter FE only
+# Model 5: LSOA + time FE only
 model_rent_2 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-              spill_count_weekly_avg:log_cumulative_articles | lsoa + qtr_id,
+              spill_count_weekly_avg:log_cumulative_articles | lsoa + .[time_fe()],
   data = dat_rental,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Rental Model 2 (FE only) estimated\n")
 
-# Model 6: LSOA + Quarter FE + property controls
+# Model 6: LSOA + time FE + property controls
 model_rent_3 <- fixest::feols(
   log_price ~ spill_count_weekly_avg + log_cumulative_articles +
               spill_count_weekly_avg:log_cumulative_articles +
-              property_type + bedrooms + bathrooms | lsoa + qtr_id,
+              property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
   data = dat_rental,
-  vcov = ~lsoa
+  vcov = spatial_vcov()
 )
 cat("  Rental Model 3 (FE + controls) estimated\n")
 
-cat("  Using LSOA-clustered SEs\n")
+cat("  Using Conley 1 km SEs\n")
 
 
 # ==============================================================================
@@ -316,7 +317,7 @@ cat("\nExporting regression table...\n")
 # Coefficient labels
 coef_labels <- c(
   "spill_count_weekly_avg" = "Spills per week (avg.)",
-  "log_cumulative_articles" = "Log cumulative articles (4-mo lag)",
+  "log_cumulative_articles" = "Log cumulative articles (1-qtr lag)",
   "spill_count_weekly_avg:log_cumulative_articles" = "{Spills per week (avg.) \\\\ $\\times$ Log cumulative articles}"
 )
 
@@ -332,13 +333,13 @@ add_rows <- tibble::tribble(
   ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
   "Property controls", "No", "No", "Yes", "No", "No", "Yes",
   "LSOA FE", "No", "Yes", "Yes", "No", "Yes", "Yes",
-  "Quarter FE", "No", "Yes", "Yes", "No", "Yes", "Yes"
+  paste(time_fe_label(), "FE"), "No", "Yes", "Yes", "No", "Yes", "Yes"
 )
 attr(add_rows, "position") <- "coef_end"
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} Dependent variables are log house price (cols 1-3) and log rental price (cols 4-6). Spills per week (avg.) measures the average number of spill events per week (12/24 count) recorded across all overflows within 250m from January 2021 to the transaction date. Log cumulative articles (4-month lag) is the natural log of the total number of UK news articles about sewage from January 2021 to 4 months before the transaction (LexisNexis). Standard errors clustered at the LSOA level in parentheses. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} Dependent variables are log house price (cols 1-3) and log rental price (cols 4-6). Spills per week (avg.) measures the average number of spill events per week (12/24 count) recorded across all overflows within 250m from January 2021 to the transaction date. Log cumulative articles (one-quarter lag) is the natural log of the total number of UK news articles about sewage from January 2021 to the end of the second quarter before the transaction quarter (LexisNexis). ", spatial_se_note(), " Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Set option to avoid siunitx wrapping
@@ -372,7 +373,7 @@ table_latex <- modelsummary::modelsummary(
   gof_map = gof_map,
   add_rows = add_rows,
   notes = " ",
-  title = "Effect of Sewage Spills on Property Values: 4-Month Lagged Log Cumulative Media Coverage"
+  title = "Effect of Sewage Spills on Property Values: One-Quarter Lagged Log Cumulative Media Coverage"
 )
 
 table_latex <- fit_tblr_latex(
