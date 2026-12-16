@@ -6,10 +6,9 @@ downloads on days you run the script. They use the same allowance.
 ## Before your first run
 
 1. Update your copy of the repository and make sure `uv` is installed.
-2. Check that `data` links to the shared Dropbox folder
-   ([README, step 3](../README.md#project-workspace-setup)).
-   On Windows, if the link is missing, open Command Prompt in the repository folder
-   and run `mklink /J data "<your Dropbox>\sewage\data"` with your Dropbox path.
+2. Check that `data` links to the shared Dropbox folder. If it does not, follow
+   [step 3 of the README](../README.md#project-workspace-setup), which has the
+   commands for Windows.
 3. Let Dropbox finish syncing. Check that your name is in
    `data/raw/lexis_nexis/candidate_articles/blocks.csv`. If it’s missing, tell Jacopo.
 
