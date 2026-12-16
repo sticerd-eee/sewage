@@ -1,12 +1,24 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%% This function solves for wages that clear the commuting market, given
-%%% workplace employment, residence employment, and bilateral commuting costs
-
-%%% This function has been adapted from the comegaoptC.m function 
-%%% in the ARSW2015-toolkit repository on Gabriel Ahlfeldt's github
+% solve_wages_old.m
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-function [wage, Ecprob] = solve_wages(resident_count, employment, commuting_costs)
+%%% DESCRIPTION: 
+% - This function solves for wages that clear the commuting market, given workplace employment, residence employment, and bilateral commuting costs
+
+%%% NOTES:
+    % this function has been adapted from the comegaoptC.m function in the ARSW2015-toolkit repository on Gabriel Ahlfeldt's github
+    % it has now been superseded by the solve_wages.m function in the helper_functions folder
+        % solve_wages.m does the same thing (when we set conPar = 1 below), but faster
+        % as a result, PLEASE REFER TO THIS NEWER VERSION
+
+
+% please contact j.mcloughlin1@lse.ac.uk with any issues
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+function [wage, Ecprob] = solve_wages_old(resident_count, employment, commuting_costs)
     % This program uses the following inputs
         % resident_count is a J x G matrix of resident counts for each workplace and group
         % employment is a J x G matrix of observed workplace employment for each workplace and group

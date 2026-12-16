@@ -1,6 +1,14 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%% This script executes our counterfactuals                            %%%
+%% counterfactuals.m
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-% do this once we have the baseline model ready
-% write a function then call it
+%%% DESCRIPTION:
+% - this script will do the counterfactuals
+
+%%% NOTES:
+    % to be started when the baseline model is ready
+
+% please contact j.mcloughlin1@lse.ac.uk with any issues
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
