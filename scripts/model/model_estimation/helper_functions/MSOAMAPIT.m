@@ -30,6 +30,7 @@ function RESULT = MSOAMAPIT(shapefile, places, variable, name, folder, filename,
 %       'Resolution'   output DPI                       (default 600)
 %       'FigureSize'   [left bottom width height] px    (default [100 100 800 1000])
 %       'JenksSample'  max obs used for Jenks breaks    (default 2000)
+%       'Note'         custom text at bottom of map      (default '')
 %       'Save'         write the PNG to disk            (default true)
 %
 %   Output
@@ -70,6 +71,7 @@ ip.addParameter('JenksSample',  2000);
 ip.addParameter('Subset',       []);   % codes to keep, or logical over the shapefile
 ip.addParameter('XLim',         []);   % axis limits in BNG metres (EPSG:27700)
 ip.addParameter('YLim',         []);
+ip.addParameter('Note',         '', @(x) ischar(x) || (isstring(x) && isscalar(x)));
 ip.addParameter('Save',         true, @(x) isscalar(x) && (islogical(x) || isnumeric(x)));
 ip.parse(varargin{:});
 opt = ip.Results;
@@ -233,6 +235,11 @@ set(hcb, 'Ticks', 0.5:1:K-0.5, 'TickLabels', tickLabels);
 set(get(hcb,'Title'), 'String', 'Value');
  
 if ~isempty(name), title(ax, name, 'Interpreter', 'none'); end
+if strlength(string(opt.Note)) > 0
+    annotation(fig, 'textbox', [0.05 0.01 0.9 0.06], ...
+        'String', char(opt.Note), 'EdgeColor', 'none', 'Interpreter', 'none', ...
+        'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle');
+end
  
 %% ------------------------------------------------------------------ save
 if doSave
