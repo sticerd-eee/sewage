@@ -20,8 +20,13 @@
     % plotting of wages and productivities may be unreliable as we may only identify their ratio
         % to be investigated
     % need to clean up the further plots section - make the plot nice and move the notes below it up to here
-
-
+    % when we rescale in logs, should we rescale to have mean 0 (i.e. subtract mean of log), or subtract the log of the mean?
+    % in the plotting, the low group looks like it has systematically lower amenities
+        % however, this is only because the lower deciles for the low group cover more land area than for the high group
+        % e.g. (from Codex) for composite amenities, the lowest decile is 11% of land for low vs 4% for high, and the highest decile is 39% for high vs 23% for low
+    % throughout this script, the ordering of MSOAs is given by the places vector (which we create)
+        % no operation ever reorders rows, so the ordering remains the same throughout the script
+        % however, there may be a better way to do this - look into it
 
 % please contact j.mcloughlin1@lse.ac.uk with any issues
 
@@ -268,27 +273,92 @@ prod_shifters = relemp.^(mu/(1-mu)) .* relwage.^(1/(1-mu));
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Extract fundamentals from amenities
 
-% for ARSW15:
+% to recover exogenous fundamental amenities, we use two parametrisations of amenities
+% - the one from Ahlfeldt et al (2015)
+% - the one from Redding and Sturm (2024)
 
-% read in land area
-% get residential density
-% get the sum term 
-% subtract it off the amenities
-% rescale (or just recover it in levels and do all this in levels, then get mean = 1? how do we do it in the solver? we demean in logs - maybe do the same here then)
 
-% for AA14:
+% first Ahlfeldt et al (2015):
 
-% subtract off beta*labour (CHECK this is right)
-log_exog_amenity = log_amenity + 0.3 .* squeeze(log(sum(resident_count, 2)));
+% read in land area, retaining only the MSOAs in the model (in the same order as places)
+land_area_file = 'data/raw/model_estimation/SAM_MSOA_DEC_2011_EW.csv';
+land_area_options = detectImportOptions(land_area_file);
+land_area_options.SelectedVariableNames = {'MSOA11CD', 'AREALHECT'};
+land_area_data = readtable(land_area_file, land_area_options);
+[found_land_area, land_area_rows] = ismember(places, string(land_area_data.MSOA11CD));
+if ~all(found_land_area)
+    error('Land area is missing for one or more model MSOAs.');
+end
+land_area = land_area_data.AREALHECT(land_area_rows);  % numeric vector in hectares
 
-% rescale
+% get residential density (residents per hectare)
+residential_density = sum(resident_count, 2) ./ land_area;
+
+% compute the spillover term, from ARSW's equation 21 (this is Omega_i ^ eta)
+% sum over all destinations the residential density, weighted by each destination's travel time from the origin
+rho = 0.7595;  % residential decay
+eta = 0.1553;  % residential elasticity
+omega = ( exp(-rho * travel_times_midday) * residential_density ) .^ eta;
+
+% subtract it off the amenities (matlab takes care of compatibility here)
+log_exog_amenity_ARSW = log_amenity - log(omega);
+
+% rescale to have mean 0
 for g = 1:G
-    log_exog_amenity(:, g) = log_exog_amenity(:, g) - mean(log_exog_amenity(:, g));
+    log_exog_amenity_ARSW(:, g) = log_exog_amenity_ARSW(:, g) - mean(log_exog_amenity_ARSW(:, g));
 end
 
-% export
 
-% for RS24? can we do this in a nice way?
+
+
+% now Redding and Sturm (2024):
+
+% in their equation 22, they parametrise recovered amenities as:
+% log B^g = alpha_1^g D + alpha_2^g log B_tilde + controls + FEs + fundamentals^g
+% (omitting location subscripts; g indexes group) with D = wartime destruction
+% they then parametrise B_tilde, the endogenous component of amenities, as a distance-weighted average of socioeconomic status in the output area and those surrounding
+% they define the socioeconomic index following Orford et al (2022) - see their Appendix G3
+
+% for our purposes, we can parametrise amenities analogously to them but with some simplification:
+% log B^g = beta_1^g log B_tilde + fundamentals
+% also, they find socioeconomic spillovers die out beyond 500m and don't include further distance bands, and for us the median MSOA is 3.04 km^2 (smallest = 0.295 km^2)
+% as such, it seems best to ignore spillovers here and just compute B_tilde as the own-location socioeconomic index
+% with this, we can begin the construction:
+
+% construct the local socioeconomic index for each MSOA, following RS24 and Orford et al (2022)
+% resident_count columns are high, mid and low; calculate group shares across all MSOAs
+group_totals = sum(resident_count, 1);
+group_shares = group_totals / sum(group_totals);
+
+% score each group at the midpoint of its position in the overall distribution
+score_low = 0.5 * group_shares(3);
+score_mid = group_shares(3) + 0.5 * group_shares(2);
+score_high = group_shares(3) + group_shares(2) + 0.5 * group_shares(1);
+
+% weight the scores by each MSOA's resident shares, then rescale the endpoints
+local_resident_shares = resident_count ./ sum(resident_count, 2);
+socioeconomic_index = (local_resident_shares * [score_high; score_mid; score_low]);
+
+% rescale the endpoints so all low = 0, all high = 1
+socioeconomic_index = (socioeconomic_index - score_low) / (score_high - score_low);
+
+% the next step is to take parameters from Redding and Sturm (2024)
+% this may be problematic for the following reasons:
+% - we are implicitly accounting for socioeconomic composition much further away than RS24, by using whole MSOAs
+% - their inversion for log amenities uses slightly different parameters and is in a slightly different model (they include commercial floorspace), so there may be different dispersion and so coefficients may not directly transfer
+% holding these constant, we can use the parameters from column (5) of table (5), for post-war neighbourhood effects
+% these are: 0.861 for H, 0.515 for M, 0.329 for L
+
+% now remove group-specific socioeconomic composition effects from log amenities
+% the logarithm is undefined when the index is zero or non-finite
+if any(isnan(socioeconomic_index) | isinf(socioeconomic_index) | socioeconomic_index <= 0)
+    error('Socioeconomic index must be finite and positive to compute log amenities.');
+end
+composition_elasticities_RS = [0.861, 0.515, 0.329];
+log_exog_amenity_RS = log_amenity - log(socioeconomic_index) * composition_elasticities_RS;
+
+% normalise log fundamentals to mean zero within each group
+log_exog_amenity_RS = log_exog_amenity_RS - mean(log_exog_amenity_RS, 1);
 
 
 
@@ -296,27 +366,99 @@ end
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Save recovered fundamental amenities
 
-% write the code to do this - make sure the MSOA labels are also included and correct
+% for each set of recovered amenities above, create a table with MSOA codes, and export to csv
+
+% first the composite amenities
+composite = table( ...
+    places, ...
+    log_amenity(:, 1), ...
+    log_amenity(:, 2), ...
+    log_amenity(:, 3), ...
+    'VariableNames', { ...
+        'msoa11cd', ...
+        'log_amenity_high', ...
+        'log_amenity_mid', ...
+        'log_amenity_low' ...
+    });
+
+% export them to csv
+writetable(composite, ...
+    'output/model_estimation/recovered_amenities/amenities_composite.csv');
+
+
+% now Ahlfeldt et al (2015)
+fundamentals_ARSW = table( ...
+    places, ...
+    log_exog_amenity_ARSW(:, 1), ...
+    log_exog_amenity_ARSW(:, 2), ...
+    log_exog_amenity_ARSW(:, 3), ...
+    'VariableNames', { ...
+        'msoa11cd', ...
+        'log_exog_amenity_high', ...
+        'log_exog_amenity_mid', ...
+        'log_exog_amenity_low' ...
+    });
+
+% write to csv
+writetable(fundamentals_ARSW, ...
+    'output/model_estimation/recovered_amenities/amenities_exogenous_ARSW.csv');
+
+
+
+% now Redding and Sturm (2024)
+fundamentals_RS = table( ...
+    places, ...
+    log_exog_amenity_RS(:, 1), ...
+    log_exog_amenity_RS(:, 2), ...
+    log_exog_amenity_RS(:, 3), ...
+    'VariableNames', { ...
+        'msoa11cd', ...
+        'log_exog_amenity_high', ...
+        'log_exog_amenity_mid', ...
+        'log_exog_amenity_low' ...
+    });
+
+% write to csv
+writetable(fundamentals_RS, ...
+    'output/model_estimation/recovered_amenities/amenities_exogenous_RS.csv');
+
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Map the amenities, productivities and other relevant quantities
 
-% these calls are commented out for now - uncomment to plot
+msoa_shapefile = 'data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp';
+map_folder = 'output/model_estimation/maps';
+group_names = {'high', 'mid', 'low'};
+amenity_map_note = 'Log amenities are normalised to mean zero within group.';
 
-% amenities
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 1), 'Log amenity index - high', 'output/model_estimation', 'log_amenity_high', 'EdgeColor', 'none', 'Colormap', parula(256));
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 2), 'Log amenity index - mid', 'output/model_estimation', 'log_amenity_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, log_amenity(:, 3), 'Log amenity index - low', 'output/model_estimation', 'log_amenity_low', 'EdgeColor', 'none', 'Colormap', parula(256));
+% composite and exogenous amenities under each specification, for each skill group
+for g = 1:G
+    MSOAMAPIT(msoa_shapefile, places, log_amenity(:, g), ...
+        sprintf('Log amenity index - %s', group_names{g}), ...
+        map_folder, sprintf('log_amenity_%s', group_names{g}), ...
+        'EdgeColor', 'none', 'Colormap', parula(256), 'Note', amenity_map_note);
+    MSOAMAPIT(msoa_shapefile, places, log_exog_amenity_ARSW(:, g), ...
+        sprintf('Log exogenous amenity (ARSW) - %s', group_names{g}), ...
+        map_folder, sprintf('log_exog_amenity_ARSW_%s', group_names{g}), ...
+        'EdgeColor', 'none', 'Colormap', parula(256), 'Note', amenity_map_note);
+    MSOAMAPIT(msoa_shapefile, places, log_exog_amenity_RS(:, g), ...
+        sprintf('Log exogenous amenity (RS) - %s', group_names{g}), ...
+        map_folder, sprintf('log_exog_amenity_RS_%s', group_names{g}), ...
+        'EdgeColor', 'none', 'Colormap', parula(256), 'Note', amenity_map_note);
+end
 
-% productivities
-% RESULT = MSOAMAPIT('MSOA_shapefile_2011\MSOA_2011_EW_BGC_V3.shp', places, productivities, 'Productivity', 'figures', 'productivities', 'EdgeColor', 'none', 'Colormap', parula(256));
+% productivity map (uncomment to plot)
+% MSOAMAPIT(msoa_shapefile, places, productivities, 'Productivity', ...
+%     map_folder, 'productivities', 'EdgeColor', 'none', 'Colormap', parula(256));
 
-% wages
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 1), 'Wage - high', 'output/model_estimation', 'wage_high', 'EdgeColor', 'none', 'Colormap', parula(256));
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 2), 'Wage - mid', 'output/model_estimation', 'wage_mid', 'EdgeColor', 'none', 'Colormap', parula(256));
-% RESULT = MSOAMAPIT('data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp', places, wage(:, 3), 'Wage - low', 'output/model_estimation', 'wage_low', 'EdgeColor', 'none', 'Colormap', parula(256));
-
+% wage map (uncomment to plot)
+% for g = 1:G
+%     MSOAMAPIT(msoa_shapefile, places, wage(:, g), ...
+%         sprintf('Wage - %s', group_names{g}), ...
+%         map_folder, sprintf('wage_%s', group_names{g}), ...
+%         'EdgeColor', 'none', 'Colormap', parula(256));
+% end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -325,11 +467,15 @@ end
 
 %% Further plots
 
+% NOTE - I've not been through these in a while
+% I will update them soon
+
 % first plot the imputed commuting flows from the model-implied wages, against the true commuting flows from the data
 % this serves as a diagnostic check of the model's ability to replicate the commuting flows in the data
 % we take only those routes with at least 10 imputed and observed commuters, to avoid the issue of the model predicting very small probabilities for routes that have a few commuters by chance in the data, which look miles off 45 degree line once logged
     % i.e. could be the case that the bulk of people are close to the 45 degree line, but just not pairs because so many have such a low commute probability
 keep = commuting_flows > 10 & imputed_commuting_flows > 10;    % keep only observations with positive conditional commuting probabilities in the model and in the data
+figure;
 binscatter(log10(commuting_flows(keep)), log10(imputed_commuting_flows(keep)));  % now plot, in logs
 hold on
 xlabel('log_{10} data'); ylabel('log_{10} model');

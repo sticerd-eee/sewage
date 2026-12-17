@@ -22,6 +22,7 @@
         % at the moment we normalise wages within group to have mean 1, and therefore implicitly assume they all have the same average wage
     % all MSOAs have positive employment and resident count, so we don't need to worry about cases where it isn't
         % if this changes, see the original code from Ahlfeldt github
+    % maybe best not to report wages if no convergence within our number of iterations - break and report an error instead
 
 
 % please contact j.mcloughlin1@lse.ac.uk with any issues
