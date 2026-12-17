@@ -101,7 +101,7 @@ tables work offline.
   for qualifying transactions and divide by the cell total. With no spatial
   FE the restriction is vacuous and the share is 100%.
 - Conley standard errors use a 1km cutoff (`spatial_vcov()`). Robust standard
-  errors are HC1. Location-by-time fixed effects that absorb the column's
-  location fixed effects are not estimated. District-by-time fixed effects
-  already absorb district fixed effects, so the page shows those runs under
-  District FE and leaves No location FE empty in those rows.
+  errors are HC1. All p-values use the t distribution with the degrees of
+  freedom fixest attaches to each variance estimate. An area-by-time
+  specification appears from the column of its own area onwards. In that
+  column the redundant location fixed effect is left out of the model.

@@ -237,9 +237,7 @@ function render() {{
     for (const [t, label] of TIMES) {{
       h += `<tr${{SEP.has(t) ? ' class="sep"' : ""}}><th scope="row">${{label}}</th>`;
       for (const l of LOCS) {{
-        // District x time already absorbs district FE, so the no-location-FE run is shown under District FE.
-        const lad = t.startsWith("LAD x");
-        const r = lad && l === "None" ? null : find(panel, lad && l === "LAD" ? "None" : l, t);
+        const r = find(panel, l, t);
         if (!r) {{ h += `<td class="na">—</td>`; continue; }}
         const index = SLIDE_SPECS.findIndex(([controls, loc, time]) => controls === ctl && loc === l && time === t);
         const head = index >= 0 ? " head" : "";

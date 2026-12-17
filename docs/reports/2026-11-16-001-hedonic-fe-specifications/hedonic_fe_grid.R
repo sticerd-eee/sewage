@@ -64,18 +64,18 @@ time_fe <- c(
 )
 loc_fe <- c("None" = "", "LAD" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
 
-# Location-by-time FEs that absorb the location FE are not estimated.
+# Place an area-by-time specification in the first column it absorbs,
+# omitting the redundant location effect from the model.
 skip <- function(ln, tn) {
-  (ln == "None" && tn == "MSOA x year-quarter") ||
-    (ln == "LAD" && (startsWith(tn, "LAD x") || tn == "MSOA x year-quarter"))
+  grepl(" x ", tn) && match(ln, names(loc_fe)) < match(sub(" x .*", "", tn), names(loc_fe))
 }
+loc_for <- function(ln, tn) if (startsWith(tn, paste0(ln, " x "))) "" else loc_fe[[ln]]
 fe_str <- function(l, t) {
   x <- c(l, t)
   x <- x[x != ""]
   if (length(x)) paste("|", paste(x, collapse = " + ")) else ""
 }
 v <- "spill_count_weekly_avg"
-pv <- function(b, s) 2 * pnorm(-abs(b / s))
 
 # Repeat transactions share a property ID. Keep each unmapped transaction
 # as a separate property, with IDs in a different namespace.
@@ -133,25 +133,20 @@ run_panel <- function(d, ctrl, label) {
   for (ctl in c(TRUE, FALSE)) for (ln in names(loc_fe)) for (tn in names(time_fe)) {
     if (skip(ln, tn)) next
     if (tn == "None") message(RAD, "m ", label, ", controls=", ctl, ", location=", ln)
-    fs <- fe_str(loc_fe[[ln]], time_fe[[tn]])
+    fs <- fe_str(loc_for(ln, tn), time_fe[[tn]])
     # Use the same non-FE controls for estimation and residualisation.
     terms <- c(if (ctl) ctrl, if (startsWith(tn, "Linear trend")) "trend")
     rhs <- paste(c(v, terms), collapse = " + ")
     controls <- if (length(terms)) paste(terms, collapse = " + ") else "1"
     m <- feols(as.formula(paste("log_price ~", rhs, fs)), d, vcov = spatial_vcov())
-    b <- unname(coef(m)[v])
-    ses <- c(
-      conley = unname(se(m)[v]),
-      robust = unname(se(summary(m, vcov = "hetero"))[v]),
-      msoa = unname(se(summary(m, cluster = ~msoa))[v]),
-      lsoa = unname(se(summary(m, cluster = ~lsoa))[v])
-    )
+    fits <- list(conley = m, robust = summary(m, vcov = "hetero"),
+                 msoa = summary(m, cluster = ~msoa), lsoa = summary(m, cluster = ~lsoa))
     out[[length(out) + 1]] <- data.frame(
-      panel = label, controls = ctl, location = ln, time = tn, n = nobs(m), coef = b,
-      se_conley = ses[["conley"]], p_conley = unname(pvalue(m)[v]),
-      se_robust = ses[["robust"]], p_robust = pv(b, ses[["robust"]]),
-      se_msoa = ses[["msoa"]], p_msoa = pv(b, ses[["msoa"]]),
-      se_lsoa = ses[["lsoa"]], p_lsoa = pv(b, ses[["lsoa"]]),
+      panel = label, controls = ctl, location = ln, time = tn, n = nobs(m), coef = unname(coef(m)[v]),
+      se_conley = unname(se(fits$conley)[v]), p_conley = unname(pvalue(fits$conley)[v]),
+      se_robust = unname(se(fits$robust)[v]), p_robust = unname(pvalue(fits$robust)[v]),
+      se_msoa = unname(se(fits$msoa)[v]), p_msoa = unname(pvalue(fits$msoa)[v]),
+      se_lsoa = unname(se(fits$lsoa)[v]), p_lsoa = unname(pvalue(fits$lsoa)[v]),
       variation_stats(m, d, controls, fs)
     )
   }

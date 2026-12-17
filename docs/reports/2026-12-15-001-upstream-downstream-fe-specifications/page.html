@@ -210,11 +210,8 @@ function render(section) {
       const label = time.replaceAll("LAD","District").replaceAll(" x "," × ").replace(" + "," +<br>");
       html += `<tr class="${sep ? "sep" : ""}"><th scope="row">${label}</th>`;
       for (const loc of LOCS) {
-        // District-by-time effects already absorb district effects.
-        const district = time.startsWith("LAD x");
-        const omit = district && loc==="None" || time==="MSOA x year-quarter" && ["None","LAD"].includes(loc);
-        if (omit) { html += '<td class="na">—</td>'; continue; }
-        const estimates = terms.map(term => find(district && loc==="LAD" ? "None" : loc,time,term));
+        const estimates = terms.map(term => find(loc,time,term));
+        if (!estimates[0]) { html += '<td class="na">—</td>'; continue; }
         lookup.push(estimates);
         const index = SLIDES.findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
         const marker = index < 0 ? "" : `<span class="n">(${index+(panel==="Sales"?1:7)})</span>`;

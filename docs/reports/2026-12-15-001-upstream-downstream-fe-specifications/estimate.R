@@ -15,11 +15,12 @@ time_fe <- c(
 )
 loc_fe <- c("None" = "", "LAD" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
 
-# Location-by-time FEs that absorb the location FE are not estimated.
+# Place an area-by-time specification in the first column it absorbs,
+# omitting the redundant location effect from the model.
 skip <- function(ln, tn) {
-  (ln == "None" && tn == "MSOA x year-quarter") ||
-    (ln == "LAD" && (startsWith(tn, "LAD x") || tn == "MSOA x year-quarter"))
+  grepl(" x ", tn) && match(ln, names(loc_fe)) < match(sub(" x .*", "", tn), names(loc_fe))
 }
+loc_for <- function(ln, tn) if (startsWith(tn, paste0(ln, " x "))) "" else loc_fe[[ln]]
 fe_str <- function(l, t) {
   x <- c(l, t)
   x <- x[x != ""]
@@ -75,7 +76,7 @@ estimate <- function(d, panel, key, ctl, ln, tn) {
   terms <- if (bins) paste0(c("up", "down"), rep(1:4, each = 2)) else c("up", "down")
   rhs <- c(terms, if (startsWith(key, "nearest")) c("dist_up", "dist_down"),
            if (ctl) controls[[panel]], if (startsWith(tn, "Linear trend")) "trend")
-  fs <- fe_str(loc_fe[[ln]], time_fe[[tn]])
+  fs <- fe_str(loc_for(ln, tn), time_fe[[tn]])
   fml <- as.formula(paste("log_price ~", paste(rhs, collapse = " + "), fs))
   conley_adjusted <- FALSE
   m <- withCallingHandlers(
