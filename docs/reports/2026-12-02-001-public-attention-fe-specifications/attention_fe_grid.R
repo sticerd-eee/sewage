@@ -48,8 +48,9 @@ load_repeat <- function() {
   panel <- env$attention_repeat_panel_env
   comparison <- list(near_min = 0L, near_max = radius, far_min = 1000L, far_max = 2000L)
   # Prune after selecting the bands. The pipeline's published counts apply only at 500 m.
-  d <- env$prune_attention_repeat_sample(env$load_attention_repeat_panel(market, comparison))
-  if (radius == 500L) env$check_attention_repeat_sample(d, env$CONFIG$samples[[market]])
+  d <- env$load_attention_repeat_panel(market, comparison)
+  d <- if (market == "sales") env$build_recent_sales_sample(d) else env$prune_attention_repeat_sample(d)
+  if (radius == 500L) env$check_attention_repeat_sample(d, if (market == "sales") "sales_recent" else "rentals")
   peak <- panel$date_year_quarter(env$CONFIG$peak_month)
   d[, `:=`(lad = sub(" [0-9]{3}[A-Z]$", "", lsoa), cq = quarter(date), cm = month(date),
            ym = year * 12L + month(date), yq = year_quarter, trend = (year_quarter - peak) / 4,

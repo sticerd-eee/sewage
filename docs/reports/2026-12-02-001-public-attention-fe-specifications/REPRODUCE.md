@@ -67,8 +67,10 @@ python3 "$report/build_page.py"
   `data/processed/repeated_transactions/repeated_<market>.parquet`.
   Each transaction outside that mapping counts as a separate property.
 - Within properties, use the long-run repeat panel and sample restrictions
-  in `attention_repeat_sample_utils.R` for sales in 1995–2024 and rentals
-  in 2014–2023. Rebuild the panel for each radius, then prune with property,
+  in `attention_repeat_sample_utils.R` for sales in 2014–2024 and rentals
+  in 2014–2023. Sales follow its `sales_recent` sample, which keeps
+  properties sold at least twice from 2014 whether or not earlier sales
+  enter the fit. Rebuild the panel for each radius, then prune with property,
   year-quarter, MSOA × year and property type × year-quarter effects.
   Check the pipeline's original property and observation counts at 500 m.
   Individual fits can lose further singletons.
