@@ -1,5 +1,5 @@
-# Hedonic regressions of log price on to-date weekly spill exposure (250m)
-# across location FE x time FE x property characteristics, with four SE types
+# Hedonic regressions of log price on to-date weekly spill exposure
+# across location FE x time controls x property characteristics, with four SE types
 # and the distribution of identifying variation in spill exposure.
 
 suppressPackageStartupMessages({
@@ -7,8 +7,15 @@ suppressPackageStartupMessages({
 })
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
-RAD <- 250L
-OUT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "results", "fe_grid.json")
+args <- commandArgs(trailingOnly = TRUE)
+if (!length(args)) args <- "250"
+if (length(args) != 1L || !args %in% c("250", "500", "1000")) {
+  stop("Supply one radius in metres (250, 500 or 1000).")
+}
+RAD <- as.integer(args)
+# Other diagnostics read the original 250 m grid by name.
+filename <- if (RAD == 250L) "fe_grid.json" else paste0("fe_grid_", RAD, "m.json")
+OUT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "results", filename)
 
 sales <- import(here("data", "processed", "house_price.parquet"), trust = TRUE) |>
   select(house_id, price, qtr_id, month_id, lsoa, msoa, property_type, old_new, duration, latitude, longitude) |>
@@ -32,6 +39,7 @@ prep <- function(d) {
   mutate(d,
     lad = sub(" [0-9]{3}[A-Z]$", "", lsoa),
     year = 2021L + (qtr_id - 1L) %/% 4L,
+    trend = (qtr_id - 1L) / 4,
     yq = qtr_id, ym = month_id,
     cq = (qtr_id - 1L) %% 4L + 1L, cm = (month_id - 1L) %% 12L + 1L
   )
@@ -50,7 +58,8 @@ dr <- pr |>
   prep()
 
 time_fe <- c(
-  "None" = "", "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
+  "None" = "", "Linear trend" = "", "Linear trend + calendar quarter" = "cq",
+  "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
   "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
   "LAD x year" = "lad^year", "LAD x year-quarter" = "lad^yq", "LAD x year-month" = "lad^ym",
   "LAD x year + calendar quarter" = "lad^year + cq",
@@ -128,8 +137,12 @@ run_panel <- function(d, ctrl, label) {
   out <- list()
   for (ctl in c(TRUE, FALSE)) for (ln in names(loc_fe)) for (tn in names(time_fe)) {
     if (skip(ln, tn)) next
+    if (tn == "None") message(RAD, "m ", label, ", controls=", ctl, ", location=", ln)
     fs <- fe_str(loc_fe[[ln]], time_fe[[tn]])
-    rhs <- if (ctl) paste(v, "+", ctrl) else v
+    # Use the same non-FE controls for estimation and residualisation.
+    terms <- c(if (ctl) ctrl, if (startsWith(tn, "Linear trend")) "trend")
+    rhs <- paste(c(v, terms), collapse = " + ")
+    controls <- if (length(terms)) paste(terms, collapse = " + ") else "1"
     m <- feols(as.formula(paste("log_price ~", rhs, fs)), d, vcov = spatial_vcov())
     b <- unname(coef(m)[v])
     ses <- c(
@@ -144,7 +157,7 @@ run_panel <- function(d, ctrl, label) {
       se_robust = ses[["robust"]], p_robust = pv(b, ses[["robust"]]),
       se_msoa = ses[["msoa"]], p_msoa = pv(b, ses[["msoa"]]),
       se_lsoa = ses[["lsoa"]], p_lsoa = pv(b, ses[["lsoa"]]),
-      variation_stats(m, d, if (ctl) ctrl else "1", fs)
+      variation_stats(m, d, controls, fs)
     )
   }
   do.call(rbind, out)
