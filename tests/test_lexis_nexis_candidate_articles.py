@@ -212,6 +212,13 @@ class ExportFailures(unittest.TestCase):
         failures = downloader.read_rows(self.root / "failed_articles_jacopo.csv")
         self.assertEqual([r["title"] for r in failures], ["A", "B"])
 
+    def test_a_list_cut_short_still_counts_its_failures(self):
+        note = "This document was truncated here because it was created in the Evaluation Mode."
+        self.export(["Documents (1)", "1. Saved", note])
+        self.assertEqual(downloader.documented_failures(self.row), [downloader.UNKNOWN] * 2)
+        self.export(["Documents (2)", "1. Saved", note])
+        self.assertFalse(downloader.complete(self.row))
+
     def test_reject_inconsistent_or_unreadable_exports(self):
         for lines in [
             ["Documents (1)", "1. Saved"],

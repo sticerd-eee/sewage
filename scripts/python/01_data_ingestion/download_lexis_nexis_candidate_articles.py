@@ -92,6 +92,9 @@ FIRST_SPAN = 60  # Initial lookback window in days
 REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
 # Logged runs fit a quota that resets at midnight, not a rolling 24 hours.
 DONE = "Today's deliveries are done. You can run again after midnight."
+# Nexis sometimes cuts its document list short, losing the failed titles.
+TRUNCATED = "This document was truncated"
+UNKNOWN = "Unknown title (Nexis cut its document list short)"
 
 # LexisNexis DOM selectors and browser JS helpers
 # The exact News counter loads after the page. A missing badge is never zero.
@@ -154,6 +157,8 @@ def documented_failures(row):
                   for p in xml.findall(".//{*}p")]
     lines = [p for p in paragraphs if p]
     headers = [p for p in lines if re.fullmatch(r"(?:Failed )?Documents \(\d+\)", p)]
+    if headers == [f"Documents ({files})"] and lines[-1].startswith(TRUNCATED):
+        return [UNKNOWN] * (hits - files)
     if headers != [f"Documents ({files})", f"Failed Documents ({hits - files})"]:
         return []
     split = lines.index(headers[1])

@@ -37,7 +37,8 @@ The files and progress logs go straight to Dropbox. Please leave them where they
 - **Nexis reports failed documents?** When the ZIP's document list accounts for
   every result, the script marks the dates complete and continues. It records
   missing titles and their source, dates and ZIP in `failed_articles_<name>.csv`
-  for later recovery. Normal runs also check previous short deliveries and log
+  for later recovery. If Nexis cuts the list short, the failures are logged with
+  an unknown title. Normal runs also check previous short deliveries and log
   their failures. Leave the ZIPs in place. Repeated attempts count towards the
   daily limit, but the saved articles count only once in `--status`.
 
