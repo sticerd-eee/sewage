@@ -28,7 +28,8 @@ uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_ar
    the script’s browser window open.
 
 Long pauses are normal. The script makes up to five downloads of up to 500 articles
-each, at least 30 minutes apart. It closes the browser and prints a total when done.
+each, at least 30 minutes apart. A run that carries on past midnight starts the next
+day's five. It closes the browser and prints a total when done.
 The files and progress logs go straight to Dropbox. Please leave them where they are.
 
 ## If something goes wrong
@@ -40,8 +41,12 @@ The files and progress logs go straight to Dropbox. Please leave them where they
   their failures. Leave the ZIPs in place. Repeated attempts count towards the
   daily limit, but the saved articles count only once in `--status`.
 
+- **Lost connection?** The script waits and searches again, for up to two hours.
+- **A download never arrived?** After 30 minutes the script counts the request as one
+  of the day's five and carries on after the usual wait.
 - **Interrupted?** Once the script has stopped, run the same command again. It skips
   completed dates and may wait before resuming. An interrupted request can use a slot.
+- **Nexis says searches are throttled?** The script stops. Try again tomorrow.
 - **Nexis refused a request?** Let the script retry. If it stops after repeated
   refusals, try again tomorrow.
 - **Counts disagree, a single day exceeds 500 articles, or an error keeps coming back?**

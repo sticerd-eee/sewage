@@ -77,15 +77,17 @@ ROOT = here("data/raw/lexis_nexis/candidate_articles")
 BROWSER = Path.home() / ".lexis_nexis_browser"
 STAMP = BROWSER / "last_delivery"
 FIELDS = ["source", "start", "end", "hits", "files", "zip", "downloaded_at"]
-# A run that passes midnight keeps counting against the day it started.
-TODAY = date.today().isoformat()
 
 # Delivery quota, pacing, and span sizing
 DELIVERY_SIZE = 500  # Max articles per Nexis delivery
 DAILY_DELIVERIES = 5
 GAP = 30 * 60  # Seconds between deliveries (30 min)
 RETRIES = 2
-TARGET = 470  # Target articles per range (headroom below DELIVERY_SIZE)
+STALL = 30 * 60  # Seconds to wait for a requested ZIP
+RETRY_WAITS = [2, 4, 8, 16, 30, 30, 30]  # Minutes after each consecutive search failure
+TARGET = 495  # Articles a range is sized to hold
+ENOUGH = 490  # Stop searching once a range holds this many
+FIT_TRIES = 5  # Date ranges tried per delivery once one fits
 FIRST_SPAN = 60  # Initial lookback window in days
 REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
 
@@ -218,17 +220,21 @@ def gaps(block, rows):
     return found
 
 
+def today():
+    return date.today().isoformat()
+
+
 def delivered_today(rows):
-    """Return ZIP-backed deliveries logged on or after TODAY."""
-    # Zero-hit audit rows have an empty zip (no quota used); >= TODAY includes past-midnight rows.
-    return [r for r in rows if r["zip"] and r["downloaded_at"][:10] >= TODAY]
+    """Return ZIP-backed deliveries logged today."""
+    # Zero-hit audit rows have an empty zip (no quota used).
+    return [r for r in rows if r["zip"] and r["downloaded_at"][:10] == today()]
 
 
 def unlogged_deliveries():
     """Count today's requests interrupted between submission and logging."""
     if not STAMP.exists():
         return 0
-    if datetime.fromtimestamp(STAMP.stat().st_mtime).date().isoformat() < TODAY:
+    if datetime.fromtimestamp(STAMP.stat().st_mtime).date().isoformat() != today():
         return 0
     return int(STAMP.read_text() or 0)
 
@@ -406,6 +412,8 @@ def search(page, source):
     try:
         box.wait_for(timeout=20_000)
     except PlaywrightTimeout:
+        if "throttled" in page.url:
+            raise
         print("Sign in to LSE in the browser window.", flush=True)
         box.wait_for(timeout=15 * 60 * 1000)
     settle(page)
@@ -472,25 +480,41 @@ def set_dates(page, start, end):
     return count
 
 
+def next_guess(fits, over):
+    """Span to try next, between the longest (span, count) that fits and the shortest that does not."""
+    if not over:
+        return max(fits[0] + 1, min(8 * fits[0], next_span(*fits)))
+    if not fits[0]:
+        return min(over[0] - 1, next_span(*over))
+    # Size the step from the density of the days between the two ranges.
+    per_day = (over[1] - fits[1]) / (over[0] - fits[0])
+    return min(over[0] - 1, max(fits[0] + 1, fits[0] + int((TARGET - fits[1]) / per_day)))
+
+
 def fit(page, end, floor, span):
-    """Find a range ending on `end` that fits in one delivery."""
-    widened = False
+    """Find the longest range ending on `end` that fits in one delivery, in a few tries."""
+    limit = (end - floor).days + 1
+    fits, over = (0, 0), None
+    tries = 0
     while True:
-        start = max(floor, end - timedelta(days=span - 1))
-        span = (end - start).days + 1
-        count = set_dates(page, start, end)
-        if count > DELIVERY_SIZE and span > 1:
-            # Shrink by at least 1 day to guarantee termination.
-            span = min(span - 1, next_span(span, count))
-        elif count > DELIVERY_SIZE:
-            # Hard stop: a single day exceeds one delivery's 500-article ceiling.
+        span = min(span, limit)
+        count = set_dates(page, end - timedelta(days=span - 1), end)
+        # Growing towards a sparse floor ends by itself, so only narrowing counts.
+        tries += over is not None
+        if count <= DELIVERY_SIZE:
+            fits = max(fits, (span, count))
+        elif span == 1:
             raise SystemExit(f"{end} alone has {count} articles, more than one delivery holds.")
-        elif count < 0.6 * TARGET and start > floor and not widened:
-            # Widen at most once per range to avoid shrink/widen oscillation.
-            span = min(8 * span, next_span(span, count))
-            widened = True
         else:
-            return start, count
+            over = min(over or (span, count), (span, count))
+        if fits[0] and (fits[1] >= ENOUGH or fits[0] == limit or tries >= FIT_TRIES
+                        or over and over[0] == fits[0] + 1):
+            break
+        span = next_guess(fits, over)
+    start = end - timedelta(days=fits[0] - 1)
+    if span != fits[0]:
+        set_dates(page, start, end)
+    return start, fits[1]
 
 
 def confirm(page, source, start, end, count):
@@ -543,12 +567,12 @@ def deliver(page, downloads, target):
     """Submit once. Only an explicit refusal is safe to retry."""
     downloads.clear()
     page.locator("aside.gvs-dialog.delivery button[data-action=download]").click()
-    deadline = time.time() + 30 * 60
+    deadline = time.time() + STALL
     while not downloads:
         if REFUSED in page.inner_text("body"):
             return False
         if time.time() > deadline:
-            raise RuntimeError(f"Nexis did not send {target.name} within 30 minutes.")
+            raise TimeoutError(f"Nexis did not send {target.name} within {STALL // 60} minutes.")
         page.wait_for_timeout(1000)
     target.parent.mkdir(parents=True, exist_ok=True)
     downloads[0].save_as(target)
@@ -563,9 +587,9 @@ def deliver(page, downloads, target):
 
 def run(page, downloads, blocks, log, limit, dry_run):
     """Work through the assigned blocks in order, newest dates first within each block."""
-    pending = 0 if dry_run else unlogged_deliveries()
-    used = refused = failures = 0
+    refused = failures = 0
     searched = False
+    day = None
     while blocks:
         block = blocks[0]
         # Re-read logs each iteration so Dropbox-synced updates from teammates are seen.
@@ -575,6 +599,10 @@ def run(page, downloads, blocks, log, limit, dry_run):
             blocks = blocks[1:]
             searched = False
             continue
+        if day != today():
+            # After midnight this run's earlier requests belong to the previous day.
+            pending = 0 if dry_run or day else unlogged_deliveries()
+            day, used = today(), 0
         # A stale Dropbox copy must never give this run extra deliveries.
         used = max(used, len(delivered_today(rows)))
         if not dry_run and used + pending >= limit:
@@ -604,21 +632,39 @@ def run(page, downloads, blocks, log, limit, dry_run):
                 STAMP.write_text(str(pending))
             accepted = not count or prepare_delivery(page, count, ROOT / name, dry_run)
         except (PlaywrightError, ValueError) as exc:
-            failures += 1
-            if failures == 5:
+            if "throttled" in page.url:
+                print("Nexis is throttling searches. Please run again tomorrow.", flush=True)
+                return
+            if failures == len(RETRY_WAITS):
                 raise
+            wait = RETRY_WAITS[failures]
+            failures += 1
             print(
-                f"Starting the search again after: {' '.join(str(exc).split())[:300]}", flush=True
+                f"{datetime.now():%H:%M} Starting the search again in {wait} minutes after: "
+                f"{' '.join(str(exc).split())[:300]}",
+                flush=True,
             )
             searched = False
-            page.wait_for_timeout(120_000)
+            page.wait_for_timeout(wait * 60_000)
             continue
 
         failures = 0
+        if day != today():
+            # Keep each request on the day it is counted against.
+            searched = False
+            continue
         if accepted and count and not dry_run:
             # A click can succeed even if saving the ZIP or writing the log then fails.
             STAMP.write_text(str(pending + 1))
-            accepted = deliver(page, downloads, ROOT / name)
+            try:
+                accepted = deliver(page, downloads, ROOT / name)
+            except TimeoutError as exc:
+                # Nexis may have counted the request, so keep its slot and wait a full gap.
+                pending += 1
+                STAMP.touch()
+                searched = False
+                print(f"{datetime.now():%H:%M} {exc} Its slot still counts.", flush=True)
+                continue
         if not accepted:
             if not dry_run:
                 STAMP.write_text(str(pending))
@@ -687,8 +733,7 @@ def main():
             if titles := documented_failures(row):
                 record_failures(log, row, titles)
                 print(f"{row['start']} to {row['end']} complete with {len(titles)} logged export failures.")
-    before = delivered_today(history)
-    if not args.dry_run and len(before) + unlogged_deliveries() >= args.deliveries:
+    if not args.dry_run and len(delivered_today(history)) + unlogged_deliveries() >= args.deliveries:
         return print("Today's delivery limit has been reached.")
     assigned = [b for b in blocks if b["name"] == name]
     rows = all_rows()
@@ -708,9 +753,9 @@ def main():
         context.close()
     if args.dry_run:
         return
-    # Slice past `before` to summarize only deliveries added during this run.
-    today = delivered_today(read_rows(log))[len(before) :]
-    print(f"Saved {sum(int(r['files']) for r in latest_ranges(today)):,} articles in {len(today)} deliveries.")
+    # Slice past `history` to summarize only deliveries added during this run.
+    added = [r for r in read_rows(log)[len(history) :] if r["zip"]]
+    print(f"Saved {sum(int(r['files']) for r in latest_ranges(added)):,} articles in {len(added)} deliveries.")
 
 
 if __name__ == "__main__":

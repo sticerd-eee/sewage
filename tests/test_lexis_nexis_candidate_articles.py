@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Offline unit tests for LexisNexis candidate article download helpers.
 
-Covers resume gaps, daily delivery quota, adaptive span sizing,
+Covers resume gaps, daily delivery quota, range fitting, recovery,
 timeline chip parsing, and ZIP article counting (use --dry-run for live UI).
 Run with: uv run python tests/test_lexis_nexis_candidate_articles.py
 """
 
 import importlib.util
 import io
+import random
 import tempfile
 import unittest
 import zipfile
@@ -74,17 +75,17 @@ class Resume(unittest.TestCase):
         self.assertEqual(downloader.gaps(BLOCK, [row("2026-01-01", "2026-12-10", 9, 9)]), [])
 
     def test_only_saved_zips_count_towards_today(self):
-        # Excludes zero-hit rows (empty zip) and prior days; includes past-midnight rows.
-        now = datetime.fromisoformat(downloader.TODAY)
-        after_midnight = (now + timedelta(days=1)).isoformat()
+        # Excludes zero-hit rows (empty zip) and other days.
+        now = datetime.fromisoformat(downloader.today())
+        tomorrow = (now + timedelta(days=1)).isoformat()
         yesterday = (now - timedelta(days=1)).isoformat()
         rows = [
             row("2026-10-01", "2026-12-10", 480, 480, when=now.isoformat()),
             row("2026-09-01", "2026-09-30", 0, 0, when=now.isoformat()),
             row("2026-08-01", "2026-08-31", 300, 300, when=yesterday),
-            row("2026-07-01", "2026-07-31", 200, 200, when=after_midnight),
+            row("2026-07-01", "2026-07-31", 200, 200, when=tomorrow),
         ]
-        self.assertEqual(downloader.delivered_today(rows), [rows[0], rows[3]])
+        self.assertEqual(downloader.delivered_today(rows), [rows[0]])
 
 
 # Range sizing, timeline, and archive tests
@@ -95,10 +96,10 @@ class Ranges(unittest.TestCase):
     """Tests for adaptive span sizing, timeline chip parsing, and ZIP counting."""
 
     def test_next_span_aims_at_the_target(self):
-        self.assertEqual(downloader.next_span(60, 940), 30)
-        self.assertEqual(downloader.next_span(60, 235), 120)
-        # Count=0 is floored at 30 inside next_span -> 10 * 470 // 30 = 156.
-        self.assertEqual(downloader.next_span(10, 0), 156)
+        self.assertEqual(downloader.next_span(60, 990), 30)
+        self.assertEqual(downloader.next_span(60, 247), 120)
+        # Count=0 is floored at 30 inside next_span -> 10 * 495 // 30 = 165.
+        self.assertEqual(downloader.next_span(10, 0), 165)
         self.assertEqual(downloader.next_span(1, 5000), 1)
 
     def test_timeline_label_round_trip(self):
@@ -117,6 +118,33 @@ class Ranges(unittest.TestCase):
             self.assertEqual(downloader.fit(None, end, end - timedelta(days=1), 2), (end, 500))
             with self.assertRaisesRegex(SystemExit, "alone has 501"):
                 downloader.fit(None, end, end, 1)
+
+    def test_fit_fills_each_delivery_and_ends_on_the_range_it_returns(self):
+        end = date(2026, 12, 10)
+        for seed in range(300):
+            rng = random.Random(seed)
+            rate = rng.choice([0.5, 3, 12, 40])
+            daily = [rng.randint(0, int(2 * rate)) for _ in range(400)]
+            floor = end - timedelta(days=rng.randint(0, 399))
+            calls = []
+
+            def count(page, start, last):
+                calls.append(start)
+                return sum(daily[: (last - start).days + 1])
+
+            with patch.object(downloader, "set_dates", side_effect=count):
+                start, found = downloader.fit(None, end, floor, rng.randint(1, 200))
+            span = (end - start).days + 1
+            self.assertEqual(calls[-1], start)
+            self.assertEqual(found, sum(daily[:span]))
+            self.assertLessEqual(found, downloader.DELIVERY_SIZE)
+            self.assertGreaterEqual(start, floor)
+            self.assertTrue(
+                found >= downloader.ENOUGH
+                or start == floor
+                or sum(daily[: span + 1]) > downloader.DELIVERY_SIZE
+                or len(set(calls)) >= downloader.FIT_TRIES
+            )
 
     def test_article_files_skips_the_document_list(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -175,7 +203,7 @@ class ExportFailures(unittest.TestCase):
         log = self.root / "deliveries_jacopo.csv"
         line = ",".join(self.row.values()) + "\n"
         log.write_text(",".join(downloader.FIELDS) + "\n" + line * 2)
-        with patch.object(downloader, "TODAY", "2026-12-11"):
+        with patch.object(downloader, "today", return_value="2026-12-11"):
             self.assertEqual(len(downloader.delivered_today(downloader.read_rows(log))), 2)
         self.assertEqual(len(downloader.all_rows()), 1)
         self.assertEqual(downloader.gaps(BLOCK, downloader.all_rows()), [])
@@ -206,14 +234,16 @@ class Deliveries(unittest.TestCase):
         self.stamp = root / "last_delivery"
         self.enterContext(patch.multiple(downloader, ROOT=root, BROWSER=root, STAMP=self.stamp))
         self.output = self.enterContext(patch("builtins.print"))
-        self.enterContext(patch.object(downloader, "search"))
+        self.search = self.enterContext(patch.object(downloader, "search"))
         self.confirm = self.enterContext(patch.object(downloader, "confirm"))
         self.count = self.enterContext(patch.object(downloader, "set_dates", return_value=500))
         self.files = self.enterContext(patch.object(downloader, "article_files", return_value=500))
         self.prepare = self.enterContext(patch.object(downloader, "prepare_delivery"))
         self.prepare.return_value = True
         self.send = self.enterContext(patch.object(downloader, "deliver", return_value=True))
-        self.page = Mock()
+        self.page = Mock(url=downloader.HOME)
+        # The simulated clock must not move the calendar day.
+        self.enterContext(patch.object(downloader, "today", return_value=downloader.today()))
         self.clock = self.enterContext(patch.object(downloader.time, "time", return_value=0))
         self.page.wait_for_timeout.side_effect = self.end_wait
 
@@ -283,6 +313,59 @@ class Deliveries(unittest.TestCase):
         self.assertEqual(self.page.wait_for_timeout.call_count, 2)
         self.assertEqual(downloader.unlogged_deliveries(), 0)
         self.assertFalse(self.log.exists())
+
+    def test_stalled_delivery_keeps_its_slot_and_the_run_continues(self):
+        self.send.side_effect = [TimeoutError("Nexis did not send it."), True, True, True, True]
+        self.run_block()
+        self.assertEqual(self.send.call_count, 5)
+        self.assertEqual(len(downloader.read_rows(self.log)), 4)
+        self.assertEqual(downloader.unlogged_deliveries(), 1)
+
+    def test_a_new_day_brings_new_slots(self):
+        day = ["2026-12-11"]
+
+        def deliver(*args):
+            day[0] = "2026-12-12"
+            return True
+
+        self.send.side_effect = deliver
+        with patch.object(downloader, "today", side_effect=lambda: day[0]):
+            self.run_block(limit=1)
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_midnight_before_the_click_moves_the_request_to_the_new_day(self):
+        day = ["2026-12-11"]
+
+        def confirm(*args):
+            day[0] = "2026-12-12"
+
+        self.confirm.side_effect = confirm
+        self.send.side_effect = [TimeoutError("Nexis did not send it."), True, True, True, True, True]
+        with patch.object(downloader, "today", side_effect=lambda: day[0]):
+            self.run_block()
+        self.assertEqual(self.send.call_count, 5)
+
+    def test_search_failures_back_off_then_give_up(self):
+        self.search.side_effect = downloader.PlaywrightError("net::ERR_INTERNET_DISCONNECTED")
+        self.page.wait_for_timeout.side_effect = None
+        with self.assertRaises(downloader.PlaywrightError):
+            self.run_block()
+        waits = [c.args[0] // 60_000 for c in self.page.wait_for_timeout.call_args_list]
+        self.assertEqual(waits, downloader.RETRY_WAITS)
+        self.send.assert_not_called()
+
+    def test_search_recovers_after_a_failure(self):
+        self.search.side_effect = [downloader.PlaywrightError("offline"), None]
+        self.page.wait_for_timeout.side_effect = None
+        self.run_block(limit=1)
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_throttle_page_stops_the_run(self):
+        self.search.side_effect = downloader.PlaywrightError("Timeout")
+        self.page.url = "https://advance.lexis.com/error/searchthrottled"
+        self.run_block()
+        self.page.wait_for_timeout.assert_not_called()
+        self.send.assert_not_called()
 
     def test_dry_run_never_submits_or_writes(self):
         self.run_block(dry_run=True)
