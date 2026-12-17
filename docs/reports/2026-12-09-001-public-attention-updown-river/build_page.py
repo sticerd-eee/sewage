@@ -42,6 +42,8 @@ def load_slide_benchmarks():
         if not p.exists():
             continue
         for r in json.loads(p.read_text(encoding="utf-8")):
+            if design == "across" and not r.get("controls", True):
+                continue
             out.append({
                 "design": design,
                 "market": market,
