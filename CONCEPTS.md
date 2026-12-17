@@ -146,8 +146,17 @@ An Average Weekly Spill Exposure measured over a window of fixed length that end
 ### Inverse-Distance-Weighted Spill Exposure
 The sum, over the overflows within a property's Near-Overflow Radius, of each overflow's Average Weekly Spill Exposure divided by its straight-line distance to the property in units of 100 m. The sum is unnormalised rather than a weighted mean, so two overflows at a given distance contribute twice the exposure of one. Directional Spill Exposure's inverse-river-distance-weighted variant is the along-river analogue of this measure.
 
+### Along-River Distance
+The distance along the river network between the points where a property and an overflow project onto the river. Distance bins use its magnitude. When signed, a positive value places the overflow upstream of the property.
+
 ### Directional Spill Exposure
 Spill exposure split by whether the contributing overflow lies upstream or downstream of the property along the river network — used to separate same-river pollution transport from generic proximity. Estimated unweighted and in an inverse-river-distance-weighted variant.
+
+### Paired Nearest Overflows
+The closest qualifying overflow in each direction by **Along-River Distance**. A property with two upstream overflows and no downstream overflow has no pair.
+
+### Upstream–Downstream Difference
+The upstream coefficient minus the downstream coefficient from the same regression of log property price or rent on **Directional Spill Exposure**. For exposure split into along-river distance bins, the difference compares the two directions within the same bin.
 
 ### Nearest-Site Exposure
 Spill exposure measured from the single nearest overflow to a property (rather than aggregated over all overflows within the Near-Overflow Radius), typically with an upstream indicator and a river-distance control. The *one-site* sample restricts attention to properties with exactly one overflow within the radius.
