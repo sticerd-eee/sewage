@@ -7,14 +7,13 @@
 % - it then does the inversion to recover amenities   
 
 %%% NOTES:
-    % need to merge together the slow and fast solve_wages functions (i.e. drop one)
     % can the extra commuting flows data could be put to better use than just a diagnostic check at the end?
     % why are recovered residential amenities so low in London, for high skill people? Is it just a parameter calibration issue? Doesn't seem weird that they'd be low
     % is the inversion for amenities (and productivities) unique? Using our procedure it seems to be, but unclear if there are other ways to do it
     % set the diagonal travel times to something better than 1 - see RS24
     % we are currently imposing that wages for each group are the same on average
         % we need to calibrate this average difference - can use wage data by occupation
-    % why do we not get convergence at tol = 1e-6? 
+    % why do we not get amenity convergence at tol = 1e-6, but we do at 1e-5? 
         % presumably due to non-zero tolerance in the wage function
         % to be investigated
     % plotting of wages and productivities may be unreliable as we may only identify their ratio
