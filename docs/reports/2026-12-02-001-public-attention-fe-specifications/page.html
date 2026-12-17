@@ -1,3 +1,300 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:bbfbaafbb5a497a42ffc4885b69771332872f14cd523e2ee6686002d0049c371
-size 16758
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public attention under alternative fixed effects</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector('main'),{delimiters:[{left:'$$', right:'$$', display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<style>
+:root { --ink:#1d1f23; --muted:#606773; --rule:#e0e4e9; --accent:#2f5d8a; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:white; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; font-variant-numeric:tabular-nums; }
+main { max-width:1240px; margin:auto; padding:48px 24px 72px; }
+h1 { font-size:24px; font-weight:600; letter-spacing:-.01em; margin:0 0 6px; }
+h2 { font-size:18px; font-weight:600; margin:0 0 14px; }
+section { margin-top:72px; }
+section:first-of-type { margin-top:32px; }
+.spec { max-width:900px; margin-bottom:22px; }
+.equation { overflow-x:auto; white-space:nowrap; }
+.katex-display { margin:0 0 16px; font-size:1.08em; }
+.spec ul { margin:0; padding:0; list-style:none; }
+.spec li { position:relative; padding:3px 0 3px 18px; }
+.spec li::before { content:"–"; position:absolute; left:0; color:var(--muted); }
+.spec li .katex { font-size:1.08em; }
+.notes { font-size:12.5px; color:var(--muted); max-width:900px; margin:16px 0 0; }
+.notes + .notes { margin-top:5px; }
+.bar,.control { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; font-size:13px; color:var(--muted); }
+.bar { margin:0 0 12px; padding:6px 0; background:white; position:sticky; top:0; z-index:2; }
+.control { gap:6px 9px; }
+.toggle { display:inline-flex; flex-wrap:wrap; border:1px solid #d5dae1; border-radius:6px; overflow:hidden; }
+button { font:inherit; background:none; border:0; padding:5px 11px; color:var(--muted); cursor:pointer; }
+button:hover { background:#f0f3f6; }
+button[aria-pressed=true] { background:var(--ink); color:white; }
+button:focus-visible { outline:2px solid #639dd5; outline-offset:-3px; }
+[hidden] { display:none !important; }
+.key { display:flex; gap:6px; align-items:center; }
+.key::before { content:""; width:12px; height:9px; border:1.5px solid var(--accent); border-radius:2px; }
+.grids { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+.scroll { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; }
+caption { text-align:left; font-size:15px; font-weight:600; padding:0 0 6px; }
+th { font-weight:400; }
+thead th { border-bottom:1px solid var(--ink); font-size:12px; font-weight:500; color:var(--muted); padding:6px 2px; }
+thead th:first-child,tbody th { text-align:left; }
+tbody th { font-size:13px; padding:6px 8px 6px 0; width:27%; }
+tbody tr { border-bottom:1px solid var(--rule); }
+tr.sep { border-top:1.5px solid #919aa4; }
+td { text-align:center; position:relative; font-size:13px; min-width:90px; padding:8px 3px; white-space:nowrap; }
+td.na { color:#9299a1; }
+td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
+tr:has(.head) td { padding-top:16px; }
+td.hl { background:#f1f5f9; }
+td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.n { position:absolute; top:2px; right:4px; font-size:10px; color:var(--accent); }
+.c,.s,.v { display:block; }
+.s { color:var(--muted); font-size:12px; }
+.v { color:#717984; font-size:11px; }
+.tip { position:fixed; pointer-events:none; z-index:5; border:1px solid var(--rule); border-radius:6px; padding:10px 13px; background:white; box-shadow:0 4px 18px #1724351a; font-size:12px; width:max-content; max-width:calc(100vw - 20px); }
+.tip table { margin-top:4px; }
+.tip th,.tip td { font-size:12px; padding:3px 4px; min-width:0; width:auto; text-align:right; }
+
+.tip th:first-child { text-align:left; }
+
+@media(max-width:1140px) { .grids { grid-template-columns:1fr; } }
+@media(max-width:760px),(max-height:560px) {
+  main { padding:24px 14px; } .bar { position:static; }
+  h1 { font-size:21px; } .toggle button { flex-grow:1; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Public attention under alternative fixed effects</h1>
+<template id="common-terms">
+  <li>\(p_{it}\) is the sale price or weekly asking rent of property \(i\) at date \(t\).</li>
+  <li>\(\mathrm{Near}_i\) equals one within <span class="distance">500 m</span> of the nearest storm overflow and zero beyond 1,000 m up to 2,000 m.</li>
+  <li>\(A_t\) is the log cumulative count of UK LexisNexis articles on sewage spills from March 1989 through the previous quarter.</li>
+  <li>\(\beta_2\) measures how the near–far gap in log prices or rents changes with a one-unit increase in \(A_t\).</li>
+  <li>\(\beta_3\) measures the association with \(A_t\) for far properties. Year-quarter or year-month effects absorb this term.</li>
+  <li class="trend-term">\(\rho\) is the annual trend in the near–far gap. The trend \(t\) counts years from 2022 Q3 in quarterly steps.</li>
+</template>
+<template id="common-controls">
+ <div class="control">Near radius
+  <div class="toggle" role="group" aria-label="Near radius" data-key="radius">
+   <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="true">500 m</button><button value="1000" aria-pressed="false">1000 m</button>
+  </div>
+ </div>
+ <div class="control">Near trend
+  <div class="toggle" role="group" aria-label="Near trend" data-key="trend">
+   <button value="yes" aria-pressed="true">Included</button><button value="no" aria-pressed="false">Excluded</button>
+  </div>
+ </div>
+</template>
+<template id="inference">
+ <div class="control">Standard errors
+  <div class="toggle" role="group" aria-label="Standard errors" data-key="se">
+   <button value="conley" aria-pressed="true">Conley (1 km)</button><button value="msoa" aria-pressed="false">MSOA clustered</button>
+   <button value="lsoa" aria-pressed="false">LSOA clustered</button><button value="robust" aria-pressed="false">Heteroskedasticity-robust</button>
+  </div>
+ </div>
+ <span class="key">Slide specification</span>
+</template>
+<section id="cross">
+<h2>1. Across properties</h2>
+<div class="spec">
+<div class="equation">$$\log p_{it}=\alpha+\beta_1\mathrm{Near}_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend][controls]+\delta_{\ell(i)}+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
+<ul>
+  <li>\(\alpha\) is the intercept and \(\beta_1\) is the coefficient on the Near indicator.</li>
+  <li class="ctl-term">\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\).</li>
+  <li>\(\delta_{\ell(i)}\) denotes district, MSOA or LSOA fixed effects.</li>
+  <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
+  <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
+  <li>\(\varepsilon_{it}\) is the error term.</li>
+  <li><strong>Sample.</strong> Near and far properties in England. Sales from 2014 to 2024 and rentals from 2014 to 2023.</li>
+</ul>
+</div>
+<div class="bar">
+ <div class="control">Property characteristics
+  <div class="toggle" role="group" aria-label="Property characteristics" data-key="ctl">
+   <button value="yes" aria-pressed="true">Included</button><button value="no" aria-pressed="false">Excluded</button>
+  </div>
+ </div>
+</div>
+<div class="grids"></div>
+<p class="notes ctl-term">Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+<p class="notes">Brackets give the share of identifying variation retained relative to the same regression without location or time controls. Dashes mark location effects already captured by the area-by-time effects.</p>
+</section>
+<section id="repeat">
+<h2>2. Within properties</h2>
+<div class="spec">
+<div class="equation">$$\log p_{it}=\alpha_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend]+\delta_{a(i),y(t)}+f(t)+\varepsilon_{it}$$</div>
+<ul>
+  <li>\(\alpha_i\) is a property fixed effect. It absorbs the main effect of \(\mathrm{Near}_i\).</li>
+  <li>\(\delta_{a(i),y(t)}\) denotes year fixed effects or separate year effects for each district, MSOA or LSOA.</li>
+  <li>\(f(t)\) denotes a common linear trend or additional time fixed effects.</li>
+  <li>\(\varepsilon_{it}\) is the error term.</li>
+  <li><strong>Sample.</strong> Near and far properties in England sold at least twice from 1995 to 2024 or rented at least twice from 2014 to 2023.</li>
+</ul>
+</div>
+<div class="bar"></div>
+<div class="grids"></div>
+<p class="notes">Brackets give the share of identifying variation retained relative to the same regression with only property and year fixed effects.</p>
+</section>
+<template id="table-notes">
+ <p class="notes">Cells report \(\hat\beta_2\) with standard errors in parentheses. *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
+ <p class="notes">Calendar quarter and month effects repeat each year. Year-quarter and year-month effects are specific to each quarter or month of each year.</p>
+</template>
+</main>
+<div class="tip" id="diagnostics" role="tooltip" hidden></div>
+<script>
+const GRIDS = /*GRIDS*/;
+const LOCS = /*LOCATIONS*/, TIMES = /*TIMES*/, SLIDES = /*SLIDES*/;
+const state = {};
+const tip = document.querySelector(".tip");
+const byCell = new WeakMap();
+const display = {None:"No location FE", District:"District FE", MSOA:"MSOA FE", LSOA:"LSOA FE"};
+const count = x => Math.round(x).toLocaleString("en-GB");
+const pct = x => (100*x).toFixed(2) + "%";
+const stars = p => p < .01 ? "***" : p < .05 ? "**" : p < .1 ? "*" : "";
+function number(x) {
+  const z = Math.abs(x);
+  return (x < 0 ? "−" : "") + (z > 0 && z < .0001 ? z.toPrecision(2) : z.toFixed(4));
+}
+function render(section) {
+  const kind = section.id, cross = kind === "cross";
+  const ctl = cross && state.ctl === "yes", trend = state.trend === "yes";
+  const rows = GRIDS[kind+"_"+state.radius].filter(r => r.controls === ctl && r.trend === trend);
+  const selected = state.radius + " m";
+  section.querySelector(".distance").textContent = selected;
+  section.querySelector(".trend-term").hidden = !trend;
+  section.querySelectorAll(".ctl-term").forEach(el => { el.hidden = !ctl; });
+  const eq = section.querySelector(".equation");
+  const formula = eq.dataset.formula
+    .replace("[trend]", trend ? "+\\rho(\\mathrm{Near}_i\\times t)" : "")
+    .replace("[controls]", ctl ? "+\\boldsymbol{X}_i'\\gamma" : "");
+  if (eq.dataset.current !== formula) {
+    eq.dataset.current = formula;
+    eq.textContent = formula;
+    if (window.renderMathInElement) renderMathInElement(eq);
+  }
+  const key = section.querySelector(".key");
+  key.hidden = !trend;
+  key.textContent = state.radius === "500" ? "Slide specification" : "Corresponding 500 m slide specification";
+  const grids = section.querySelector(".grids");
+  const left = Array.from(grids.children, box => box.scrollLeft);
+  grids.replaceChildren();
+  for (const panel of ["Sales","Rentals"]) {
+    const find = (l,t) => rows.find(r => r.panel===panel && r.location===l && r.time===t);
+    const base = find(LOCS[kind][0],"None");
+    const box = document.createElement("div");
+    box.className = "scroll";
+    const lookup = [];
+    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>${cross ? "Time controls" : "Additional time controls"}</th>`
+      + LOCS[kind].map(l => `<th scope="col">${cross ? display[l] : l.replace(" x "," × ")+" FE"}</th>`).join("") + "</tr></thead><tbody>";
+    for (const time of TIMES[kind]) {
+      const sep = cross && ["Linear trend","Year","District x year","MSOA x year-quarter","LSOA x year + calendar quarter"].includes(time);
+      const label = time.replaceAll(" x "," × ").replace(" + "," +<br>");
+      html += `<tr class="${sep ? "sep" : ""}"><th scope="row">${label}</th>`;
+      for (const loc of LOCS[kind]) {
+        const r = find(loc,time);
+        if (!r) { html += '<td class="na">—</td>'; continue; }
+        lookup.push(r);
+        const index = SLIDES[kind].findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
+        const column = index + 1 + (panel==="Sales" ? 0 : SLIDES[kind].length);
+        const marker = !trend || index < 0 ? "" : `<span class="n">(${column})</span>`;
+        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${loc}|${time}">
+          ${marker}<span class="c">${number(r.coef)}${stars(r["p_"+state.se])}</span>
+          <span class="s">(${number(r["se_"+state.se])})</span>
+          <span class="v">[${pct(r.ss_resid / base.ss_resid)}]</span></td>`;
+      }
+      html += "</tr>";
+    }
+    box.innerHTML = html + "</tbody></table>";
+    box.querySelectorAll("td.k").forEach((el,i) => byCell.set(el,lookup[i]));
+    grids.append(box);
+    box.scrollLeft = left[grids.children.length-1] || 0;
+  }
+}
+function hideTip() {
+  document.querySelectorAll(".hl").forEach(el => {
+    el.classList.remove("hl");
+    el.removeAttribute("aria-describedby");
+  });
+  tip.hidden = true;
+}
+function showTip(el) {
+  hideTip();
+  if (!el) return;
+  const r = byCell.get(el), p = r["p_"+state.se];
+  const group = el.closest(".grids");
+  group.querySelectorAll("td.k").forEach(other => other.classList.toggle("hl",other.dataset.k===el.dataset.k));
+  const line = (label,value) => `<tr><th>${label}</th><td>${value}</td></tr>`;
+  tip.innerHTML = `<strong>${el.closest("table").caption.textContent}</strong>
+    <table><tbody>
+    ${line("Observations",count(r.n))}
+    ${line("Properties",count(r.properties))}
+    ${line("Effective properties",r.properties_eff.toLocaleString("en-GB",{minimumFractionDigits:1,maximumFractionDigits:1}))}
+    ${line("Properties for 80%",count(r.properties_80))}
+    ${line("Variation from mixed areas",pct(r.share_mixed))}
+    ${line("Two-sided p",p<.001?"&lt;0.001":p.toFixed(3))}
+    </tbody></table>`;
+  tip.hidden = false;
+  el.setAttribute("aria-describedby","diagnostics");
+  const rect = el.getBoundingClientRect();
+  const left = Math.min(innerWidth-tip.offsetWidth-10, Math.max(10,rect.left+rect.width/2-tip.offsetWidth/2));
+  tip.style.left = left+"px";
+  tip.style.top = (rect.bottom+tip.offsetHeight+12 < innerHeight ? rect.bottom+6 : Math.max(8,rect.top-tip.offsetHeight-6))+"px";
+}
+
+const sections = [...document.querySelectorAll("section")];
+for (const section of sections) {
+  const eq = section.querySelector(".equation");
+  eq.dataset.formula = eq.textContent;
+  section.querySelector(".spec ul").prepend(document.querySelector("#common-terms").content.cloneNode(true));
+  const bar = section.querySelector(".bar");
+  bar.prepend(document.querySelector("#common-controls").content.cloneNode(true));
+  bar.append(document.querySelector("#inference").content.cloneNode(true));
+  section.querySelector(".grids").after(document.querySelector("#table-notes").content.cloneNode(true));
+}
+document.querySelectorAll(".toggle").forEach(group => {
+  const key = group.dataset.key;
+  state[key] = group.querySelector("[aria-pressed=true]").value;
+  group.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.value===state[key]) return;
+    hideTip();
+    const section = group.closest("section");
+    const top = section.getBoundingClientRect().top;
+    state[key] = b.value;
+    document.querySelectorAll(`[data-key="${key}"] button`).forEach(other => {
+      other.setAttribute("aria-pressed", String(other.value===b.value));
+    });
+    (key === "ctl" ? [section] : sections).forEach(render);
+    window.scrollBy(0,section.getBoundingClientRect().top-top);
+  });
+});
+for (const section of sections) {
+  const grids = section.querySelector(".grids");
+  grids.addEventListener("mouseover",e=>showTip(e.target.closest("td.k")));
+  grids.addEventListener("mouseleave",hideTip);
+  grids.addEventListener("focusin",e=>showTip(e.target.closest("td.k")));
+  grids.addEventListener("focusout",hideTip);
+  grids.addEventListener("click",e=>showTip(e.target.closest("td.k")));
+  render(section);
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") hideTip(); });
+document.addEventListener("scroll", () => {
+  const active = document.querySelector("td.k:hover, td.k:focus-visible");
+  if (!active) return hideTip();
+  const rect = active.getBoundingClientRect();
+  const bar = active.closest("section").querySelector(".bar");
+  const top = getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().bottom : 0;
+  if (rect.bottom <= top || rect.top >= innerHeight) return hideTip();
+  showTip(active);
+},true);
+window.addEventListener("resize",hideTip);
+</script>
+</body>
+</html>

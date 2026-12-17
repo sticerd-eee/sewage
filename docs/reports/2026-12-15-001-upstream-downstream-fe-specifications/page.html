@@ -1,3 +1,314 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:a6196e5f0a27a7ef1f9107f772ec69be48402af5673049fd91ce6670770e6ca7
-size 19601
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upstream and downstream spill exposure under alternative fixed effects</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector('main'),{delimiters:[{left:'$$', right:'$$', display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<style>
+:root { --ink:#1d1f23; --muted:#606773; --rule:#e0e4e9; --accent:#2f5d8a; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:white; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; font-variant-numeric:tabular-nums; }
+main { max-width:1240px; margin:auto; padding:48px 24px 72px; }
+h1 { font-size:24px; font-weight:600; letter-spacing:-.01em; margin:0 0 6px; }
+h2 { font-size:18px; font-weight:600; margin:0 0 14px; }
+section { margin-top:72px; }
+section:first-of-type { margin-top:32px; }
+.spec { max-width:900px; margin-bottom:22px; }
+.equation { overflow-x:auto; }
+.katex-display { margin:0 0 16px; font-size:1.08em; }
+.spec ul { margin:0; padding:0; list-style:none; }
+.spec li { position:relative; padding:3px 0 3px 18px; }
+.spec li::before { content:"–"; position:absolute; left:0; color:var(--muted); }
+.spec li .katex { font-size:1.08em; }
+.notes { font-size:12.5px; color:var(--muted); max-width:900px; margin:16px 0 0; }
+.notes + .notes { margin-top:5px; }
+.bar,.control { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; font-size:13px; color:var(--muted); }
+.bar { margin:0 0 12px; padding:6px 0; background:white; position:sticky; top:0; z-index:2; }
+.control { display:flex; flex-wrap:wrap; align-items:center; gap:10px 22px; font-size:13px; color:var(--muted); }
+.shared { margin-top:18px; border-block:1px solid var(--rule); padding:12px 0; background:white; position:sticky; top:0; z-index:2; }
+.control { gap:6px 9px; }
+.toggle { display:inline-flex; flex-wrap:wrap; border:1px solid #d5dae1; border-radius:6px; overflow:hidden; }
+button { font:inherit; background:none; border:0; padding:5px 11px; color:var(--muted); cursor:pointer; }
+button:hover { background:#f0f3f6; }
+button[aria-pressed=true] { background:var(--ink); color:white; }
+button:focus-visible { outline:2px solid #639dd5; outline-offset:-3px; }
+.key { display:flex; gap:6px; align-items:center; }
+.key::before { content:""; width:12px; height:9px; border:1.5px solid var(--accent); border-radius:2px; }
+.grids { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+.scroll { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; }
+caption { text-align:left; font-size:15px; font-weight:600; padding:0 0 6px; }
+th { font-weight:400; }
+thead th { border-bottom:1px solid var(--ink); font-size:12px; font-weight:500; color:var(--muted); padding:6px 2px; }
+thead th:first-child,tbody th { text-align:left; }
+tbody th { font-size:13px; padding:6px 8px 6px 0; width:27%; }
+tbody tr { border-bottom:1px solid var(--rule); }
+tr.sep { border-top:1.5px solid #919aa4; }
+td { text-align:center; position:relative; font-size:13px; min-width:90px; padding:8px 3px; white-space:nowrap; }
+td.na { color:#9299a1; }
+td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
+tr:has(.head) td { padding-top:16px; }
+td.hl { background:#f1f5f9; }
+td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.adjusted { position:absolute; left:4px; top:0; color:var(--accent); font-size:11px; }
+tr:has(.adjusted) td { padding-top:16px; }
+.n { position:absolute; top:2px; right:4px; font-size:10px; color:var(--accent); }
+.c,.s,.v { display:block; }
+.s { color:var(--muted); font-size:12px; }
+.v { color:#717984; font-size:11px; }
+.measure + .measure { margin-top:6px; }
+.direction { font-size:11px; color:var(--accent); font-weight:600; margin-right:4px; }
+.tip { position:fixed; pointer-events:none; z-index:5; border:1px solid var(--rule); border-radius:6px; padding:10px 13px; background:white; box-shadow:0 4px 18px #1724351a; font-size:12px; width:max-content; max-width:calc(100vw - 20px); }
+.tip table { margin-top:4px; }
+.tip th,.tip td { font-size:12px; padding:3px 4px; min-width:0; width:auto; text-align:right; }
+.tip thead td { color:var(--accent); border-bottom:1px solid var(--ink); }
+.tip th:first-child { text-align:left; }
+.tip p { margin:4px 0 0; color:var(--muted); }
+@media(max-width:1140px) { .grids { grid-template-columns:1fr; } }
+@media(max-width:760px),(max-height:560px) {
+  main { padding:24px 14px; } .bar { position:static; }
+  h1 { font-size:21px; } .toggle button { flex-grow:1; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Upstream and downstream spill exposure under alternative fixed effects</h1>
+<template id="common-terms">
+  <li>\(p_{it}\) is the sale price or weekly asking rent for property \(i\) on date \(t\).</li>
+  <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\).</li>
+  <li>\(\lambda_{\ell(i)}\) denotes location fixed effects at the district, MSOA or LSOA level.</li>
+  <li>\(f(t)\) includes a linear trend in years from 2021 Q1, common time fixed effects or both.</li>
+  <li>\(g_{d(i)}(t)\) denotes district-by-time or MSOA-by-time fixed effects.</li>
+  <li>\(\alpha\) is the intercept and \(\varepsilon_{it}\) is the error term.</li>
+</template>
+<template id="common-controls">
+ <div class="control">View
+  <div class="toggle" role="group" aria-label="View" data-key="view">
+   <button value="both" aria-pressed="true">Upstream &amp; downstream</button>
+   <button value="diff" aria-pressed="false">Difference</button>
+  </div>
+ </div>
+ <div class="control">Property characteristics
+  <div class="toggle" role="group" aria-label="Property characteristics" data-key="ctl">
+   <button value="yes" aria-pressed="true">Included</button><button value="no" aria-pressed="false">Excluded</button>
+  </div>
+ </div>
+ <div class="control">Standard errors
+  <div class="toggle" role="group" aria-label="Standard errors" data-key="se">
+   <button value="conley" aria-pressed="true">Conley (1 km)</button><button value="msoa" aria-pressed="false">MSOA clustered</button>
+   <button value="lsoa" aria-pressed="false">LSOA clustered</button><button value="robust" aria-pressed="false">Heteroskedasticity-robust</button>
+  </div>
+ </div>
+</template>
+<section id="nearest">
+<h2>1. Nearest upstream and downstream overflows</h2>
+<div class="spec">
+<div class="equation">$$\log p_{it}=\alpha+\beta_U\bar S^U_{it}+\beta_D\bar S^D_{it}+\boldsymbol{\theta}'\boldsymbol{r}_i+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
+<ul>
+  <li>\(\bar S^U_{it}\) and \(\bar S^D_{it}\) are weekly spill counts at the nearest upstream and downstream overflows, averaged from January 2021 to \(t\).</li>
+  <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent per additional weekly spill at the respective overflow.</li>
+  <li>\(\boldsymbol{r}_i\) contains the two along-river distances in metres. Both enter with coefficients \(\boldsymbol{\theta}\).</li>
+  <li class="sample"><strong>Sample.</strong> At least one overflow in each direction within 1 km in a straight line and <span class="distance">1000 m</span> along the river. Both nearest sites must have positive river distance and a spill record.</li>
+</ul>
+</div>
+<div class="bar"><div class="control">Along-river distance
+ <div class="toggle" role="group" aria-label="Nearest along-river distance" data-key="nearest">
+  <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="false">500 m</button><button value="1000" aria-pressed="true">1000 m</button>
+ </div></div><span class="key"></span></div>
+<div class="grids"></div>
+</section>
+<section id="weighted">
+<h2>2. Cumulative exposure weighted by inverse river distance</h2>
+<div class="spec">
+<div class="equation">$$\log p_{it}=\alpha+\beta_U\sum_{j\in U(i)}\frac{\bar S_{jt}}{r_{ij}}+\beta_D\sum_{j\in D(i)}\frac{\bar S_{jt}}{r_{ij}}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
+<ul>
+  <li>\(\bar S_{jt}\) is the average weekly spill count at overflow \(j\) from January 2021 to date \(t\).</li>
+  <li>\(U(i)\) and \(D(i)\) are the sets of overflows upstream and downstream of property \(i\).</li>
+  <li>\(r_{ij}\) is the along-river distance in metres from property \(i\) to overflow \(j\).</li>
+  <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent for one additional weekly spill 1 m upstream or downstream.</li>
+  <li class="sample"><strong>Sample.</strong> At least one overflow within <span class="distance">1000 m</span> both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
+</ul>
+</div>
+<div class="bar"><div class="control">Distance limit
+ <div class="toggle" role="group" aria-label="Weighted distance limit" data-key="weighted">
+  <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="false">500 m</button><button value="1000" aria-pressed="true">1000 m</button>
+ </div></div><span class="key"></span></div>
+<div class="grids"></div>
+<p class="notes">The weighted slide reports heteroskedasticity-robust (HC1) standard errors.</p>
+</section>
+<section id="bins">
+<h2>3. Exposure by river distance bin</h2>
+<div class="spec">
+<div class="equation">$$\log p_{it}=\alpha+\sum_b\beta_{U,b}\bar S^{U,b}_{it}+\sum_b\beta_{D,b}\bar S^{D,b}_{it}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
+<ul>
+  <li>\(b\) indexes four along-river distance bins (0–50, 50–100, 100–150 and 150–250 m). Each includes its upper endpoint.</li>
+  <li>\(\bar S^{U,b}_{it}\) and \(\bar S^{D,b}_{it}\) sum average weekly spills across upstream and downstream overflows in bin \(b\) from January 2021 to date \(t\).</li>
+  <li>\(\beta_{U,b}\) and \(\beta_{D,b}\) measure the change in log price or rent per additional weekly spill in bin \(b\). Each regression includes all eight exposure terms.</li>
+  <li class="sample"><strong>Sample.</strong> At least one overflow within 250 m both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
+</ul>
+</div>
+<div class="bar"><div class="control">Along-river bin
+ <div class="toggle" role="group" aria-label="Along-river bin" data-key="bins">
+  <button value="1" aria-pressed="true">0–50 m</button><button value="2" aria-pressed="false">50–100 m</button>
+  <button value="3" aria-pressed="false">100–150 m</button><button value="4" aria-pressed="false">150–250 m</button>
+ </div></div><span class="key"></span></div>
+<div class="grids"></div>
+</section>
+<template id="table-notes">
+ <p class="notes">England, 2021–2024 for sales and 2021–2023 for rentals. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+ <p class="notes">Standard errors in parentheses. Brackets give the share of identifying variation retained relative to the same specification without location or time controls. \(\Delta=\beta_U-\beta_D\). *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
+</template>
+</main>
+<div class="tip" id="diagnostics" role="tooltip" hidden></div>
+<script>
+const GRIDS = /*GRIDS*/;
+const LOCS = /*LOCATIONS*/, TIMES = /*TIMES*/, SLIDES = /*SLIDES*/;
+const state = {};
+const tip = document.querySelector(".tip");
+const byCell = new WeakMap();
+const display = {None:"No location FE", LAD:"District FE", MSOA:"MSOA FE", LSOA:"LSOA FE"};
+const count = x => Math.round(x).toLocaleString("en-GB");
+const pct = x => (100*x).toFixed(2) + "%";
+const stars = p => p < .01 ? "***" : p < .05 ? "**" : p < .1 ? "*" : "";
+function number(x) {
+  const z = Math.abs(x);
+  return (x < 0 ? "−" : "") + (z > 0 && z < .0001 ? z.toPrecision(2) : z.toFixed(4));
+}
+function measure(r, base) {
+  const label = {up:"U",down:"D",diff:"Δ"}[r.term];
+  return `<div class="measure" data-term="${r.term}">
+    <span class="c"><span class="direction">${label}</span>${number(r.coef)}${stars(r["p_"+state.se])}</span>
+    <span class="s">(${number(r["se_"+state.se])})</span>
+    <span class="v">[${pct(r.ss_resid / base.ss_resid)}]</span></div>`;
+}
+function render(section) {
+  const kind = section.id, band = kind === "bins" ? +state.bins : 0;
+  const limit = band ? "250" : state[kind];
+  const ctl = state.ctl === "yes";
+  const terms = state.view === "both" ? ["up","down"] : ["diff"];
+  const rows = GRIDS[kind+"_"+limit].filter(r => r.controls === ctl && r.bin === band);
+  const selected = section.querySelector(`[data-key="${kind}"] [aria-pressed=true]`).textContent;
+  if (!band) section.querySelector(".distance").textContent = selected;
+  section.querySelector(".key").textContent = band || limit === "1000"
+    ? "Slide specification" : "Corresponding 1000 m slide specification";
+  const grids = section.querySelector(".grids");
+  grids.replaceChildren();
+  for (const panel of ["Sales","Rentals"]) {
+    const find = (l,t,term) => rows.find(r => r.panel===panel && r.location===l && r.time===t && r.term===term);
+    const bases = terms.map(term => find("None","None",term));
+    const box = document.createElement("div");
+    box.className = "scroll";
+    const lookup = [];
+    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>Time controls</th>`
+      + LOCS.map(l => `<th scope="col">${display[l]}</th>`).join("") + "</tr></thead><tbody>";
+    for (const time of TIMES) {
+      const sep = ["Linear trend","Year","LAD x year","MSOA x year-quarter"].includes(time);
+      const label = time.replaceAll("LAD","District").replaceAll(" x "," × ").replace(" + "," +<br>");
+      html += `<tr class="${sep ? "sep" : ""}"><th scope="row">${label}</th>`;
+      for (const loc of LOCS) {
+        // District-by-time effects already absorb district effects.
+        const district = time.startsWith("LAD x");
+        const omit = district && loc==="None" || time==="MSOA x year-quarter" && ["None","LAD"].includes(loc);
+        if (omit) { html += '<td class="na">—</td>'; continue; }
+        const estimates = terms.map(term => find(district && loc==="LAD" ? "None" : loc,time,term));
+        lookup.push(estimates);
+        const index = SLIDES.findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
+        const marker = index < 0 ? "" : `<span class="n">(${index+(panel==="Sales"?1:7)})</span>`;
+        const adjusted = estimates[0].conley_adjusted && state.se==="conley";
+        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${loc}|${time}">
+          ${marker}${adjusted ? '<span class="adjusted">†</span>':""}
+          ${estimates.map((r,j) => measure(r,bases[j])).join("")}</td>`;
+      }
+      html += "</tr>";
+    }
+    box.innerHTML = html + "</tbody></table>";
+    box.querySelectorAll("td.k").forEach((el,i) => byCell.set(el,lookup[i]));
+    grids.append(box);
+  }
+  section.querySelector(".adjustment").hidden = !grids.querySelector(".adjusted");
+}
+
+function hideTip() {
+  document.querySelectorAll(".hl").forEach(el => {
+    el.classList.remove("hl");
+    el.removeAttribute("aria-describedby");
+  });
+  tip.hidden = true;
+}
+function showTip(el) {
+  hideTip();
+  if (!el) return;
+  const rows = byCell.get(el), first = rows[0], diff = first.term==="diff";
+  const group = el.closest(".grids");
+  group.querySelectorAll("td.k").forEach(other => other.classList.toggle("hl",other.dataset.k===el.dataset.k));
+  const line = (label,values) => `<tr><th>${label}</th>${values.map(v=>`<td>${v}</td>`).join("")}</tr>`;
+  const heading = diff ? ["U − D"] : ["Upstream","Downstream"];
+  tip.innerHTML = `<strong>${el.closest("table").caption.textContent}</strong>
+    <div>${count(first.n)} observations · ${count(first.properties)} properties</div>
+    <table><thead>${line("",heading)}</thead><tbody>
+    ${line("Effective properties",rows.map(r=>r.properties_eff.toLocaleString("en-GB",{minimumFractionDigits:1,maximumFractionDigits:1})))}
+    ${line("Properties for 80%",rows.map(r=>count(r.properties_80)))}
+    ${line(diff?"Both signs of U − D":"Zero and positive exposure",rows.map(r=>pct(r.share_mixed)))}
+    ${line("Two-sided p",rows.map(r=>r["p_"+state.se]<.001?"&lt;0.001":r["p_"+state.se].toFixed(3)))}
+    </tbody></table>`;
+  if (state.se==="conley" && first.conley_adjusted)
+    tip.innerHTML += "<p>† fixest adjusted the Conley covariance matrix.</p>";
+  tip.hidden = false;
+  el.setAttribute("aria-describedby","diagnostics");
+  const rect = el.getBoundingClientRect();
+  const left = Math.min(innerWidth-tip.offsetWidth-10, Math.max(10,rect.left+rect.width/2-tip.offsetWidth/2));
+  tip.style.left = left+"px";
+  tip.style.top = (rect.bottom+tip.offsetHeight+12 < innerHeight ? rect.bottom+6 : Math.max(8,rect.top-tip.offsetHeight-6))+"px";
+}
+
+const sections = [...document.querySelectorAll("section")];
+for (const section of sections) {
+  section.querySelector(".sample").before(document.querySelector("#common-terms").content.cloneNode(true));
+  section.querySelector(".key").before(document.querySelector("#common-controls").content.cloneNode(true));
+  section.querySelector(".grids").after(document.querySelector("#table-notes").content.cloneNode(true));
+}
+document.querySelectorAll(".toggle").forEach(group => {
+  const key = group.dataset.key;
+  state[key] = group.querySelector("[aria-pressed=true]").value;
+  group.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.value===state[key]) return;
+    hideTip();
+    const section = group.closest("section");
+    const top = section.getBoundingClientRect().top;
+    state[key] = b.value;
+    document.querySelectorAll(`[data-key="${key}"] button`).forEach(other => {
+      other.setAttribute("aria-pressed", String(other.value===b.value));
+    });
+    (key === section.id ? [section] : sections).forEach(render);
+    window.scrollBy(0,section.getBoundingClientRect().top-top);
+  });
+});
+for (const section of sections) {
+  section.insertAdjacentHTML("beforeend",'<p class="notes adjustment" hidden>† The Conley covariance matrix was not positive definite. The reported standard errors use the adjustment applied by fixest.</p>');
+  const grids = section.querySelector(".grids");
+  grids.addEventListener("mouseover",e=>showTip(e.target.closest("td.k")));
+  grids.addEventListener("mouseleave",hideTip);
+  grids.addEventListener("focusin",e=>showTip(e.target.closest("td.k")));
+  grids.addEventListener("focusout",hideTip);
+  grids.addEventListener("click",e=>showTip(e.target.closest("td.k")));
+  render(section);
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") hideTip(); });
+document.addEventListener("scroll", () => {
+  const active = document.querySelector("td.k:hover, td.k:focus-visible");
+  if (!active) return hideTip();
+  const rect = active.getBoundingClientRect();
+  const bar = active.closest("section").querySelector(".bar");
+  const top = getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().bottom : 0;
+  if (rect.bottom <= top || rect.top >= innerHeight) return hideTip();
+  showTip(active);
+},true);
+window.addEventListener("resize",hideTip);
+</script>
+</body>
+</html>
