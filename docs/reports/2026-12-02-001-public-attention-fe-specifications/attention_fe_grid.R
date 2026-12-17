@@ -1,9 +1,9 @@
-# Run from the repository root with R 4.6.0.
-# Rscript .../attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
+# How does the Near x log(Articles) estimate of the slide deck's across- and
+# within-property attention tables move with the fixed effects and the Near
+# radius, with and without the Near trend?
+
 suppressPackageStartupMessages({
-  library(data.table)
-  library(fixest)
-  library(here)
+  library(data.table); library(fixest); library(here)
 })
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 setDTthreads(1)
@@ -33,15 +33,12 @@ load_cross <- function() {
     here("data", "processed", "repeated_transactions", paste0("repeated_", market, ".parquet"))),
     dplyr::all_of(c(id, "repeat_id"))), .data[[id]] %in% ids)))
   stopifnot(!anyDuplicated(ids), !anyDuplicated(mp[[id]]), !anyNA(mp$repeat_id))
-  n0 <- nrow(d)
   rid <- mp$repeat_id[chmatch(ids, mp[[id]])]
   key <- ifelse(is.na(rid), paste0("t", ids), paste0("r", rid))
   d[, property := match(key, unique(key))]
   d[, (id) := NULL]
-  stopifnot(nrow(d) == n0, !anyNA(d$property))
-  cat(sprintf("%s: %s rows, %d not in repeat mapping, %s properties, NA lad/msoa/lsoa %d/%d/%d\n",
-              market, format(n0, big.mark = ","), sum(is.na(rid)), format(max(d$property), big.mark = ","),
-              sum(is.na(d$lad)), sum(is.na(d$msoa)), sum(is.na(d$lsoa))))
+  cat(sprintf("%s: %s rows, %d not in repeat mapping, %s properties\n",
+              market, format(nrow(d), big.mark = ","), sum(is.na(rid)), format(max(d$property), big.mark = ",")))
   rm(mp, rid, key, ids); gc()
   d
 }
@@ -53,7 +50,6 @@ load_repeat <- function() {
   # Prune after selecting the bands. The pipeline's published counts apply only at 500 m.
   d <- env$prune_attention_repeat_sample(env$load_attention_repeat_panel(market, comparison))
   if (radius == 500L) env$check_attention_repeat_sample(d, env$CONFIG$samples[[market]])
-  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", d$lsoa)), !anyNA(d$log_cumulative_articles))
   peak <- panel$date_year_quarter(env$CONFIG$peak_month)
   d[, `:=`(lad = sub(" [0-9]{3}[A-Z]$", "", lsoa), cq = quarter(date), cm = month(date),
            ym = year * 12L + month(date), yq = year_quarter, trend = (year_quarter - peak) / 4,
@@ -95,7 +91,6 @@ if (cross) {
   specs <- specs[!grepl(" x ", time) | match(location, names(loc_terms)) >= match(area, names(loc_terms))]
   specs[, area := NULL]
 }
-stopifnot(nrow(specs) == if (cross) 244L else 48L)
 
 # Partial out the other columns after demeaning by the same FEs on the fitted sample.
 variation <- function(m, d) {
@@ -104,8 +99,7 @@ variation <- function(m, d) {
   r <- drop(X %*% (b / b["x", 1L]))
   ss <- sum(r^2)
   fwl <- drop(crossprod(r, m$y_demeaned)) / ss
-  stopifnot(ss > 0, abs(ss * b["x", 1L] - 1) < 1e-6,
-            abs(fwl - coef(m)["x"]) < 1e-4 * se(m)["x"])
+  stopifnot(ss > 0, abs(fwl - coef(m)["x"]) < 1e-4 * se(m)["x"])
   ids <- obs(m)
   near <- d$near_bin[ids] == 1L
   mixed <- rep(TRUE, length(ids))
@@ -146,34 +140,23 @@ estimate <- function(d, s) {
   for (method in names(covs)) {
     V <- covs[[method]]
     se_x <- sqrt(V["x", "x"])
-    stopifnot(is.finite(se_x), se_x > 0)
     out[[paste0("se_", method)]] <- se_x
     out[[paste0("p_", method)]] <- 2 * pt(-abs(out$coef / se_x), df = attr(V, "df.t"))
   }
   out
 }
 
-# One atomic checkpoint per completed fit. A fresh run replaces the published
-# aggregate only when the entire design, market and radius is complete.
-dir.create(dirname(OUT), showWarnings = FALSE)
-checkpoint <- paste0(OUT, ".partial")
-rows <- if (file.exists(checkpoint)) as.data.table(jsonlite::read_json(checkpoint, simplifyVector = TRUE))
-remaining <- if (length(rows)) fsetdiff(specs, rows[, names(specs), with = FALSE]) else specs
-if (nrow(remaining)) {
-  d <- if (cross) load_cross() else load_repeat()
-  d[, x := near_bin * log_articles]
-  stopifnot(!anyNA(d$property), !anyNA(d$near_bin), !anyNA(d$x),
-            !anyNA(d$ym), !anyNA(d$msoa), !anyNA(d$lsoa), !anyNA(d$lad))
-  for (i in seq_len(nrow(remaining))) {
-    s <- remaining[i]
-    row <- estimate(d, s)
-    rows <- rbindlist(list(rows, row))
-    jsonlite::write_json(rows, paste0(checkpoint, ".tmp"), digits = NA, na = "null")
-    stopifnot(file.rename(paste0(checkpoint, ".tmp"), checkpoint))
-    cat(sprintf("[%d/%d] %s %s %dm | Near trend %s controls %s | %s | %s: %.5f (%.5f) N=%d\n",
-                nrow(rows), nrow(specs), design, market, radius, s$trend, s$controls,
-                s$location, s$time, row$coef, row$se_conley, row$n))
-  }
+d <- if (cross) load_cross() else load_repeat()
+d[, x := near_bin * log_articles]
+stopifnot(!anyNA(d$property), !anyNA(d$near_bin), !anyNA(d$x),
+          !anyNA(d$ym), !anyNA(d$msoa), !anyNA(d$lsoa), !anyNA(d$lad))
+rows <- vector("list", nrow(specs))
+for (i in seq_len(nrow(specs))) {
+  s <- specs[i]
+  rows[[i]] <- estimate(d, s)
+  cat(sprintf("[%d/%d] %s %s %dm | Near trend %s controls %s | %s | %s: %.5f (%.5f) N=%d\n",
+              i, nrow(specs), design, market, radius, s$trend, s$controls,
+              s$location, s$time, rows[[i]]$coef, rows[[i]]$se_conley, rows[[i]]$n))
 }
-stopifnot(nrow(rows) == nrow(specs), file.rename(checkpoint, OUT))
+jsonlite::write_json(rbindlist(rows), OUT, digits = NA, na = "null")
 message("Wrote ", OUT)

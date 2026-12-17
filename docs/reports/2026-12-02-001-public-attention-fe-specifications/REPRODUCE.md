@@ -14,11 +14,9 @@ report=docs/reports/2026-12-02-001-public-attention-fe-specifications
 python3 "$report/build_page.py"
 ```
 
-The builder validates all 1,752 fits and writes the gitignored
-`../2026-12-02-001-public-attention-fe-specifications.html`. Pass
-`--slide-tables /path/to/slides/tables` to check the 500 m estimates,
-Conley standard errors, Near trend and article coefficients, and observation
-counts against the two original LaTeX tables at their published precision.
+The builder writes the gitignored
+`../2026-12-02-001-public-attention-fe-specifications.html`. Numbered
+outlines mark the columns of the two original slide tables.
 
 - `did_articles_prior_extensive_trend_2014_full.tex` has five columns per
   market. The first excludes property characteristics. The second includes
@@ -34,7 +32,9 @@ included. At 250 and 1,000 m they mark the corresponding specifications.
 ## Re-estimate
 
 Use R 4.6.0 with the project's rv library and processed data. Run one job at
-a time from the repository root. Each job writes only aggregate results.
+a time from the repository root, because the sales jobs need 13 to 16 GB of
+memory. Each job writes only aggregate results. `SEWAGE_TIME_FE` must be
+unset, because the sourced scripts stop when it asks for year-quarter effects.
 The four 500 m filenames retain their original names. Other radii use
 `_250m` and `_1000m` suffixes.
 
@@ -50,11 +50,6 @@ for radius in 500 250 1000; do
 done
 python3 "$report/build_page.py"
 ```
-
-A job checkpoints each fit in `results/<name>.json.partial` and replaces the
-JSON file only after the grid is complete. Repeat the interrupted command
-with unchanged inputs and code to resume. Move the partial file aside before
-restarting with different inputs or specifications.
 
 ## Samples
 

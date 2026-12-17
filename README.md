@@ -123,6 +123,7 @@ uv pip install -r scripts/python/requirements.txt
 
 - **Quarto**
   - Build the project website locally with `quarto render book`.
+  - Publish only the interactive reports with `book/publish_reports.sh`. It builds from the working tree, so run it on main after merging.
 
 ## Project Workspace Setup
 

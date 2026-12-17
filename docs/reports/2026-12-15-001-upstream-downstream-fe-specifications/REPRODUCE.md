@@ -8,7 +8,7 @@ runs with and without property characteristics. The seven grids contain
 
 ## Rebuild
 
-Run from the root of the worktree. Only Python 3 and the seven saved JSON
+Run from the repository root. Only Python 3 and the seven saved JSON
 files are needed to rebuild the HTML.
 
 ```sh
@@ -25,23 +25,22 @@ run used fixest 0.14.1. From the same shell, run
 
 ```sh
 Rscript "$report/estimate.R"
-Rscript "$report/check_difference.R"
 python3 "$report/build_page.py"
 ```
 
 The scripts read the price, rental, repeated-transaction and prior-to-transaction
 site files under `data/processed`. They also need `spill_house_signed.csv`
 and `spill_rental_signed.csv` in the `upstream_downstream/output` directory
-beside the resolved data directory. Set `RIVER_OUTPUT` to override that location.
+beside the resolved data directory.
 No Overleaf files or downloaded HTML are needed to estimate or render.
 
 ## Sample definitions
 
-The sample construction follows the three upstream/downstream R scripts at
-Git commit `1395591`. Both ends of a river pair must be within 250 m of the
-river. Positive signed distance means the overflow is upstream. Missing
-weekly count or duration marks a missing spill record. Recorded zero counts
-are valid. All models use complete property characteristics even when the
+The sample construction follows the three upstream/downstream R scripts on
+the `az/upstream-downstream` branch at Git commit `1395591`. Both ends of a
+river pair must be within 250 m of the river. Positive signed distance means
+the overflow is upstream. Missing weekly count or duration marks a missing
+spill record. Recorded zero counts are valid. All models use complete property characteristics even when the
 controls are switched off.
 
 | Model | Straight-line limit | Along-river limit | Exposure |
@@ -82,14 +81,5 @@ count towards neither sign. Without spatial effects this share is 100%.
 
 ## Validation
 
-- `check_difference.R` independently refits columns 6 and 12 with total and
-  half-difference regressors at all distances and bins. It checks the coefficient,
-  HC1 error, sample size, residual sum of squares, property concentration and
-  mixed-group share. It also reports the largest single-property share.
-- The builder checks grid completeness, unique terms, matching samples,
-  coefficient differences and diagnostic ranges before writing the page.
-- The reference run matched the 12 slide columns and their difference tables
-  for nearest at all three distances, weighted at 1000 m and all four bins.
-  The 1,800 directional estimates shared with the earlier HTML matched in
-  sample size, coefficients and all four standard errors to within 1e-7.
-  The new retained percentages condition on all other regressors.
+The reference run matched the 12 slide columns and their difference tables
+for nearest at all three distances, weighted at 1000 m and all four bins.

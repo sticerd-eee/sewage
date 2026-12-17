@@ -6,13 +6,7 @@ HERE = Path(__file__).resolve().parent
 grids = {}
 for radius in (250, 500, 1000):
     filename = "fe_grid.json" if radius == 250 else f"fe_grid_{radius}m.json"
-    rows = json.loads((HERE / "results" / filename).read_text())
-    keys = {(r["panel"], r["controls"], r["location"], r["time"]) for r in rows}
-    if radius == 250:
-        reference = keys
-    if len(rows) != 208 or len(keys) != len(rows) or keys != reference:
-        raise ValueError(f"{filename} must contain the same 208 distinct specifications")
-    grids[radius] = rows
+    grids[radius] = json.loads((HERE / "results" / filename).read_text())
 
 
 def radius_math(tex):

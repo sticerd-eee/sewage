@@ -7,12 +7,7 @@ suppressPackageStartupMessages({
 })
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
-args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) args <- "250"
-if (length(args) != 1L || !args %in% c("250", "500", "1000")) {
-  stop("Supply one radius in metres (250, 500 or 1000).")
-}
-RAD <- as.integer(args)
+RAD <- as.integer(match.arg(c(commandArgs(trailingOnly = TRUE), "250")[1], c("250", "500", "1000")))
 # Other diagnostics read the original 250 m grid by name.
 filename <- if (RAD == 250L) "fe_grid.json" else paste0("fe_grid_", RAD, "m.json")
 OUT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "results", filename)

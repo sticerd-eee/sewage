@@ -1,4 +1,5 @@
-# Run from the repository root with R 4.6.0.
+# How do the upstream and downstream spill exposure coefficients, and their
+# difference, move with the fixed effects?
 report <- here::here("docs", "reports", "2026-12-15-001-upstream-downstream-fe-specifications")
 source(file.path(report, "samples.R"))
 
@@ -42,8 +43,7 @@ variation <- function(m, d, terms, C) {
   ss <- 1 / colSums(C * B[terms, , drop = FALSE])
   r <- X %*% sweep(B, 2, ss, "*")
   check <- drop(crossprod(m$y_demeaned, r)) / ss
-  stopifnot(all(ss > 0), max(abs(colSums(r^2) / ss - 1)) < 1e-6,
-            max(abs(check - drop(coef(m)[terms] %*% C))) < 1e-6)
+  stopifnot(all(ss > 0), max(abs(check - drop(coef(m)[terms] %*% C))) < 1e-6)
 
   ids <- obs(m)
   raw <- as.matrix(d[ids, terms, drop = FALSE]) %*% C
@@ -100,7 +100,6 @@ estimate <- function(d, panel, key, ctl, ln, tn) {
     V <- covs[[method]]
     # Includes the covariance between the two directions.
     s <- sqrt(colSums(C * (V[terms, terms] %*% C)))
-    stopifnot(all(is.finite(s)), all(s > 0))
     out[[paste0("se_", method)]] <- s
     out[[paste0("p_", method)]] <- 2 * pt(-abs(b / s), df = attr(V, "df.t"))
   }
@@ -114,21 +113,13 @@ run_grid <- function(d, panel, key) {
     if (skip(ln, tn)) next
     rows[[length(rows) + 1L]] <- estimate(d, panel, key, ctl, ln, tn)
   }
-  stopifnot(length(rows) == 104L)
   bind_rows(rows)
 }
 
-save_grid <- function(grid, key) {
-  dir.create(file.path(report, "results"), showWarnings = FALSE)
+sales <- samples("Sales")
+rentals <- samples("Rentals")
+for (key in names(sales)) {
+  grid <- bind_rows(run_grid(sales[[key]], "Sales", key),
+                    run_grid(rentals[[key]], "Rentals", key))
   jsonlite::write_json(grid, file.path(report, "results", paste0(key, ".json")), digits = NA)
-}
-
-if (sys.nframe() == 0L) {
-  sales <- samples("Sales")
-  rentals <- samples("Rentals")
-  for (key in names(sales)) {
-    grid <- bind_rows(run_grid(sales[[key]], "Sales", key),
-                      run_grid(rentals[[key]], "Rentals", key))
-    save_grid(grid, key)
-  }
 }

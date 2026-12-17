@@ -27,9 +27,9 @@ included in each property's exposure. The PDF retains the 250 m specification.
   quarter fixed effects table with standard errors clustered by LSOA,
   clustered by MSOA, and heteroskedasticity-robust. It is gitignored.
 - The HTML embeds `results/fe_grid.json` (250 m), `results/fe_grid_500m.json`
-  and `results/fe_grid_1000m.json`. The 250 m filename is also used by the
-  hedonic diagnostics. The PDF uses `results/qtr_fe_alt_se.json` and the
-  LaTeX tables in `results/tables/`.
+  and `results/fe_grid_1000m.json`. The 250 m file keeps its original name
+  because other diagnostics read it. The PDF uses `results/qtr_fe_alt_se.json`
+  and the LaTeX tables in `results/tables/`.
 
 ## Run order
 

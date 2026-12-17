@@ -1,5 +1,5 @@
 # Sample rules follow updown_both_sites, updown_full_weighted and
-# updown_bins_full_250 at 1395591. Distances are in metres.
+# updown_bins_full_250 on az/upstream-downstream (1395591). Distances are in metres.
 suppressPackageStartupMessages({
   library(arrow); library(rio); library(dplyr); library(fixest); library(here)
 })
@@ -79,8 +79,7 @@ samples <- function(panel) {
            across(all_of(if (sale) controls$Sales else "property_type"), forcats::as_factor)) |>
     rename(id = all_of(id))
   # The project data directory can be a symlink to the shared Dropbox project.
-  river_root <- Sys.getenv("RIVER_OUTPUT", file.path(dirname(normalizePath(here("data"))),
-                                                     "upstream_downstream", "output"))
+  river_root <- file.path(dirname(normalizePath(here("data"))), "upstream_downstream", "output")
   river <- import(file.path(river_root, paste0("spill_", unit, "_signed.csv"))) |>
     filter(spill_lateral_m <= 250, .data[[paste0(unit, "_lateral_m")]] <= 250,
            abs(signed_dist_m) <= 1000) |>
