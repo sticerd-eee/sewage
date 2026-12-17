@@ -262,6 +262,7 @@ class Deliveries(unittest.TestCase):
         self.assertEqual(self.confirm.call_count, 5)
         self.assertEqual(len(downloader.read_rows(self.log)), 5)
         self.assertEqual(downloader.unlogged_deliveries(), 0)
+        self.output.assert_any_call(downloader.DONE, flush=True)
 
     def test_status_omits_totals_when_a_zip_crosses_a_block_boundary(self):
         self.run_block(limit=1)

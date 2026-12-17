@@ -29,7 +29,7 @@ uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_ar
 
 Long pauses are normal. The script makes up to five downloads of up to 500 articles
 each, at least 30 minutes apart. A run that carries on past midnight starts the next
-day's five. It closes the browser and prints a total when done.
+day's five. It closes the browser, prints a total and says when you can run again.
 The files and progress logs go straight to Dropbox. Please leave them where they are.
 
 ## If something goes wrong

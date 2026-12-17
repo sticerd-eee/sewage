@@ -90,6 +90,8 @@ ENOUGH = 490  # Stop searching once a range holds this many
 FIT_TRIES = 5  # Date ranges tried per delivery once one fits
 FIRST_SPAN = 60  # Initial lookback window in days
 REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
+# Logged runs fit a quota that resets at midnight, not a rolling 24 hours.
+DONE = "Today's deliveries are done. You can run again after midnight."
 
 # LexisNexis DOM selectors and browser JS helpers
 # The exact News counter loads after the page. A missing badge is never zero.
@@ -606,6 +608,7 @@ def run(page, downloads, blocks, log, limit, dry_run):
         # A stale Dropbox copy must never give this run extra deliveries.
         used = max(used, len(delivered_today(rows)))
         if not dry_run and used + pending >= limit:
+            print(DONE, flush=True)
             return
 
         # Pace deliveries with Playwright's timer so the browser event loop stays responsive.
@@ -734,7 +737,7 @@ def main():
                 record_failures(log, row, titles)
                 print(f"{row['start']} to {row['end']} complete with {len(titles)} logged export failures.")
     if not args.dry_run and len(delivered_today(history)) + unlogged_deliveries() >= args.deliveries:
-        return print("Today's delivery limit has been reached.")
+        return print(DONE)
     assigned = [b for b in blocks if b["name"] == name]
     rows = all_rows()
     if not any(gaps(block, rows) for block in assigned):
