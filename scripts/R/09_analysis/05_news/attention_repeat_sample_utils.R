@@ -60,9 +60,9 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- list(
 
 # Adds type_fixed, constant within a rental property and "Unknown" when no
 # type is observed.
-load_attention_repeat_panel <- function(market) {
+load_attention_repeat_panel <- function(market, comparison = attention_repeat_panel_env$CONFIG$comparison) {
   env <- attention_repeat_panel_env
-  comparison <- env$validate_comparison_config(env$CONFIG$comparison)
+  comparison <- env$validate_comparison_config(comparison, allow_adjacent = TRUE)
   panel <- env$prepare_analysis_data(
     market, env$load_attention(), env$load_long_run_lookup(env$CONFIG$lookup), comparison
   )

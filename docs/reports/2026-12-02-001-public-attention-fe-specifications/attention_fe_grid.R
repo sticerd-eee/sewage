@@ -1,12 +1,9 @@
-# How does the Near x log(Articles) estimate of the slide deck's across- and
-# within-property attention tables move with the fixed effects, with and
-# without the Near trend?
-#
-# Usage: Rscript attention_fe_grid.R <cross|repeat> <sales|rentals>
-# Writes results/<design>_<market>.json in this folder.
-
+# Run from the repository root with R 4.6.0.
+# Rscript .../attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
 suppressPackageStartupMessages({
-  library(data.table); library(fixest); library(here)
+  library(data.table)
+  library(fixest)
+  library(here)
 })
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 setDTthreads(1)
@@ -14,10 +11,10 @@ setDTthreads(1)
 args <- commandArgs(trailingOnly = TRUE)
 design <- match.arg(args[1], c("cross", "repeat"))
 market <- match.arg(args[2], c("sales", "rentals"))
+radius <- as.integer(match.arg(args[3], c("250", "500", "1000")))
 NEWS <- here("scripts", "R", "09_analysis", "05_news")
 OUT <- here("docs", "reports", "2026-12-02-001-public-attention-fe-specifications",
-            "results", paste0(design, "_", market, ".json"))
-
+            "results", paste0(design, "_", market, if (radius != 500L) paste0("_", radius, "m"), ".json"))
 env <- new.env(parent = globalenv())
 
 load_cross <- function() {
@@ -26,9 +23,9 @@ load_cross <- function() {
   w <- env$CONFIG$windows
   sel <- w$market == market & w$start_year == 2014L
   d <- env$build_window_sample(w[sel], env$load_sample_builder(), env$build_article_measures())
-  d <- env$radius_sample(d, env$CONFIG$near_radius)
+  d <- env$radius_sample(d, radius)
   d[, `:=`(cq = (qtr_id - 1L) %% 4L + 1L, trend = (qtr_id - env$CONFIG$peak_qtr_id) / 4,
-           x = near_bin * log_articles)]
+           cm = (month_id - 1L) %% 12L + 1L, ym = month_id, yq = qtr_id)]
   # A transaction outside the repeat mapping is a property of its own.
   id <- if (market == "sales") "house_id" else "rental_id"
   ids <- d[[id]]
@@ -51,119 +48,132 @@ load_cross <- function() {
 
 load_repeat <- function() {
   sys.source(file.path(NEWS, "did_attention_repeat_trend.R"), envir = env, keep.source = FALSE)
-  d <- env$prepare_market_data(market)
-  stopifnot(grepl(" [0-9]{3}[A-Z]$", d$lsoa))
-  peak <- env$attention_repeat_panel_env$date_year_quarter(env$CONFIG$peak_month)
-  d[, `:=`(lad = sub(" [0-9]{3}[A-Z]$", "", lsoa), cq = (month(date) - 1L) %/% 3L + 1L,
-           trend = (year_quarter - peak) / 4, x = near_bin * log_cumulative_articles)]
+  panel <- env$attention_repeat_panel_env
+  comparison <- list(near_min = 0L, near_max = radius, far_min = 1000L, far_max = 2000L)
+  # Prune after selecting the bands. The pipeline's published counts apply only at 500 m.
+  d <- env$prune_attention_repeat_sample(env$load_attention_repeat_panel(market, comparison))
+  if (radius == 500L) env$check_attention_repeat_sample(d, env$CONFIG$samples[[market]])
+  stopifnot(all(grepl(" [0-9]{3}[A-Z]$", d$lsoa)), !anyNA(d$log_cumulative_articles))
+  peak <- panel$date_year_quarter(env$CONFIG$peak_month)
+  d[, `:=`(lad = sub(" [0-9]{3}[A-Z]$", "", lsoa), cq = quarter(date), cm = month(date),
+           ym = year * 12L + month(date), yq = year_quarter, trend = (year_quarter - peak) / 4,
+           log_articles = log_cumulative_articles, property = match(repeat_id, unique(repeat_id)))]
+  d[, near_trend := near_bin * trend]
   d
 }
 
-d <- if (design == "cross") load_cross() else load_repeat()
-
-if (design == "cross") {
-  v <- "near_bin:log_articles"
-  rhs <- function(tr, ab) paste(
-    "near_bin + log_articles + near_bin:log_articles +", env$CONFIG$controls[[market]],
-    if (tr && !ab) "+ trend", if (tr) "+ near_trend"
-  )
+cross <- design == "cross"
+if (cross) {
   loc_terms <- c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
   time_terms <- c(
-    "None" = "", "Year" = "year", "Year + calendar quarter" = "year + cq", "Year-quarter" = "qtr_id",
-    "District x year" = "lad^year", "District x year + calendar quarter" = "lad^year + cq",
-    "District x year + year-quarter" = "lad^year + qtr_id",
-    "MSOA x year + calendar quarter" = "msoa^year + cq", "MSOA x year + year-quarter" = "msoa^year + qtr_id",
-    "LSOA x year + calendar quarter" = "lsoa^year + cq", "LSOA x year + year-quarter" = "lsoa^year + qtr_id"
+    "None" = "", "Linear trend" = "", "Linear trend + calendar quarter" = "cq",
+    "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
+    "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
+    "District x year" = "lad^year", "District x year-quarter" = "lad^yq",
+    "District x year-month" = "lad^ym", "District x year + calendar quarter" = "lad^year + cq",
+    "District x year + District x calendar quarter" = "lad^year + lad^cq",
+    "District x year + District x calendar month" = "lad^year + lad^cm",
+    "District x year + year-quarter" = "lad^year + yq",
+    "MSOA x year-quarter" = "msoa^yq", "MSOA x year + calendar quarter" = "msoa^year + cq",
+    "MSOA x year + year-quarter" = "msoa^year + yq",
+    "LSOA x year + calendar quarter" = "lsoa^year + cq",
+    "LSOA x year + year-quarter" = "lsoa^year + yq"
   )
-  # An area x year effect absorbs location effects at its level or coarser.
-  skip <- function(ln, tn) {
-    (startsWith(tn, "District x") && ln == "District") ||
-      (startsWith(tn, "MSOA x") && ln %in% c("District", "MSOA")) ||
-      (startsWith(tn, "LSOA x") && ln != "None")
-  }
-  fe_str <- function(l, t) paste(c(l, t)[c(l, t) != ""], collapse = " + ")
-  fixef_rm <- "perfect_fit"
 } else {
-  v <- "near_bin:log_cumulative_articles"
-  rhs <- function(tr, ab) paste(
-    "near_bin:log_cumulative_articles + log_cumulative_articles", if (tr && !ab) "+ trend",
-    if (tr) "+ near_trend"
-  )
   loc_terms <- c("Year" = "year", "District x year" = "lad^year",
                  "MSOA x year" = "msoa^year", "LSOA x year" = "lsoa^year")
-  time_terms <- c("None" = "", "Calendar quarter" = "cq", "Year-quarter" = "year_quarter")
-  skip <- function(ln, tn) FALSE
-  fe_str <- function(l, t) paste(c("repeat_id", l, t)[c("repeat_id", l, t) != ""], collapse = " + ")
-  fixef_rm <- "perfect_fit"
+  time_terms <- c("None" = "", "Linear trend" = "", "Calendar quarter" = "cq",
+                  "Calendar month" = "cm", "Year-quarter" = "yq", "Year-month" = "ym")
 }
 
-location_vars <- c("lad", "msoa", "lsoa")
-mixed_rows <- function(dd, fs) {
-  comps <- strsplit(trimws(strsplit(fs, "+", fixed = TRUE)[[1]]), "^", fixed = TRUE)
-  comps <- Filter(function(k) any(k %in% location_vars), comps)
-  ok <- rep(TRUE, nrow(dd))
-  for (k in comps) ok <- ok & dd[, .mx := min(near_bin) != max(near_bin), by = k]$.mx
-  ok
+# Place an area-by-time specification in the first column it absorbs,
+# omitting the redundant location effect from the model.
+specs <- CJ(trend = c(TRUE, FALSE), controls = if (cross) c(TRUE, FALSE) else FALSE,
+            time = names(time_terms), location = names(loc_terms), sorted = FALSE)
+if (cross) {
+  specs[, area := sub(" x .*", "", time)]
+  specs <- specs[!grepl(" x ", time) | match(location, names(loc_terms)) >= match(area, names(loc_terms))]
+  specs[, area := NULL]
+}
+stopifnot(nrow(specs) == if (cross) 244L else 48L)
+
+# Partial out the other columns after demeaning by the same FEs on the fitted sample.
+variation <- function(m, d) {
+  X <- m$X_demeaned[, names(coef(m)), drop = FALSE]
+  b <- solve(crossprod(X))[, "x", drop = FALSE]
+  r <- drop(X %*% (b / b["x", 1L]))
+  ss <- sum(r^2)
+  fwl <- drop(crossprod(r, m$y_demeaned)) / ss
+  stopifnot(ss > 0, abs(ss * b["x", 1L] - 1) < 1e-6,
+            abs(fwl - coef(m)["x"]) < 1e-4 * se(m)["x"])
+  ids <- obs(m)
+  near <- d$near_bin[ids] == 1L
+  mixed <- rep(TRUE, length(ids))
+  for (group in m$fixef_id[grepl("lad|msoa|lsoa", names(m$fixef_id))]) {
+    n <- max(group)
+    both <- tabulate(group[near], n) > 0 & tabulate(group[!near], n) > 0
+    mixed <- mixed & both[group]
+  }
+  w <- rowsum(r^2, d$property[ids], reorder = FALSE)[, 1]
+  data.frame(ss_resid = ss, properties = length(w), properties_eff = ss^2 / sum(w^2),
+             properties_80 = sum(cumsum(sort(w, decreasing = TRUE)) < 0.8 * ss) + 1L,
+             share_mixed = sum(r[mixed]^2) / ss)
 }
 
-# The trend is linear in year and calendar quarter, so year-quarter effects, or
-# calendar-quarter effects with any year effect, absorb it.
-absorbs_trend <- function(fs) grepl("qtr_id|year_quarter", fs) || (grepl("cq", fs) && grepl("year", fs))
-unit <- if (design == "repeat") "repeat_id" else "property"
-top_n <- function(q) {
-  cs <- cumsum(sort(q, decreasing = TRUE))
-  vapply(c(0.8, 0.9), function(p) sum(cs < p * cs[length(cs)]) + 1L, integer(1))
-}
-
-pv <- function(m) unname(pvalue(m)[v])
-specs <- CJ(trend = c(TRUE, FALSE), location = names(loc_terms), time = names(time_terms), sorted = FALSE)
-specs <- specs[!mapply(skip, location, time)]
-out <- vector("list", nrow(specs))
-for (i in seq_len(nrow(specs))) {
-  t0 <- Sys.time()
-  s <- specs[i]
-  fs <- fe_str(loc_terms[[s$location]], time_terms[[s$time]])
-  ab <- absorbs_trend(fs)
-  fml <- as.formula(paste("log_price ~", rhs(s$trend, ab), if (fs != "") paste("|", fs)))
-  m <- feols(fml, d, vcov = spatial_vcov(), fixef.rm = fixef_rm, mem.clean = TRUE)
+estimate <- function(d, s) {
+  loc <- loc_terms[[s$location]]
+  if (cross && startsWith(s$time, paste0(s$location, " x "))) loc <- ""
+  fe <- c(if (!cross) "property", loc, time_terms[[s$time]])
+  fs <- paste(fe[nzchar(fe)], collapse = " + ")
+  # The trend button changes only the interaction. A complete set of dated
+  # quarter or month effects already spans the national article series.
+  rhs <- c(if (cross) "near_bin", if (!grepl("yq|ym", fs)) "log_articles", "x",
+           if (s$controls) env$CONFIG$controls[[market]],
+           if (startsWith(s$time, "Linear trend")) "trend", if (s$trend) "near_trend")
+  fml <- as.formula(paste("log_price ~", paste(rhs, collapse = " + "),
+                         if (nzchar(fs)) paste("|", fs)))
+  m <- feols(fml, d, vcov = spatial_vcov(), demeaned = TRUE, notes = FALSE)
   stopifnot(is.null(m$iterations) || all(m$iterations < m$fixef.iter),
-            max(abs(colMeans(m$scores))) < 1e-6, v %in% names(coef(m)))
-  dd <- d[obs(m), unique(c(all.vars(fml), "x", "near_bin", unit, "msoa")), with = FALSE]
-  others <- setdiff(attr(terms(as.formula(paste("~", rhs(s$trend, ab)))), "term.labels"), c(v, m$collin.var))
-  e <- resid(feols(as.formula(paste("c(x, log_price) ~", if (length(others)) paste(others, collapse = " + ") else 1,
-                                    if (fs != "") paste("|", fs))), dd, fixef.rm = "none", vcov = "iid"))
-  stopifnot(nrow(e) == nrow(dd))
-  r <- e[, 1]; b <- unname(coef(m)[v]); fwl <- abs(sum(r * e[, 2]) / sum(r^2) - b) / unname(se(m)[v])
-  stopifnot(fwl < 1e-4)
-  rm(e)
-  r2 <- r^2
-  mixed <- if (fs == "") rep(TRUE, nrow(dd)) else mixed_rows(dd, fs)
-  w <- rowsum(r2, dd[[unit]], reorder = FALSE)[, 1]
-  g <- rowsum(r2, dd$msoa, reorder = FALSE)[, 1]
-  ss_tot <- sum((dd$x - mean(dd$x))^2); nq <- top_n(r2); wq <- top_n(w)
-  sr <- summary(m, vcov = "hetero"); sm <- summary(m, cluster = ~msoa); sl <- summary(m, cluster = ~lsoa)
-  out[[i]] <- data.frame(
-    design = design, panel = if (market == "sales") "Sales" else "Rentals", trend = s$trend,
-    location = s$location, time = s$time, fe = fs, n = nobs(m), coef = b,
-    se_conley = unname(se(m)[v]), p_conley = pv(m),
-    se_robust = unname(se(sr)[v]), p_robust = pv(sr),
-    se_msoa = unname(se(sm)[v]), p_msoa = pv(sm),
-    se_lsoa = unname(se(sl)[v]), p_lsoa = pv(sl),
-    share_var_left = sum(r2) / ss_tot, ss_resid = sum(r2), ss_total = ss_tot,
-    n_eff = sum(r2)^2 / sum(r2^2), n_80 = nq[1], n_90 = nq[2],
-    properties = length(w), properties_eff = sum(w)^2 / sum(w^2),
-    properties_80 = wq[1], properties_90 = wq[2],
-    msoas = length(g), msoa_eff = sum(g)^2 / sum(g^2),
-    share_mixed = sum(r2[mixed]) / sum(r2),
-    dropped = paste(c(m$collin.var, if (s$trend && ab) "trend"), collapse = ", ")
-  )
-  cat(sprintf("[%d/%d] %s %s | trend %s | %s | %s: %.4f (N %s, FWL %.1e) %.0fs\n", i, nrow(specs), design,
-              market, s$trend, s$location, s$time, b, format(nobs(m), big.mark = ","), fwl,
-              as.numeric(Sys.time() - t0, units = "secs")))
-  rm(m, sr, sm, sl, dd, r, r2, w, g, mixed); gc()
+            "x" %in% names(coef(m)), is.null(m$collin.var))
+  out <- data.frame(design = design, panel = if (market == "sales") "Sales" else "Rentals",
+                    radius = radius, s, fe = fs, n = nobs(m), coef = unname(coef(m)["x"]),
+                    variation(m, d))
+  for (term in c("near_bin", "log_articles", "near_trend", "trend")) {
+    out[[paste0("coef_", term)]] <- unname(coef(m)[term])
+  }
+  covs <- list(conley = vcov(m), robust = vcov(m, "hetero"),
+               msoa = vcov(m, ~msoa), lsoa = vcov(m, ~lsoa))
+  for (method in names(covs)) {
+    V <- covs[[method]]
+    se_x <- sqrt(V["x", "x"])
+    stopifnot(is.finite(se_x), se_x > 0)
+    out[[paste0("se_", method)]] <- se_x
+    out[[paste0("p_", method)]] <- 2 * pt(-abs(out$coef / se_x), df = attr(V, "df.t"))
+  }
+  out
 }
 
-res <- do.call(rbind, out)
+# One atomic checkpoint per completed fit. A fresh run replaces the published
+# aggregate only when the entire design, market and radius is complete.
 dir.create(dirname(OUT), showWarnings = FALSE)
-jsonlite::write_json(res, OUT, digits = NA, na = "null")
-message("Wrote ", nrow(res), " specifications to ", OUT)
+checkpoint <- paste0(OUT, ".partial")
+rows <- if (file.exists(checkpoint)) as.data.table(jsonlite::read_json(checkpoint, simplifyVector = TRUE))
+remaining <- if (length(rows)) fsetdiff(specs, rows[, names(specs), with = FALSE]) else specs
+if (nrow(remaining)) {
+  d <- if (cross) load_cross() else load_repeat()
+  d[, x := near_bin * log_articles]
+  stopifnot(!anyNA(d$property), !anyNA(d$near_bin), !anyNA(d$x),
+            !anyNA(d$ym), !anyNA(d$msoa), !anyNA(d$lsoa), !anyNA(d$lad))
+  for (i in seq_len(nrow(remaining))) {
+    s <- remaining[i]
+    row <- estimate(d, s)
+    rows <- rbindlist(list(rows, row))
+    jsonlite::write_json(rows, paste0(checkpoint, ".tmp"), digits = NA, na = "null")
+    stopifnot(file.rename(paste0(checkpoint, ".tmp"), checkpoint))
+    cat(sprintf("[%d/%d] %s %s %dm | Near trend %s controls %s | %s | %s: %.5f (%.5f) N=%d\n",
+                nrow(rows), nrow(specs), design, market, radius, s$trend, s$controls,
+                s$location, s$time, row$coef, row$se_conley, row$n))
+  }
+}
+stopifnot(nrow(rows) == nrow(specs), file.rename(checkpoint, OUT))
+message("Wrote ", OUT)
