@@ -1,0 +1,79 @@
+market,population,n,p,value
+Sales,Raw dated,4148830,0,1
+Sales,Raw dated,4148830,0.001,1000
+Sales,Raw dated,4148830,0.005,17000
+Sales,Raw dated,4148830,0.01,39999
+Sales,Raw dated,4148830,0.05,85000
+Sales,Raw dated,4148830,0.25,176000
+Sales,Raw dated,4148830,0.5,275000
+Sales,Raw dated,4148830,0.75,425000
+Sales,Raw dated,4148830,0.95,877000
+Sales,Raw dated,4148830,0.99,2015000
+Sales,Raw dated,4148830,0.995,3250000
+Sales,Raw dated,4148830,0.999,12400321.4800002
+Sales,Raw dated,4148830,1,9e+08
+Sales,Near + controls,229252,0,100
+Sales,Near + controls,229252,0.001,1000
+Sales,Near + controls,229252,0.005,20000
+Sales,Near + controls,229252,0.01,39500
+Sales,Near + controls,229252,0.05,75000
+Sales,Near + controls,229252,0.25,150000
+Sales,Near + controls,229252,0.5,230000
+Sales,Near + controls,229252,0.75,350000
+Sales,Near + controls,229252,0.95,731000
+Sales,Near + controls,229252,0.99,1675000
+Sales,Near + controls,229252,0.995,2829591.99999999
+Sales,Near + controls,229252,0.999,12500000
+Sales,Near + controls,229252,1,9e+08
+Sales,Known,166192,0,100
+Sales,Known,166192,0.001,1200
+Sales,Known,166192,0.005,20000
+Sales,Known,166192,0.01,39500
+Sales,Known,166192,0.05,73000
+Sales,Known,166192,0.25,145000
+Sales,Known,166192,0.5,220000
+Sales,Known,166192,0.75,331500
+Sales,Known,166192,0.95,695000
+Sales,Known,166192,0.99,1607724.99999999
+Sales,Known,166192,0.995,2840225.00000006
+Sales,Known,166192,0.999,12480900.0000008
+Sales,Known,166192,1,9e+08
+Rentals,Raw dated,1450255,0,1
+Rentals,Raw dated,1450255,0.001,68
+Rentals,Raw dated,1450255,0.005,85
+Rentals,Raw dated,1450255,0.01,92
+Rentals,Raw dated,1450255,0.05,121
+Rentals,Raw dated,1450255,0.25,183
+Rentals,Raw dated,1450255,0.5,254
+Rentals,Raw dated,1450255,0.75,381
+Rentals,Raw dated,1450255,0.95,738
+Rentals,Raw dated,1450255,0.99,1383
+Rentals,Raw dated,1450255,0.995,1846
+Rentals,Raw dated,1450255,0.999,4250
+Rentals,Raw dated,1450255,1,40966454
+Rentals,Near + controls,66836,0,10
+Rentals,Near + controls,66836,0.001,69
+Rentals,Near + controls,66836,0.005,87
+Rentals,Near + controls,66836,0.01,92
+Rentals,Near + controls,66836,0.05,115
+Rentals,Near + controls,66836,0.25,162
+Rentals,Near + controls,66836,0.5,213
+Rentals,Near + controls,66836,0.75,312
+Rentals,Near + controls,66836,0.95,625
+Rentals,Near + controls,66836,0.99,1096
+Rentals,Near + controls,66836,0.995,1450
+Rentals,Near + controls,66836,0.999,2885
+Rentals,Near + controls,66836,1,40966454
+Rentals,Known,46424,0,14
+Rentals,Known,46424,0.001,68.423
+Rentals,Known,46424,0.005,85
+Rentals,Known,46424,0.01,91
+Rentals,Known,46424,0.05,114
+Rentals,Known,46424,0.25,160
+Rentals,Known,46424,0.5,207
+Rentals,Known,46424,0.75,294
+Rentals,Known,46424,0.95,600
+Rentals,Known,46424,0.99,1038
+Rentals,Known,46424,0.995,1500
+Rentals,Known,46424,0.999,3000
+Rentals,Known,46424,1,40966454

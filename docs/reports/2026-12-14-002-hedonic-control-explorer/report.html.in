@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Hedonics under alternative controls and fixed effects</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Hedonics under alternative controls and fixed effects</h1>
+<p>Sales and rental listings within <span id="distance">250 m</span> of a storm overflow in England. Each cell reports the coefficient on weekly spill exposure.</p>
+</header>
+<h2>Specification</h2>
+<div class="equation" id="equation"></div>
+<p class="measure" id="measure"></p>
+<div id="settings">
+<div class="bar radius-bar">
+<div class="setting"><span>Radius</span>
+<div class="toggle" role="group" aria-label="Radius">
+<button type="button" data-radius="250">250 m</button><button type="button" data-radius="500">500 m</button><button type="button" data-radius="1000">1,000 m</button>
+</div></div>
+<span id="sample" aria-live="polite"></span>
+</div>
+<div class="bar">
+<div class="setting"><span>Exposure</span>
+<div class="toggle" role="group" aria-label="Exposure">
+<button type="button" data-weight="0">Unweighted</button><button type="button" data-weight="1">Exponential</button><button type="button" data-weight="2">Inverse distance</button>
+</div></div>
+<div class="setting"><span>Standard errors</span>
+<div class="toggle" role="group" aria-label="Standard errors">
+<button type="button" data-se="0">Conley (1 km)</button><button type="button" data-se="1">MSOA clustered</button><button type="button" data-se="2">LSOA clustered</button><button type="button" data-se="3">Robust</button>
+</div></div>
+</div>
+<fieldset>
+<legend>Controls <span id="selected"></span></legend>
+<div class="actions"><button type="button" id="all">Select all</button><button type="button" id="clear">Clear all</button><button type="button" id="reset">Reset</button></div>
+<div class="checks" id="checks"></div>
+</fieldset>
+<div class="compare">
+<button type="button" id="save">Save reference</button>
+<span id="reference" aria-live="polite">Save a control selection to see how each coefficient changes.</span>
+<button type="button" id="restore" hidden>Restore</button>
+<button type="button" id="remove" hidden>Remove</button>
+</div>
+</div>
+<details id="definitions"><summary>Control definitions and regression terms</summary>
+<p>The dependent variable is log sale price or log weekly asking rent. The spill measure sums the weekly rates for all nearby Site Groups, with weights applied to each site before summing. The window runs from January 2021 to the transaction cutoff. Distances are in metres from the postcode point.</p>
+<dl id="terms"></dl>
+<p>Location fixed effects λ vary by column. Common time controls <i>f</i>(<i>t</i>) and local time effects <i>g</i><sub>d(i)</sub>(<i>t</i>) vary by row. The quarterly trend is measured in years from 2021 Q1. Calendar quarters and months capture seasonality. Year-quarter and year-month effects identify each period separately. District denotes the local authority district.</p>
+<p>All logged distance controls use log(1 + distance / 50). Controls drawn from later geographic data may differ from conditions at the time of the transaction.</p>
+</details>
+<div class="heading"><h2>Regression tables</h2><span class="key" id="key"><i></i> Slide specification on the matched sample</span></div>
+<p class="guide">Coefficient · (standard error) · [identifying variation retained] <span id="deltaKey" hidden>· Δ current minus reference</span>. Hover, focus or tap a cell for diagnostics.</p>
+<div class="grids">
+<div class="panel"><table id="sales"><caption>Sales <span>2021–24</span></caption></table></div>
+<div class="panel"><table id="rentals"><caption>Rentals <span>2021–23</span></caption></table></div>
+</div>
+<div class="notes">
+<p><b>Sample.</b> The radius determines both which sites count and which transactions qualify. At least one nearby site, complete spill records, matched English postcode flood risk and complete property and spatial controls are required. Changing the radius can add or remove transactions. Within each radius the starting sample stays fixed for all controls and weights. Each fixed-effect structure removes its own singleton observations. At 250 m the November tables used 166,192 sales and 46,424 listings before the additional geographic restrictions. Numbered outlines mark the corresponding slide columns only at 250 m with unweighted exposure and the original control selections.</p>
+<p><b>Interpretation.</b> Each coefficient is the change in log price associated with a one-unit increase in the selected spill index. A unit of weighted exposure depends on the weighting rule. A saved reference holds the control selection fixed. Both sides of the comparison always use the selected radius and exposure measure. Changes use unrounded coefficients. Reset restores 250 m and the default settings and clears the reference.</p>
+<p><b>Inference.</b> *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10. Conley errors use the 1 km cutoff and scalar variance before any repair of the joint covariance matrix. The other options use MSOA or LSOA clustering and heteroskedasticity-robust HC1. Tests are pointwise. Exploring many specifications can produce chance findings.</p>
+<details><summary>Identifying variation and property diagnostics</summary>
+<p>Residualise exposure on every other regressor and fixed effect on the exact estimation sample. The bracketed percentage divides its residual sum of squares by that of the no-location, no-time model with the same market, exposure measure and controls. Changes across columns or rows reflect both absorption and singleton removal.</p>
+<p>Pool squared residuals across repeat transactions at each property. The effective count is the reciprocal of the sum of squared property shares. The 80% count is the smallest number of properties accounting for at least 80% of residual variation. Mixed groups contain both zero and positive exposures in every applicable geographic fixed effect. Without a geographic fixed effect the mixed share is 100%.</p>
+<p>District-by-time effects absorb district effects, so these estimates appear in the District column. MSOA-by-year-quarter effects appear in the MSOA and LSOA columns. Dashes mark redundant combinations.</p>
+</details>
+<p>Exploratory analysis · 14 December 2026 · 239,616 estimates · Standalone HTML</p>
+</div>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<noscript>Enable JavaScript to view the regression tables. All estimates are embedded in this file.</noscript>
+<script>
+const metadata=/*META*/;
+const packed='/*GRID*/';
+/*SCRIPT*/
+</script>
+</body></html>

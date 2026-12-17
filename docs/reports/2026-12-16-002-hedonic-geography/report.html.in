@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choosing spatial fixed effects | Sewage in Our Waters</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:38px 20px 100px;max-width:1040px;color:#182f3b;background:#fcfbf7;font:16px/1.53 system-ui,sans-serif}
+header{border-top:5px solid #0c675e;padding-top:22px}
+h1,h2{line-height:1.12;letter-spacing:-.035em;font:normal clamp(33px,5vw,54px)/1.1 Georgia,serif;margin:.4em 0}
+h2{font-size:31px;margin-top:36px}
+strong,summary span,header b{color:#08645c}
+header b{letter-spacing:.13em;font-size:12px}
+p{max-width:88ch;margin:.8em 0 1em}
+.lead{font-size:19px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px 12px;border-bottom:1px solid #d6dfdf}
+th:first-child{text-align:left}
+thead th{color:#fff;background:#1d404b;font-size:13px}
+tbody th{font-weight:550}
+tbody tr:nth-child(6n+1),tbody tr:nth-child(6n+2),tbody tr:nth-child(6n+3){background:#edf3f1}
+#base tbody tr{background:transparent}
+#base tbody tr:nth-child(4n+1),#base tbody tr:nth-child(4n+2){background:#edf3f1}
+#base tbody tr:hover,tbody tr:hover{background:#fcf0cd}
+small{font-size:13px;color:#51636a}
+details{border-bottom:1px solid #b8c8c6;padding:5px 0}
+details[open]{padding-bottom:24px}
+summary{cursor:pointer;font-size:17px;font-weight:600;padding:12px 0}
+summary span{padding:0 .9em;font-size:14px}
+details p,footer{font-size:15px;color:#415861}
+nav{position:sticky;top:0;z-index:2;background:#fcfbf7;padding:12px 0;border-bottom:2px solid #08645c;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label{font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px}
+input{accent-color:#08645c;height:18px;width:18px}
+main:has(#dy:checked) section.YQ,main:has(#yq:checked) section.DY{display:none}
+.bar{display:block;background:linear-gradient(to right,#bdded4 var(--pct),transparent var(--pct));padding-right:4px}
+footer{padding-top:25px}
+@media(max-width:650px){body{padding:18px 12px 70px}th,td{padding:7px}summary{font-size:16px}summary span{padding:0 .5em}table{font-size:13px}tbody th{position:sticky;left:0;background:#f3f6f5}}
+@media print{nav{position:static}details{break-before:page}table{font-size:11px}th,td{padding:4px}}
+</style>
+<header>
+<b>SEWAGE IN OUR WATERS &nbsp; / &nbsp; HEDONICS &nbsp; / &nbsp; 16 DEC 2026</b>
+<h1>How local should the comparison be?</h1>
+<p class="lead">I’d use <strong>LSOA fixed effects for sales</strong> and <strong>MSOA fixed effects for weekly asking rents</strong> at all three radii. Show both together. If the paper needs one geography for both markets, I’d use MSOAs and give LSOAs equal prominence in the sensitivity analysis.</p>
+<p>In sales, finer FEs make the estimates less sensitive to pre-existing neighbourhood prices at little cost in precision. In rentals, small LSOAs carry considerably more weight and close comparisons are scarce. At 1 km, local price differences still matter for rents, so the LSOA check is particularly useful.</p>
+</header>
+<h2>All 36 estimates</h2>
+<p>Each cell gives 100β with its 1 km Conley standard error in parentheses. Read 100β as the approximate percentage difference in property values per additional historical spill per week. Every model includes property characteristics.</p>
+<p><strong>DY</strong> includes district × year and recurring calendar-quarter FEs. District × year already absorbs district FEs. <strong>YQ</strong> includes a separate effect for each year-quarter.</p>
+<div id="base">%%TABLE%%</div>
+<p>Sales at 1 km are the only case with a negative estimate significant at 5% across all six combinations. The 500 m rental estimate with LSOA and year-quarter FEs just clears that threshold, then weakens with district × year and calendar-quarter FEs. These are individual tests without adjustment for multiple comparisons.</p>
+<main>
+<h2>Evidence behind the choice</h2>
+<p>Choose a time specification for the tables below. Open each question to inspect the comparison. Estimates and changes use 100β unless otherwise indicated.</p>
+<nav aria-label="Time controls">
+<label><input type="radio" name="time" id="dy" checked>District × year + calendar quarter</label>
+<label><input type="radio" name="time" id="yq">Year-quarter</label>
+</nav>
+%%PANELS%%
+</main>
+<footer>Sales cover 2021–24 and rental listings cover 2021–23. The main models use the project’s original samples. See the accompanying README for sample restrictions, definitions and interpretation.</footer>
+</html>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spill exposure and property values | Hedonic diagnostics</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header id="top"><div class="wrap">
+<div class="meta"><span>Sewage in Our Waters &nbsp; / &nbsp; Research note</span><span>13 December 2026</span></div>
+<h1>Spill exposure and property values</h1>
+<p class="lede">How much of the apparent price discount survives comparisons within the same period? Evidence from property sales in 2021–24 and rental listings in 2021–23.</p>
+<nav aria-label="Sections"><a href="#summary">Findings</a><a href="#time">Time</a><a href="#windows">Exposure windows</a><a href="#decay">Distance</a><a href="#controls">Infrastructure</a><a href="#shape">Nonlinearity</a><a href="#groups">Heterogeneity</a><a href="#tails">Outliers</a><a href="#value">Economic size</a><a href="#next">Conclusions</a><a href="#appendix">Data</a></nav>
+</div></header>
+<noscript>This offline report requires JavaScript to display the estimates.</noscript>
+<main>
+<section id="summary"><div class="num">01 &nbsp; / &nbsp; Executive summary</div>
+<h2>Time controls matter more than extreme prices</h2>
+<p>Among properties within 250 m of a storm overflow, higher recorded spill frequency is associated with lower prices and asking rents when we pool transactions across time. Comparing transactions within the same year-quarter removes most of that association. The data still allow for modest discounts.</p>
+<div class="pair" id="headline"></div>
+<p class="note">The figures above compare specifications 1 and 5. They show percentage differences for one additional recorded spill per week, about 52 more per year. Each model includes property characteristics and neighbourhood fixed effects.</p>
+<div class="pair" id="baselinePlot"></div>
+<p class="note">Points show estimates and lines show 95% confidence intervals using 1 km Conley standard errors. Each row is a separate regression. The two charts share a scale.</p>
+<ul>
+<li><strong>The early sample has unusual influence.</strong> In specification 7, 2021 Q1 accounts for 6.7% of sales and 5.4% of listings but 26.7% and 23.7% of the variation in spill frequency left after controls. Its short histories make rates particularly variable.</li>
+<li><strong>Seasonality matters for rents.</strong> With district-by-year effects the estimated difference is −0.71% per extra weekly spill. Adding calendar-quarter effects reduces it to −0.30%, with a 95% interval spanning zero.</li>
+<li><strong>The outcome tails explain little.</strong> Capping the most extreme 1% at each end of the price distribution barely changes the time-adjusted results. A small number of exceptionally exposed transactions matter more for precision.</li>
+<li id="windowSummary"></li>
+</ul>
+<div class="call"><strong>What can we rule out?</strong> For an increase from the 25th to the 75th percentile of spill frequency, specification 7 passes an equivalence test at ±1% in both markets. Neither market passes at ±0.5%. These bounds describe conditional associations with recorded spills. They do not measure the value of cleaner water to fully informed households.</div>
+<details open><summary>Design and interpretation</summary>
+<p>Each regression relates log sale price or log asking rent to the sum of weekly spill rates across nearby overflow sites. The baseline counts discharges under the 12/24 rule from 1 January 2021 up to the transaction, divided by elapsed weeks. It requires at least 30 days of history. We retain properties near sites with zero spills and exclude unknown exposure. The radius is 250 m unless otherwise indicated.</p>
+<p>The initial complete samples contain 166,192 sales and 46,424 rental listings. We control for property type, new build status and tenure for sales, and property type, bedrooms and bathrooms for rentals. All seven main models include Lower Layer Super Output Area (LSOA) fixed effects. Singleton exclusions can change the estimation sample. The original spatial sample includes 115 sales and two listings coded to Wales. An England-only check appears under Outliers.</p>
+<p>Quarterly time increases by 0.25 years each quarter from zero in 2021 Q1. Calendar-quarter effects capture recurring seasonality. Year-quarter effects give each successive quarter its own intercept. District-by-year effects allow separate annual intercepts by local authority district, derived from LSOA names.</p>
+<p>We report exact percentage differences, 100 × (exp(β Δx) − 1), where Δx is the stated change. Tables of raw coefficients use log units. Intervals use a normal approximation with spatially correlated errors up to 1 km. Only the subgroup comparisons receive a family-wide adjustment. Results across models reuse many of the same observations and are exploratory.</p>
+</details>
+<div id="baselineTable"></div>
+</section>
+</main>
+<div class="bar"><div class="controls wrap">
+<label for="spec">Time controls</label><select id="spec"></select><span class="hint">Changes the interactive exhibits below. Text refers to numbered models.</span><a href="#top">↑ Top</a>
+</div></div>
+<main>
+<section id="time"><div class="num">02 &nbsp; / &nbsp; Temporal variation</div>
+<h2>Why does the coefficient shrink?</h2>
+<p>Spill histories are short and unusually eventful at the start of the sample. Average exposure then falls as adjusted prices rise. The correlation across quarterly means is −0.83 for sales and −0.77 for rentals. Omitting the first quarter leaves correlations of −0.87 in both markets. These descriptive correlations give each quarter equal weight.</p>
+<div id="series" class="pair"></div>
+<p class="note">The upper series shows mean recorded spills per week. The lower series shows mean log prices after removing property and LSOA effects, multiplied by 100. The two series use separate vertical scales. Hover or focus on a point for the quarter and value.</p>
+<h3>Separating variation over time from residual variation</h3>
+<p>Year-quarter effects remove just 3.7% of residual exposure variation for sales and 4.4% for rentals. The removed component has a strong negative relationship with prices, so even this small share changes the coefficient substantially. This pattern is consistent with common housing-market changes confounding the pooled estimate. It could also reflect a different valuation of changes over time.</p>
+<div id="decomp"></div>
+<details><summary>How the decomposition works</summary>
+<p>For each model we refit the no-time model on its exact sample. First we remove LSOA and property controls from both log price and spill frequency. We then project the residuals on the added time controls, themselves residualised on the same controls. The fitted and remaining components are orthogonal. Their respective cross-products, each divided by the original residual spill sum of squares, add to the no-time slope. The selected model's slope uses the remaining spill sum of squares as its denominator instead. The contributions are in log points. This accounting exercise cannot establish exogeneity.</p>
+</details>
+<h3>What if we leave one quarter out?</h3>
+<div id="leaveText" class="call"></div>
+<details><summary>Quarter-specific regressions, influence and sample sizes</summary>
+<p class="note">Within each quarter we re-estimate the no-time regression, including its own LSOA and property effects. The last columns remove that quarter and refit the selected model on the rest of the data. A quarter's share of residual sum of squares (SS) measures its leverage on the spill slope. All slopes here are in log points.</p><div id="quarterData"></div></details>
+</section>
+
+<section id="windows"><div class="num">03 &nbsp; / &nbsp; Exposure measurement</div>
+<h2>Does the length of the spill history matter?</h2>
+<p id="windowStory"></p>
+<div class="controls"><label for="windowSet">Comparison</label><select id="windowSet">
+<option value="common22">Same transactions from 2022</option><option value="common23">Same transactions from 2023</option>
+<option value="full">Complete windows, all available</option><option value="caps">Capped windows, all available</option>
+<option value="restricted">Exposure to date, later starts</option><option value="future">Long-run diagnostics, same sample</option></select></div>
+<p class="note" id="windowNote"></p>
+<div class="pair" id="windowPlot"></div><div id="windowRows"></div>
+<details><summary>Separate sample changes from window changes</summary>
+<p>Each row compares a window with exposure to date after restricting both to the same eligible transactions. In the available sample, a shorter window may restore transactions with an unknown earlier history. Conversely, requiring a full history can drop early transactions. The pairwise comparisons isolate changes in measurement on the shared sample.</p>
+<div id="paired"></div>
+<p class="note">We recompute event counts at the window boundaries. The previous calendar year runs January to December. The study period ends in 2024 for sales and 2023 for rentals. Leaving out the transaction year combines counts from the separate intervals before and after that year. These last two definitions can use future spills and serve only as diagnostics for persistent exposure.</p>
+</details>
+</section>
+
+<section id="decay"><div class="num">04 &nbsp; / &nbsp; Spatial decay</div>
+<h2>Is the discount largest closest to an overflow?</h2>
+<p>There is little evidence of a stable gradient in that direction. In the full 1 km sample, specification 7 gives more positive coefficients close to the property. Equality of the five slopes has p = 0.048 for sales and 0.0065 for rentals. Adding site counts in each ring raises those p-values to 0.70 and 0.25. Only 2,250 sales and 667 listings have positive exposure within 50 m before fixed-effect exclusions, so the innermost slope is imprecise.</p>
+<div class="controls"><label for="ringSample">Transactions</label><select id="ringSample"><option value="max">All eligible within 1 km</option><option value="common">Common across all radii</option></select>
+<label for="counts">Sites per ring</label><select id="counts"><option value="">Unadjusted</option><option value="counts_">Include counts</option></select></div>
+<div class="pair" id="ringsPlot"></div>
+<div id="ringsTable"></div><p class="note" id="ringTests"></p>
+<p>Each regression includes all five ring-specific sums together. A site at a boundary belongs to the inner ring. Even after site-count adjustment the common rental sample shows differences across rings in model 7 (p = 0.022). The negative estimate is concentrated at 250–500 m, with little separation between the nearest and farthest rings.</p>
+<h3>Alternative distance weights and radii</h3>
+<p>For sales, the unweighted 1 km slope in model 7 is −0.32% per additional weekly spill across the full sample, compared with −0.12% on the common sample. At 500 m the inverse-distance and exponential estimates are positive for both markets. Exposure weights and sample eligibility both matter.</p>
+<div class="controls"><label for="weight">Weights</label><select id="weight"><option value="flat">Equal</option><option value="idw">Inverse distance</option><option value="floor10">Inverse distance, 10 m floor</option><option value="exp">Exponential</option></select></div>
+<div id="radii"></div>
+<p class="note">Weights on each site's rate are 1, 100/d, 100/max(d,10), or 2<sup>−d/100</sup> for distance d in metres. They are summed without normalisation. The standardised column scales β by one residual standard deviation of that particular exposure measure. The common sample requires valid observations at all three radii.</p>
+</section>
+
+<section id="controls"><div class="num">05 &nbsp; / &nbsp; Local amenities</div>
+<h2>River access and sewer infrastructure</h2>
+<p>All baseline transactions match the inland-river lookup. In model 7, adding river bands and linear distance to the nearest overflow shifts the sales estimate from +0.02% to −0.20% and the rental estimate from −0.30% to −0.50%. Adding the number of nearby sites moves both back towards zero or above it. All these intervals cover zero.</p>
+<div id="geoTable"></div>
+<p class="note">River distance is straight-line distance from the property to the nearest OS Open Rivers inland link. Bands end at 50, 100, 250, 500 and 1,000 m, with a final open band. Nearest-overflow bands are 50 m wide. Grouped counts distinguish 1, 2 and 3+ sites. The interaction fits a separate intercept for each pair of distance bands. The final two rows use only properties with one site within 250 m.</p>
+</section>
+
+<section id="shape"><div class="num">06 &nbsp; / &nbsp; Exposure response</div>
+<h2>Is there a penalty only at high frequencies?</h2>
+<p>The positive-exposure groups show no consistent ordering in model 7. The highest and lowest positive groups differ by about −1.11% for sales and −0.54% for rentals, with wide intervals. A flexible slope can change direction within the sample, but the joint test gives limited support to those changes once seasonality is included.</p>
+<div class="pair" id="binsPlot"></div><div id="shapeRows"></div>
+<p class="note">The four bins divide positive recorded frequencies into market-specific quartiles and preserve ties. The omitted group lives near an overflow with zero recorded spills. It can include short observation windows. An hour of discharge and one 12/24 spill are different exposure units.</p>
+<details><summary>Bin boundaries, spline slopes and joint tests</summary><div id="splines"></div>
+<p class="note">The linear spline is continuous with slope changes at the three positive quartiles. Slopes refer to one unit of exposure and are local, so a one-unit increase can exceed the width of a segment. Bin tests compare all four indicators jointly to zero. Spline tests compare the three changes in slope jointly to zero. Both use Conley covariance matrices.</p></details>
+</section>
+<section id="groups"><div class="num">07 &nbsp; / &nbsp; Heterogeneity</div>
+<h2>Do more exposed or better informed groups respond differently?</h2>
+<p>Four of 98 slope differences have unadjusted p-values below 0.05. None survives Holm adjustment across the seven comparisons, seven time designs and two markets. The smallest adjusted p-value is 0.129. Some intervals remain wide, especially for flow direction and persistent activity.</p>
+<p>The spill slope is more negative for downstream than upstream homes across the seven time designs. In model 7 the estimated difference is −0.0071 log points for sales (SE 0.0142) and −0.0031 for rentals (SE 0.0128). The evidence is too imprecise to isolate water pollution using this restricted comparison.</p>
+<div id="groupsTable"></div>
+<p class="note">Each row shows the two slopes and their difference in log units. The first six regressions interact spill frequency with a group indicator and allow for group levels. Property controls already absorb the flat indicator. The weather regression compares dry with wet hours per week in one joint model. Holm adjusts the 98 differences only.</p>
+<details><summary>Group definitions and caveats</summary>
+<ul>
+<li>River proximity uses property distance to the nearest inland river. Coastal status uses the minimum coastal distance in the linked site characteristics. A home can be close to a river and linked to a coastal site.</li>
+<li>Flow direction requires one site within 250 m and a qualifying inland path of at most 250 m, with both directions represented around that overflow. A downstream home has an upstream overflow. The model controls for straight-line and along-river distances. Missing links are excluded.</li>
+<li>Local coverage means at least one sewage article assigned to the property's 2025 English district in the preceding 12 full months. News may respond to spills. The coefficient does not identify a causal information shock.</li>
+<li>Flats are compared with houses, excluding other types. Persistence means activity in every quarter of 2021 across nearby sites, compared with one to three quarters. The 2022+ sample still uses cumulative exposure, which includes the classification year.</li>
+<li>We classify hours as dry if the maximum rainfall across nine grid cells on that day and the preceding day is below 0.25 mm. Rainfall coverage ends in 2023. We exclude transactions with unknown rain on an active day or incomplete site evidence. The historic daily data lose one second at midnight for events spanning days, so we split the original durations at consecutive UTC midnights and reconcile them with cumulative hours. A transaction can have both wet and dry hours. This weather split cannot establish permit compliance.</li>
+</ul>
+</details>
+</section>
+<section id="tails"><div class="num">08 &nbsp; / &nbsp; Prices and influence</div>
+<h2>What happens when extreme prices are capped?</h2>
+<p>We cap prices in levels and then take logs. In the 250 m sales sample, a pooled 1% cap replaces values below £39,500 or above £1,607,725 with those limits. The corresponding bounds for asking rents are £91 and £1,038 per reported rental period. The most extreme records warrant checking, but their values alone cannot establish that they are errors.</p>
+<div class="controls"><label for="cutGroup">Cutoffs</label><select id="cutGroup"><option value="pool">Pooled within each market</option><option value="year">Within market and year</option></select>
+<label for="tailMode">Treatment</label><select id="tailMode"><option value="cap">Winsorise</option><option value="trim">Trim</option></select></div>
+<div class="pair" id="tailPlot"></div><div id="tailTable"></div>
+<p class="note">Thresholds come from the complete market sample before fixed-effect exclusions. Winsorising keeps the same transactions. Trimming removes observations strictly outside the bounds, which can create additional singleton groups. The 5% exercise substantially changes the outcome distribution.</p>
+<details><summary>Prices at each cutoff and numbers affected</summary><div id="cutTable"></div></details>
+<h3>Influence comes from exposure too</h3>
+<p>In model 7, the 1% of transactions with the greatest residual spill variation account for 38.4% of that variation in sales and 38.9% in rentals. Dropping them changes the sales estimate from +0.02% to −0.40% and the rental estimate from −0.30% to −0.61%. Both intervals widen and include zero.</p>
+<div id="exposureTails"></div>
+<p class="note">Upper-tail exposure checks change the regressor or sample. High-leverage observations are ranked separately for each model by squared residual exposure. Leverage is scope to affect the estimate, not evidence that a record is erroneous. Category A and the residential type restriction change the mix of transactions.</p>
+<details><summary>Full 208-cell comparison with the pooled 1% cap</summary>
+<div class="controls"><label for="gridMarket">Market</label><select id="gridMarket"><option>Sales</option><option>Rentals</option></select>
+<label for="pc">Property controls</label><select id="pc"><option value="yes">Included</option><option value="no">Excluded</option></select></div>
+<div id="fullGrid"></div>
+<p class="note">This check reproduces the original grid, including its extra geographic and time options. Each cell gives the original and capped coefficients in log points. Dashes indicate redundant or unestimated combinations. District-by-time effects absorb district effects and appear in the district column. All original coefficients and standard errors match the earlier grid within 10⁻⁷.</p>
+</details>
+</section>
+<section id="value"><div class="num">09 &nbsp; / &nbsp; Economic significance</div>
+<h2>How large a discount is still plausible?</h2>
+<p>The typical change from the 25th to the 75th percentile is about 0.78 spills a week. Under specification 7 the corresponding estimate is +0.017% for sales and −0.239% for rents. At the median price this is about +£37 on a £220,000 sale and −£0.49 on a £207 asking rent.</p>
+<div id="economicTable"></div>
+<p class="note">The change from mean to zero applies a constant slope over that whole interval. Monetary figures apply the fitted percentage difference to the market median in the estimation sample. A welfare calculation would require additional assumptions about information and household choices. The project treats rents as weekly, but the local source documentation does not independently confirm the period. Rental figures use the units as recorded.</p>
+<h3>Equivalence tests for an interquartile increase</h3>
+<p>We test whether both ends of a 90% confidence interval lie strictly inside each chosen percentage margin. This is equivalent to two one-sided tests at the 5% level. Each cell reports the larger one-sided p-value. Shading indicates equivalence at that margin. A failed test leaves the question open.</p>
+<div id="equiv"></div>
+<p class="note">Each model uses its own estimation sample and treats the exposure contrast as fixed. In the single-year or short-window exercises precision differs. These equivalence bounds apply only to the baseline exposure definition. The three margins were agreed before running this exercise, after inspecting earlier baseline estimates.</p>
+</section>
+<section id="next"><div class="num">10 &nbsp; / &nbsp; Interpretation</div>
+<h2>What the hedonic results support</h2>
+<p><strong>A defensible summary for the paper.</strong> Conditional on property characteristics and neighbourhood fixed effects, the association between recorded spill frequency and property values is sensitive to the treatment of time. With district-specific annual changes and common seasonal effects, our estimates are sufficiently precise to exclude a 1% discount for an interquartile increase in recorded exposure in both markets. They remain compatible with smaller discounts.</p>
+<h3>What I would carry forward</h3>
+<ol>
+<li><strong>Show the full sequence.</strong> Pair model 5, which absorbs common shocks at the quarterly level, with model 7, which allows local annual changes and a common seasonal cycle. Neither absorbs every local quarterly shock. Present the no-time result as a descriptive comparison.</li>
+<li><strong>Use complete histories as a check.</strong> Report the prior-to-date measure alongside a complete trailing year on identical transactions. Give the first quarter's leverage and the loss of precision from dropping early observations. Avoid interpreting future years as information available to buyers.</li>
+<li><strong>Keep prices uncapped in the main comparison.</strong> Report the 1% cap, standard-sale restriction and the exposure leverage check separately. Audit extreme sale categories and rental units before interpreting monetary effects.</li>
+<li><strong>Investigate awareness and exposure directly.</strong> Households may observe odour, water quality or alerts without knowing recorded discharge counts. The directional and attention designs address distinct mechanisms. Their identifying assumptions need separate assessment.</li>
+</ol>
+<div class="call"><strong>Limit of the claim.</strong> Neither a small conditional gradient nor a successful equivalence test rules out substantial losses for a particular site, unusually severe spills or households who know more about pollution. Conditional independence and the link between historical and expected exposure remain unverified.</div>
+</section>
+<section id="appendix"><div class="num">Appendix &nbsp; / &nbsp; Aggregate results</div>
+<h2>Explore the estimates</h2>
+<p>Use the filters to find any model. The CSV includes all fields for the selected rows, including unrounded estimates, sample sizes and diagnostics. The report works offline and contains no individual property records.</p>
+<div class="controls"><label for="dataset">Analysis</label><select id="dataset"></select><label for="market">Market</label><select id="market"><option>Both</option><option>Sales</option><option>Rentals</option></select>
+<label for="filterSpec">Model</label><select id="filterSpec"></select><button id="download" type="button">Export CSV</button></div>
+<p class="note" id="count"></p><div id="catalog"></div>
+<details><summary>Reading the data</summary>
+<p>In the regression tables, b denotes the log-price coefficient, se the 1 km Conley standard error, n the estimation sample and sd_x the root mean square of the residualised exposure where available. Rows can represent different coefficients or derived contrasts from one regression. Models 1–7 follow the order shown above. The full grid uses time and location names instead.</p>
+<p>Exposure suffixes m03, m06, m12 and m24 denote caps of 91, 182, 365 and 730 days. A full window has the entire history. A truncated window contains only earlier observations with shorter histories. Pair and base are matched comparisons. Common22 and common23 impose complete histories for all listed windows. Future uses the matched set for the two diagnostics that can incorporate subsequent spills.</p>
+<p>For tail checks, suffixes 1, 5, 10 and 50 mean 0.1%, 0.5%, 1% and 5%. The x prefix changes exposure. Threshold years of zero mean pooled cutoffs. The influence table's b is the refitted coefficient after omitting the named quarter. Its contribution is the original quarter's residual cross-product divided by total residual exposure sum of squares. A quarter index of 1 is 2021 Q1.</p>
+</details>
+</section>
+<footer>Exploratory analysis · Land Registry Price Paid Data, Zoopla via CDRC, Environment Agency EDM and project spatial and media lookups. Local snapshot · 13 December 2026. &nbsp; <a href="#top">Back to top</a></footer>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+<script>const D=/*DATA*/;
+/*SCRIPT*/</script></body></html>

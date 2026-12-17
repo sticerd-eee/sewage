@@ -1,0 +1,41 @@
+water_company,year,scale,outlets,missing,above,low
+Anglian Water,2021,1,1578,740,0,61
+Welsh Water,2021,100,131,8,0,16
+Northumbrian Water,2021,1,1606,64,0,298
+Severn Trent Water,2021,1,2805,373,0,560
+South West Water,2021,100,1450,350,0,143
+Southern Water,2021,1,1039,76,1,120
+Thames Water,2021,100,843,378,0,45
+United Utilities,2021,1,2341,406,0,151
+Wessex Water,2021,1,1323,274,0,43
+Yorkshire Water,2021,100,2314,153,0,426
+Anglian Water,2022,100,1578,520,0,94
+Welsh Water,2022,100,131,5,0,22
+Northumbrian Water,2022,1,1606,64,0,278
+Severn Trent Water,2022,1,2805,348,0,720
+South West Water,2022,100,1450,117,0,202
+Southern Water,2022,1,1039,76,0,123
+Thames Water,2022,1,843,364,0,68
+United Utilities,2022,1,2341,478,0,78
+Wessex Water,2022,1,1323,141,0,74
+Yorkshire Water,2022,100,2314,136,0,505
+Anglian Water,2023,100,1578,146,0,97
+Welsh Water,2023,1,131,4,0,21
+Northumbrian Water,2023,100,1606,41,0,206
+Severn Trent Water,2023,100,2805,379,0,413
+South West Water,2023,100,1450,94,0,175
+Southern Water,2023,1,1039,63,0,142
+Thames Water,2023,100,843,224,0,152
+United Utilities,2023,100,2341,86,0,262
+Wessex Water,2023,100,1323,28,0,57
+Yorkshire Water,2023,100,2314,124,0,400
+Anglian Water,2024,100,1578,134,0,105
+Welsh Water,2024,100,131,5,0,19
+Northumbrian Water,2024,100,1606,47,0,220
+Severn Trent Water,2024,100,2805,357,0,215
+South West Water,2024,100,1450,88,0,85
+Southern Water,2024,100,1039,62,0,147
+Thames Water,2024,100,843,255,0,40
+United Utilities,2024,100,2341,71,0,216
+Wessex Water,2024,100,1323,28,0,51
+Yorkshire Water,2024,100,2314,129,0,250

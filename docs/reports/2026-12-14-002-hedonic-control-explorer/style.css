@@ -1,0 +1,81 @@
+:root{--ink:#1d1f23;--muted:#606771;--faint:#767c85;--rule:#e3e5e8;--bg:#fff;--hover:#f3f5f8;--accent:#2f5d8a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:24px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}
+h2{font-size:16px;font-weight:600;margin:24px 0 10px}
+p{margin:0 0 8px}header p,.measure,.guide{color:var(--muted)}
+.equation{text-align:center;font:italic 20px/1.65 "Times New Roman",serif;margin:0 auto 5px}
+.equation sub,.equation sup{font-size:70%}.equation .var{display:inline-block}.equation .op{font-style:normal}.equation .over{text-decoration:overline}
+.measure{text-align:center;font-size:13px;margin:0 0 16px}
+#settings{padding:14px 0 10px;background:white;border-block:1px solid var(--rule);font-size:13px}
+.bar,.setting,.compare,.actions,.heading,.key{display:flex;flex-wrap:wrap;align-items:center}
+.bar{gap:12px 26px;justify-content:space-between}
+.radius-bar{justify-content:flex-start;margin-bottom:10px;gap:6px 24px}
+#sample{font-size:12.5px;color:var(--muted)}
+#sample b{color:var(--ink);font-weight:550}
+.setting{gap:6px 12px;color:var(--muted)}
+button{font:inherit;cursor:pointer;background:transparent;color:var(--accent);border:0;padding:4px 6px;border-radius:4px}
+button:hover{background:#edf3fa}button:focus-visible,summary:focus-visible,input:focus-visible,td:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.toggle{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.toggle button{padding:6px 12px;color:var(--muted);border-radius:0}
+.toggle button:focus-visible{outline-offset:-3px}
+.toggle button.on{background:var(--ink);color:#fff}
+fieldset{margin:15px 0 0;padding:0;border:0;min-width:0;position:relative}
+legend{font-weight:600;padding:0}
+#selected{font-weight:400;color:var(--muted);margin-left:5px;font-size:12px}
+.actions{position:absolute;right:0;top:-23px;gap:8px}
+.checks{display:grid;grid-template-columns:repeat(4,1fr);gap:3px 14px;padding:8px 0 11px}
+label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:26px}
+input{accent-color:var(--accent);margin:0;width:15px;height:15px;flex-shrink:0;cursor:pointer}
+label span{font:italic 15px "Times New Roman",serif;color:var(--muted);padding-left:2px}
+label:has(input:checked){color:var(--accent);font-weight:600}
+.compare{gap:6px 12px;color:var(--muted);font-size:12.5px}
+#save{background:#fff;font-weight:500;border:1px solid #aec1d6;padding:5px 11px}
+#save:hover{background:#edf3fa}
+#reference{flex:1;min-width:180px}
+details{margin-top:11px;font-size:13px;color:var(--muted);max-width:940px}
+summary{cursor:pointer;color:var(--accent);width:fit-content}
+details p{margin:10px 0}
+dl{display:grid;grid-template-columns:192px 1fr;gap:8px 16px}
+dt{color:var(--ink);font-weight:550}dd{margin:0}
+.heading{justify-content:space-between;margin:23px 0 6px;gap:6px}
+.heading h2{margin:0}
+.key{gap:6px;font-size:12px;color:var(--muted)}
+[hidden]{display:none!important}
+.key i{width:14px;height:10px;border:1.5px solid var(--accent);border-radius:2px}
+.guide{font-size:13px;margin:0 0 16px}
+.grids{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.panel{min-width:0}
+table{width:100%;border-spacing:0;border-collapse:collapse;table-layout:fixed}
+caption{text-align:left;font-weight:600;font-size:14.5px;padding:0 0 6px}
+caption span{color:var(--muted);font-weight:400;font-size:12px;margin-left:4px}
+thead th{font-weight:500;color:var(--muted);font-size:12px;text-align:center;padding:6px 2px;border-bottom:1px solid var(--ink);background:white}
+thead th:first-child{text-align:left;width:31%}
+tbody th{text-align:left;font-weight:400;color:var(--ink);padding:8px 6px 8px 0;font-size:13px}
+tbody td{text-align:center;padding:7px 1px}
+tbody tr{border-bottom:1px solid var(--rule)}
+tbody tr.sep>*{padding-top:13px;border-top:1.5px solid #8a9099}
+td span{display:block;white-space:nowrap}
+td .s{color:var(--muted);font-size:12px}
+td .v{color:var(--faint);font-size:11px;margin-top:1px}
+td .delta{color:var(--accent);font-size:11.5px;margin-top:2px}
+td.na{color:var(--faint)}
+td.hl{background:var(--hover)}
+td.head{box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:3px;padding-top:12px}
+td.k{position:relative;cursor:help;scroll-margin-top:260px}
+td .n{position:absolute;top:1px;right:4px;font-size:10px;color:var(--accent)}
+.notes{color:var(--muted);font-size:12.5px;margin-top:22px;max-width:935px}
+.notes p:last-child{margin-top:16px}
+#tip{position:fixed;z-index:10;max-width:min(360px,94vw);padding:13px 15px;box-shadow:0 4px 20px #0002;border:1px solid #c9d2dc;border-radius:6px;background:#fff;font-size:12px;line-height:1.55;pointer-events:none}
+#tip strong{display:block;margin-bottom:6px;color:var(--accent)}
+#tip div{display:flex;justify-content:space-between;gap:18px}
+#tip div span:last-child{font-weight:550}
+@media(min-width:1051px) and (min-height:740px){#settings{position:sticky;top:0;z-index:4}thead th{position:sticky;top:var(--offset);z-index:2}}
+@media(max-width:1100px){.grids{gap:20px}.toggle button{padding:6px 8px}td{font-size:13px}}
+@media(max-width:1000px){.grids{grid-template-columns:1fr;gap:26px}.bar{justify-content:start}.checks{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){
+ main{padding:24px 14px 38px}h1{font-size:22px}.equation{font-size:18px}.setting{display:block;width:100%}.toggle{margin-top:4px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.toggle button{padding:6px 3px;font-size:12px}.toggle[aria-label="Standard errors"]{grid-template-columns:1fr 1fr;grid-auto-flow:row}
+ .compare #reference{order:4;flex-basis:100%}
+ .checks{gap:6px}.checks label{font-size:12px}.checks span{display:none}.actions{gap:0;position:static;margin-top:4px}.actions button:first-child{padding-left:0}dl{display:block}dd{margin:3px 0 10px}.panel{overflow-x:auto}table{min-width:478px}thead th:first-child{width:28%}tbody th{font-size:12px}tbody th,thead th:first-child{position:sticky;left:0;background:white;z-index:1}.compare{gap:8px}#reference{min-width:150px}.heading{margin-top:20px}
+}
