@@ -3,10 +3,12 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-grids = {}
-for radius in (250, 500, 1000):
+RADII = (250, 500, 1000)
+grids = {"prior": {}, "12m": {}}
+for radius in RADII:
     filename = "fe_grid.json" if radius == 250 else f"fe_grid_{radius}m.json"
-    grids[radius] = json.loads((HERE / "results" / filename).read_text())
+    grids["prior"][radius] = json.loads((HERE / "results" / filename).read_text())
+    grids["12m"][radius] = json.loads((HERE / "results" / f"fe_grid_12m_{radius}m.json").read_text())
 
 
 def radius_math(tex):
@@ -14,7 +16,7 @@ def radius_math(tex):
     return "".join(
         f'<span data-for-radius="{r}"{"" if r == 250 else " hidden"}>'
         f'{tex.replace("RADIUS", str(r))}</span>'
-        for r in grids
+        for r in RADII
     )
 
 
@@ -76,6 +78,9 @@ tbody td {{ text-align: center; padding: 7px 4px; }}
 tbody tr {{ border-bottom: 1px solid var(--rule); }}
 tbody tr.sep {{ border-top: 1.5px solid #8a9099; }}
 tbody tr.sep > * {{ padding-top: 14px; border-top: 1.5px solid #8a9099; }}
+tbody tr.group {{ border-bottom: 0; }}
+tbody tr.group th {{ padding-bottom: 2px; font-size: 12px; font-weight: 500; color: var(--muted); }}
+tbody th.sub {{ padding-left: 14px; }}
 td .c {{ display: block; }}
 td .s {{ display: block; color: var(--muted); font-size: 12px; }}
 td .v {{ display: block; color: var(--faint); font-size: 11px; margin-top: 1px; white-space: nowrap; }}
@@ -111,7 +116,7 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 {equation}
 <ul>
   <li>\\(p_{{it}}\\): sale price or weekly asking rent for transaction \\(i\\) on date \\(t\\)</li>
-  <li>{term} measures average weekly spill events within <span class="radius">250</span> m from January 2021 to the transaction date.</li>
+  <li>{term} measures average weekly spill events within <span class="radius">250</span> m <span data-for-window="prior">from January 2021 to the transaction date</span><span data-for-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
   <li>\\(\\boldsymbol{{X}}_i\\): property characteristics</li>
   <li>\\(\\lambda_{{\\ell(i)}}\\): location fixed effects, where \\(\\ell(i)\\) is the district, MSOA, or LSOA of property \\(i\\)</li>
   <li>\\(f(t)\\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
@@ -122,17 +127,20 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 <h3 id="tables">Regression Tables</h3>
 
 <div class="intro">
-  <p>The selected radius determines which properties enter the sample and which overflows count towards each property's exposure.</p>
+  <p>The selected radius determines which properties enter the sample and which overflows count toward each property's exposure.
+  The exposure window switch measures exposure over the 365 days before the transaction. Its sample starts in 2022, so every window spans a full year.</p>
   <ul>
-    <li>Each cell reports the estimate of \\(\\beta\\) from a separate regression. Columns vary the location fixed effects \\(\\lambda_{{\\ell(i)}}\\), while rows vary the common time controls \\(f(t)\\) and location-by-time fixed effects \\(g_{{d(i)}}(t)\\).</li>
+    <li>Each cell reports the estimate of \\(\\beta\\) from a separate regression. Columns vary the location fixed effects \\(\\lambda_{{\\ell(i)}}\\).
+    Rows vary the controls. The first row has no property or time controls. The second adds property characteristics \\(\\boldsymbol{{X}}_i\\) only.
+    Every row below keeps property controls and adds common time controls \\(f(t)\\) or location-by-time fixed effects \\(g_{{d(i)}}(t)\\).</li>
     <li>Each cell reports three statistics:
       <ol>
         <li>The estimated coefficient \\(\\hat{{\\beta}}\\).</li>
         <li>Its standard error (in parentheses), with the estimation method selectable using the buttons.</li>
-        <li>The share of identifying variation in {term} retained [in square brackets], relative to the specification without time controls or location fixed effects for the same radius, market and property characteristics setting (100%). Identifying variation is measured by the residual sum of squares of weekly spill exposure after partialling out all other regressors and the fixed effects.</li>
+        <li>The share of identifying variation in {term} retained [in square brackets], relative to the regression without location fixed effects or time controls that has the same property controls, exposure window, radius and market (100%). For the first row this is its own first cell. For every other row it is the first cell of the property controls only row. Identifying variation is measured by the residual sum of squares of weekly spill exposure after partialling out all other regressors and the fixed effects.</li>
       </ol>
     </li>
-    <li>Blue outlines mark the specifications used in the 250 m slide table. The numbers refer to its columns at every radius.</li>
+    <li>Blue outlines mark the six specifications for the presentation slides, numbered in slide order for sales (1 to 6) and rentals (7 to 12). They are marked at every radius and in both exposure windows.</li>
     <li>Hovering over a cell provides five statistics on the size of the estimation sample and the distribution of identifying variation:
       <ul>
         <li>Number of observations in the estimation sample.</li>
@@ -161,10 +169,10 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
       <button type="button" data-se="robust" aria-pressed="false">Heteroskedasticity-robust</button>
     </span>
   </div>
-  <div class="control">Property characteristics
-    <span class="toggle ctl" role="group" aria-label="Property characteristics">
-      <button type="button" data-ctl="1" class="on" aria-pressed="true">Included</button>
-      <button type="button" data-ctl="0" aria-pressed="false">Excluded</button>
+  <div class="control">Exposure window
+    <span class="toggle" role="group" aria-label="Exposure window">
+      <button type="button" data-win="prior" class="on" aria-pressed="true">Since January 2021</button>
+      <button type="button" data-win="12m" aria-pressed="false">Previous 12 months, 2022 onward</button>
     </span>
   </div>
   <span class="key"><i></i> Slide specification</span>
@@ -176,8 +184,8 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 </div>
 
 <div class="notes">
-  <p>The sample includes properties within <span class="radius">250</span> m of a storm overflow, covering 2021–2024 for sales and 2021–2023 for rentals.
-  The dependent variable is log sale price or log weekly asking rent. Exposure is the average weekly spill count (12/24 rule) across all overflows within that radius from January 2021 to the transaction date.</p>
+  <p>The sample includes properties within <span class="radius">250</span> m of a storm overflow, covering <span data-for-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-for-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals</span>.
+  The dependent variable is log sale price or log weekly asking rent. Exposure is the average weekly spill count (12/24 rule) across all overflows within that radius <span data-for-window="prior">from January 2021 to the transaction date</span><span data-for-window="12m" hidden>over the 365 days before the transaction date</span>.</p>
   <p>Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.
   The linear trend measures years at quarterly intervals, starting at zero in 2021 Q1. N varies because each regression drops observations that its fixed effects fit perfectly.</p>
   <p>Standard errors appear in parentheses. The Conley cutoff stays at 1 km for all three radii. Other options are clustering by MSOA or LSOA and heteroskedasticity-robust errors (HC1). *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1.</p>
@@ -188,8 +196,10 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 <script>
 const DATA = {json.dumps(grids)};
 const LOCS = ["None", "LAD", "MSOA", "LSOA"];
+// The first two rows have no time controls. Every later row keeps property controls.
+const BASE_ROWS = [[false, "No property or time controls"], [true, "Property controls only"]];
 const TIMES = [
-  ["None", "None"], ["Linear trend", "Linear trend"],
+  ["Linear trend", "Linear trend"],
   ["Linear trend + calendar quarter", "Linear trend +<br>calendar quarter"],
   ["Year", "Year"], ["Year-quarter", "Year-quarter"], ["Year-month", "Year-month"],
   ["Year + calendar quarter", "Year +<br>calendar quarter"], ["Year + calendar month", "Year +<br>calendar month"],
@@ -199,20 +209,20 @@ const TIMES = [
   ["LAD x year + LAD x calendar month", "District × year +<br>District × calendar month"],
   ["MSOA x year-quarter", "MSOA × year-quarter"]
 ];
-const SEP = new Set(["Linear trend", "Year", "LAD x year", "MSOA x year-quarter"]);
-// Columns within each market in the headline hedonic slide table.
+const SEP = new Set(["Year", "LAD x year", "MSOA x year-quarter"]);
+// Columns within each market in the presentation slide table.
 const SLIDE_SPECS = [
   [false, "None", "None"],
   [true, "None", "None"],
   [true, "MSOA", "None"],
-  [true, "LSOA", "None"],
-  [true, "LSOA", "LAD x year"],
-  [true, "LSOA", "LAD x year + calendar quarter"]
+  [true, "MSOA", "Year"],
+  [true, "MSOA", "LAD x year"],
+  [true, "MSOA", "LAD x year-quarter"]
 ];
-let radius = "250", se = "conley", ctl = true;
+let radius = "250", se = "conley", win = "prior";
 const st = p => p < 0.01 ? "***" : p < 0.05 ? "**" : p < 0.1 ? "*" : "";
 const f4 = x => (x < 0 ? "−" : "") + Math.abs(x).toFixed(4);
-const find = (panel, loc, time) => DATA[radius].find(r => r.panel === panel && r.controls === ctl && r.location === loc && r.time === time);
+const find = (panel, ctl, loc, time) => DATA[win][radius].find(r => r.panel === panel && r.controls === ctl && r.location === loc && r.time === time);
 
 const count = x => Math.round(x).toLocaleString("en-GB");
 function diagnostics(r) {{
@@ -229,26 +239,32 @@ function render() {{
   document.querySelectorAll("[data-for-radius]").forEach(el => {{
     el.hidden = el.dataset.forRadius !== radius;
   }});
+  document.querySelectorAll("[data-for-window]").forEach(el => {{
+    el.hidden = el.dataset.forWindow !== win;
+  }});
   document.querySelectorAll(".radius").forEach(el => {{ el.textContent = radius; }});
   for (const panel of ["Sales", "Rentals"]) {{
-    const base = find(panel, "None", "None");
-    let h = `<caption>${{panel}}</caption><thead><tr><th class="corner">Time controls</th>` +
-      LOCS.map(l => `<th>${{l === "None" ? "No location FE" : l === "LAD" ? "District FE" : l + " FE"}}</th>`).join("") + `</tr></thead><tbody>`;
-    for (const [t, label] of TIMES) {{
-      h += `<tr${{SEP.has(t) ? ' class="sep"' : ""}}><th scope="row">${{label}}</th>`;
+    const row = (ctl, t, label, cls) => {{
+      const base = find(panel, ctl, "None", "None");
+      let h = `<tr${{cls ? ` class="${{cls}}"` : ""}}><th scope="row"${{ctl && t !== "None" ? ' class="sub"' : ""}}>${{label}}</th>`;
       for (const l of LOCS) {{
-        const r = find(panel, l, t);
+        const r = find(panel, ctl, l, t);
         if (!r) {{ h += `<td class="na">—</td>`; continue; }}
         const index = SLIDE_SPECS.findIndex(([controls, loc, time]) => controls === ctl && loc === l && time === t);
         const head = index >= 0 ? " head" : "";
-        h += `<td class="k${{head}}" data-k="${{l}}|${{t}}" title="${{diagnostics(r)}}">` +
+        h += `<td class="k${{head}}" data-k="${{ctl}}|${{l}}|${{t}}" title="${{diagnostics(r)}}">` +
           (head ? `<span class="n">(${{index + 1 + (panel === "Rentals" ? SLIDE_SPECS.length : 0)}})</span>` : "") +
           `<span class="c">${{f4(r.coef)}}${{st(r["p_" + se])}}</span>` +
           `<span class="s">(${{r["se_" + se].toFixed(4)}})</span>` +
           `<span class="v">[${{(100 * r.ss_resid / base.ss_resid).toFixed(2)}}%]</span></td>`;
       }}
-      h += `</tr>`;
-    }}
+      return h + `</tr>`;
+    }};
+    let h = `<caption>${{panel}}</caption><thead><tr><th class="corner">Controls</th>` +
+      LOCS.map(l => `<th>${{l === "None" ? "No location FE" : l === "LAD" ? "District FE" : l + " FE"}}</th>`).join("") + `</tr></thead><tbody>`;
+    for (const [ctl, label] of BASE_ROWS) h += row(ctl, "None", label, "");
+    h += `<tr class="sep group"><th scope="rowgroup" colspan="${{LOCS.length + 1}}">Property controls plus</th></tr>`;
+    for (const [t, label] of TIMES) h += row(true, t, label, SEP.has(t) ? "sep" : "");
     document.getElementById("t-" + panel).innerHTML = h + `</tbody>`;
   }}
 }}
@@ -257,7 +273,7 @@ render();
 document.querySelectorAll(".toggle button").forEach(b => b.addEventListener("click", () => {{
   if (b.dataset.radius) radius = b.dataset.radius;
   else if (b.dataset.se) se = b.dataset.se;
-  else ctl = b.dataset.ctl === "1";
+  else win = b.dataset.win;
   b.parentElement.querySelectorAll("button").forEach(x => {{
     x.classList.toggle("on", x === b);
     x.setAttribute("aria-pressed", String(x === b));

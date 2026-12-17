@@ -4,11 +4,20 @@ This is a local companion to the three main upstream–downstream tables in
 `slides/short_pres.tex`. The two markets share the same 52 estimable combinations
 of four location columns and 15 time rows as the hedonic report. Each model
 runs with and without property characteristics. The seven grids contain
-1,456 regressions. The four bin views share one regression per specification.
+1,456 regressions per exposure window. The four bin views share one regression
+per specification.
+
+The tables show the first row without property or time controls and every
+other row with property controls. Blue outlines and numbers mark the six
+specifications for the presentation slides, in slide order: no controls,
+property controls, then property controls with MSOA effects alone, with year
+effects, with district × year effects and with district × year-quarter
+effects. The exposure window switch replaces exposure since January 2021
+with exposure over the 365 days before transactions from 2022 onward.
 
 ## Rebuild
 
-Run from the repository root. Only Python 3 and the seven saved JSON
+Run from the repository root. Only Python 3 and the fourteen saved JSON
 files are needed to rebuild the HTML.
 
 ```sh
@@ -26,6 +35,14 @@ run used fixest 0.14.1. From the same shell, run
 ```sh
 Rscript "$report/estimate.R"
 python3 "$report/build_page.py"
+```
+
+The twelve-month grids (`results/*_12m.json`) read per-overflow exposure
+from the hedonic report's gitignored `cache/` folder. Build it with that
+report's `prior_12m_exposure.R` first, then run
+
+```sh
+Rscript "$report/estimate.R" 12m
 ```
 
 The scripts read the price, rental, repeated-transaction and prior-to-transaction
@@ -49,6 +66,12 @@ controls are switched off.
 | Weighted | Selected limit | 250, 500 or 1000 m | Sum of weekly counts divided by each site's river distance in metres, by direction |
 | Binned | 250 m | 250 m | Sums by direction in (0, 50], (50, 100], (100, 150] and (150, 250] metres |
 
+In the twelve-month window each overflow's weekly count covers the 365 days
+before the transaction, and a site's record counts as missing when any year
+the window touches is incomplete. Only transactions from 2022 onward enter,
+so every window spans the full year (sales 2022–2024, rentals 2022–2023).
+The site pairs, distances and sample rules are otherwise the same.
+
 The nearest sample requires both sides and drops pairs with zero distance or
 missing records at either selected site. The two river distances always enter
 as controls. The other models drop transactions with a missing record anywhere
@@ -71,7 +94,7 @@ controls and fixed effects remain in the regression. The grid computes the
 equivalent residuals jointly from the demeaned design and checks that they
 recover each coefficient. Each retained percentage divides the residual sum
 of squares by the baseline without location or time controls, matching the
-market, distance, bin, coefficient and property controls.
+market, distance, bin, coefficient, exposure window and property controls.
 
 Squared residuals are pooled by property through the repeat-transaction
 mapping. Unmapped transactions count separately. Each spatial fixed-effect

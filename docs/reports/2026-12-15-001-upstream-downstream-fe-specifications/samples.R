@@ -64,7 +64,7 @@ aggregate_pairs <- function(pairs, binned) {
   data.frame(id = ids, rowsum(mat, match(pairs$id, ids), reorder = FALSE), row.names = NULL)
 }
 
-samples <- function(panel) {
+samples <- function(panel, window = "prior") {
   sale <- panel == "Sales"
   unit <- if (sale) "house" else "rental"
   id <- paste0(unit, "_id")
@@ -85,8 +85,15 @@ samples <- function(panel) {
            abs(signed_dist_m) <= 1000) |>
     transmute(id = .data[[id]], site_id, direction, river = abs(signed_dist_m),
               straight = .data[[paste0("spill_", unit, "_euclid_m")]])
-  prior <- if (sale) "prior_to_sale_house_site" else "prior_to_rental_rental_site"
-  sites <- open_dataset(here("data", "processed", "cross_section", market, prior))
+  sites <- if (window == "12m") {
+    # The 365 days before transactions from 2022 onward, built by the hedonic
+    # report's prior_12m_exposure.R.
+    open_dataset(here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "cache",
+                      paste0("prior_12m_to_", if (sale) "sale" else "rental", "_site.parquet")))
+  } else {
+    open_dataset(here("data", "processed", "cross_section", market,
+                      if (sale) "prior_to_sale_house_site" else "prior_to_rental_rental_site"))
+  }
   out <- list()
   for (rad in c(1000L, 500L, 250L)) {
     prior_rows <- sites |>

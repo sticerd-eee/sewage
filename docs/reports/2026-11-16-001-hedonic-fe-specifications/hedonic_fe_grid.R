@@ -7,10 +7,15 @@ suppressPackageStartupMessages({
 })
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
-RAD <- as.integer(match.arg(c(commandArgs(trailingOnly = TRUE), "250")[1], c("250", "500", "1000")))
+args <- commandArgs(trailingOnly = TRUE)
+RAD <- as.integer(match.arg(c(args, "250")[1], c("250", "500", "1000")))
+# "12m" measures exposure over the 365 days before transactions from 2022 onward.
+WINDOW <- match.arg(c(args[-1], "prior")[1], c("prior", "12m"))
+REPORT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications")
 # Other diagnostics read the original 250 m grid by name.
-filename <- if (RAD == 250L) "fe_grid.json" else paste0("fe_grid_", RAD, "m.json")
-OUT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "results", filename)
+filename <- if (WINDOW == "12m") paste0("fe_grid_12m_", RAD, "m.json") else
+  if (RAD == 250L) "fe_grid.json" else paste0("fe_grid_", RAD, "m.json")
+OUT <- file.path(REPORT, "results", filename)
 
 sales <- import(here("data", "processed", "house_price.parquet"), trust = TRUE) |>
   select(house_id, price, qtr_id, month_id, lsoa, msoa, property_type, old_new, duration, latitude, longitude) |>
@@ -26,8 +31,14 @@ prior <- function(path, id) {
     collect() |>
     as.data.frame()
 }
-ps <- prior(here("data", "processed", "cross_section", "sales", "prior_to_sale"), "house_id")
-pr <- prior(here("data", "processed", "cross_section", "rentals", "prior_to_rental"), "rental_id")
+if (WINDOW == "12m") {
+  # Built by prior_12m_exposure.R.
+  ps <- prior(file.path(REPORT, "cache", "prior_12m_to_sale.parquet"), "house_id")
+  pr <- prior(file.path(REPORT, "cache", "prior_12m_to_rental.parquet"), "rental_id")
+} else {
+  ps <- prior(here("data", "processed", "cross_section", "sales", "prior_to_sale"), "house_id")
+  pr <- prior(here("data", "processed", "cross_section", "rentals", "prior_to_rental"), "rental_id")
+}
 
 # District is the local authority district, taken from the LSOA name.
 prep <- function(d) {

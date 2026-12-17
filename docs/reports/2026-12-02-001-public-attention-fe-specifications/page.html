@@ -46,6 +46,9 @@ thead th:first-child,tbody th { text-align:left; }
 tbody th { font-size:13px; padding:6px 8px 6px 0; width:27%; }
 tbody tr { border-bottom:1px solid var(--rule); }
 tr.sep { border-top:1.5px solid #919aa4; }
+tr.group { border-bottom:0; }
+tr.group th { padding:12px 0 2px; font-size:12px; font-weight:500; color:var(--muted); }
+tbody th.sub { padding-left:14px; }
 td { text-align:center; position:relative; font-size:13px; min-width:90px; padding:8px 3px; white-space:nowrap; }
 td.na { color:#9299a1; }
 td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
@@ -107,7 +110,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 <div class="equation">$$\log p_{it}=\alpha+\beta_1\mathrm{Near}_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend][controls]+\delta_{\ell(i)}+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
   <li>\(\alpha\) is the intercept and \(\beta_1\) is the coefficient on the Near indicator.</li>
-  <li class="ctl-term">\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\).</li>
+  <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\). Every row of the table except the first includes them.</li>
   <li>\(\delta_{\ell(i)}\) denotes district, MSOA or LSOA fixed effects.</li>
   <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
   <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
@@ -115,16 +118,10 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
   <li><strong>Sample.</strong> Near and far properties in England. Sales from 2014 to 2024 and rentals from 2014 to 2023.</li>
 </ul>
 </div>
-<div class="bar">
- <div class="control">Property characteristics
-  <div class="toggle" role="group" aria-label="Property characteristics" data-key="ctl">
-   <button value="yes" aria-pressed="true">Included</button><button value="no" aria-pressed="false">Excluded</button>
-  </div>
- </div>
-</div>
+<div class="bar"></div>
 <div class="grids"></div>
-<p class="notes ctl-term">Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
-<p class="notes">Brackets give the share of identifying variation retained relative to the same regression without location or time controls. Dashes mark location effects already captured by the area-by-time effects.</p>
+<p class="notes">Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+<p class="notes">Brackets give the share of identifying variation retained relative to the regression without location or time controls that has the same property controls and Near trend. Rows below the first two all include property controls. Dashes mark location effects already captured by the area-by-time effects.</p>
 </section>
 <section id="repeat">
 <h2>2. Within properties</h2>
@@ -164,16 +161,15 @@ function number(x) {
 }
 function render(section) {
   const kind = section.id, cross = kind === "cross";
-  const ctl = cross && state.ctl === "yes", trend = state.trend === "yes";
-  const rows = GRIDS[kind+"_"+state.radius].filter(r => r.controls === ctl && r.trend === trend);
+  const trend = state.trend === "yes";
+  const rows = GRIDS[kind+"_"+state.radius].filter(r => r.trend === trend);
   const selected = state.radius + " m";
   section.querySelector(".distance").textContent = selected;
   section.querySelector(".trend-term").hidden = !trend;
-  section.querySelectorAll(".ctl-term").forEach(el => { el.hidden = !ctl; });
   const eq = section.querySelector(".equation");
   const formula = eq.dataset.formula
     .replace("[trend]", trend ? "+\\rho(\\mathrm{Near}_i\\times t)" : "")
-    .replace("[controls]", ctl ? "+\\boldsymbol{X}_i'\\gamma" : "");
+    .replace("[controls]", cross ? "+\\boldsymbol{X}_i'\\gamma" : "");
   if (eq.dataset.current !== formula) {
     eq.dataset.current = formula;
     eq.textContent = formula;
@@ -186,30 +182,41 @@ function render(section) {
   const left = Array.from(grids.children, box => box.scrollLeft);
   grids.replaceChildren();
   for (const panel of ["Sales","Rentals"]) {
-    const find = (l,t) => rows.find(r => r.panel===panel && r.location===l && r.time===t);
-    const base = find(LOCS[kind][0],"None");
+    const find = (c,l,t) => rows.find(r => r.panel===panel && r.controls===c && r.location===l && r.time===t);
     const box = document.createElement("div");
     box.className = "scroll";
     const lookup = [];
-    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>${cross ? "Time controls" : "Additional time controls"}</th>`
-      + LOCS[kind].map(l => `<th scope="col">${cross ? display[l] : l.replace(" x "," × ")+" FE"}</th>`).join("") + "</tr></thead><tbody>";
-    for (const time of TIMES[kind]) {
-      const sep = cross && ["Linear trend","Year","District x year","MSOA x year-quarter","LSOA x year + calendar quarter"].includes(time);
-      const label = time.replaceAll(" x "," × ").replace(" + "," +<br>");
-      html += `<tr class="${sep ? "sep" : ""}"><th scope="row">${label}</th>`;
+    const row = (ctl, time, label, cls) => {
+      const base = find(ctl,LOCS[kind][0],"None");
+      let html = `<tr class="${cls}"><th scope="row"${cross && ctl && time !== "None" ? ' class="sub"' : ""}>${label}</th>`;
       for (const loc of LOCS[kind]) {
-        const r = find(loc,time);
+        const r = find(ctl,loc,time);
         if (!r) { html += '<td class="na">—</td>'; continue; }
         lookup.push(r);
         const index = SLIDES[kind].findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
         const column = index + 1 + (panel==="Sales" ? 0 : SLIDES[kind].length);
         const marker = !trend || index < 0 ? "" : `<span class="n">(${column})</span>`;
-        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${loc}|${time}">
+        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
           ${marker}<span class="c">${number(r.coef)}${stars(r["p_"+state.se])}</span>
           <span class="s">(${number(r["se_"+state.se])})</span>
           <span class="v">[${pct(r.ss_resid / base.ss_resid)}]</span></td>`;
       }
-      html += "</tr>";
+      return html + "</tr>";
+    };
+    const label = time => time.replaceAll(" x "," × ").replace(" + "," +<br>");
+    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>${cross ? "Controls" : "Additional time controls"}</th>`
+      + LOCS[kind].map(l => `<th scope="col">${cross ? display[l] : l.replace(" x "," × ")+" FE"}</th>`).join("") + "</tr></thead><tbody>";
+    if (cross) {
+      // The first two rows have no time controls. Every later row keeps property controls.
+      html += row(false, "None", "No property or time controls", "");
+      html += row(true, "None", "Property controls only", "");
+      html += `<tr class="sep group"><th scope="rowgroup" colspan="${LOCS[kind].length + 1}">Property controls plus</th></tr>`;
+      for (const time of TIMES[kind].filter(t => t !== "None")) {
+        const sep = ["Year","District x year","MSOA x year-quarter","LSOA x year + calendar quarter"].includes(time);
+        html += row(true, time, label(time), sep ? "sep" : "");
+      }
+    } else {
+      for (const time of TIMES[kind]) html += row(false, time, label(time), "");
     }
     box.innerHTML = html + "</tbody></table>";
     box.querySelectorAll("td.k").forEach((el,i) => byCell.set(el,lookup[i]));
@@ -271,7 +278,7 @@ document.querySelectorAll(".toggle").forEach(group => {
     document.querySelectorAll(`[data-key="${key}"] button`).forEach(other => {
       other.setAttribute("aria-pressed", String(other.value===b.value));
     });
-    (key === "ctl" ? [section] : sections).forEach(render);
+    sections.forEach(render);
     window.scrollBy(0,section.getBoundingClientRect().top-top);
   });
 });

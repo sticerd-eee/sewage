@@ -12,13 +12,15 @@ TIMES = [
     "LAD x year + LAD x calendar quarter", "LAD x year + LAD x calendar month",
     "MSOA x year-quarter",
 ]
+# The six specifications for the presentation slides, per market.
 SLIDES = [
     [False, "None", "None"], [True, "None", "None"],
-    [True, "MSOA", "None"], [True, "LSOA", "None"],
-    [True, "LSOA", "LAD x year"], [True, "LSOA", "LAD x year + calendar quarter"],
+    [True, "MSOA", "None"], [True, "MSOA", "Year"],
+    [True, "MSOA", "LAD x year"], [True, "MSOA", "LAD x year-quarter"],
 ]
 
-keys = [f"{kind}_{m}" for kind in ("nearest", "weighted") for m in (250, 500, 1000)] + ["bins_250"]
+keys = [f"{kind}_{m}{w}" for kind in ("nearest", "weighted") for m in (250, 500, 1000)
+        for w in ("", "_12m")] + ["bins_250", "bins_250_12m"]
 grids = {key: json.loads((HERE / "results" / f"{key}.json").read_text()) for key in keys}
 page = (HERE / "page.html").read_text()
 for name, value in (("GRIDS", grids), ("TIMES", TIMES),

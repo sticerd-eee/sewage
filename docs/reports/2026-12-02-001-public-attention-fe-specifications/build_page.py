@@ -22,10 +22,11 @@ TIMES = {
                "Year-quarter", "Year-month"],
 }
 SLIDES = {
+    # The six specifications for the presentation slides, per market.
     "cross": [
         [False, "None", "None"], [True, "None", "None"],
-        [True, "MSOA", "Year + calendar quarter"], [True, "LSOA", "Year + calendar quarter"],
-        [True, "LSOA", "District x year + calendar quarter"],
+        [True, "MSOA", "None"], [True, "MSOA", "Year"],
+        [True, "MSOA", "District x year"], [True, "MSOA", "District x year-quarter"],
     ],
     "repeat": [[False, "MSOA x year", "Calendar quarter"], [False, "LSOA x year", "Calendar quarter"]],
 }

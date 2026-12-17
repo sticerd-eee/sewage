@@ -117,10 +117,13 @@ run_grid <- function(d, panel, key) {
   bind_rows(rows)
 }
 
-sales <- samples("Sales")
-rentals <- samples("Rentals")
+# "12m" measures exposure over the 365 days before transactions from 2022 onward.
+window <- match.arg(c(commandArgs(trailingOnly = TRUE), "prior")[1], c("prior", "12m"))
+sales <- samples("Sales", window)
+rentals <- samples("Rentals", window)
 for (key in names(sales)) {
   grid <- bind_rows(run_grid(sales[[key]], "Sales", key),
                     run_grid(rentals[[key]], "Rentals", key))
-  jsonlite::write_json(grid, file.path(report, "results", paste0(key, ".json")), digits = NA)
+  file <- paste0(key, if (window == "12m") "_12m", ".json")
+  jsonlite::write_json(grid, file.path(report, "results", file), digits = NA)
 }

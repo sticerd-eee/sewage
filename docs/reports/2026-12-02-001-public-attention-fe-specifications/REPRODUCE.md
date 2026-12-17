@@ -16,18 +16,21 @@ python3 "$report/build_page.py"
 
 The builder writes the gitignored
 `../2026-12-02-001-public-attention-fe-specifications.html`. Numbered
-outlines mark the columns of the two original slide tables.
+outlines mark the slide specifications.
 
-- `did_articles_prior_extensive_trend_2014_full.tex` has five columns per
-  market. The first excludes property characteristics. The second includes
-  them. The third and fourth add MSOA or LSOA effects plus year and calendar
-  quarter effects. The fifth uses LSOA, district × year and calendar quarter.
-- `did_attention_repeat_extensive_trend_only.tex` has two columns per market.
-  Both include property and calendar quarter effects, paired with MSOA × year
-  or LSOA × year effects.
+- Across properties, six columns per market for the presentation slides:
+  no controls, property controls, then property controls with MSOA effects
+  alone, with year effects, with district × year effects and with
+  district × year-quarter effects.
+- Within properties, the two columns of
+  `did_attention_repeat_extensive_trend_only.tex`. Both include property and
+  calendar quarter effects, paired with MSOA × year or LSOA × year effects.
 
-The numbered outlines use the table's column order with the Near trend
-included. At 250 and 1,000 m they mark the corresponding specifications.
+The numbered outlines appear with the Near trend included. At 250 and
+1,000 m they mark the corresponding specifications.
+
+Across properties, the first row has no property or time controls and the
+second adds property controls only. Every later row keeps property controls.
 
 ## Re-estimate
 

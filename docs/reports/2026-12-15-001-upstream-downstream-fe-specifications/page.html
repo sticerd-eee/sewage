@@ -47,6 +47,9 @@ thead th:first-child,tbody th { text-align:left; }
 tbody th { font-size:13px; padding:6px 8px 6px 0; width:27%; }
 tbody tr { border-bottom:1px solid var(--rule); }
 tr.sep { border-top:1.5px solid #919aa4; }
+tr.group { border-bottom:0; }
+tr.group th { padding:12px 0 2px; font-size:12px; font-weight:500; color:var(--muted); }
+tbody th.sub { padding-left:14px; }
 td { text-align:center; position:relative; font-size:13px; min-width:90px; padding:8px 3px; white-space:nowrap; }
 td.na { color:#9299a1; }
 td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
@@ -92,9 +95,9 @@ tr:has(.adjusted) td { padding-top:16px; }
    <button value="diff" aria-pressed="false">Difference</button>
   </div>
  </div>
- <div class="control">Property characteristics
-  <div class="toggle" role="group" aria-label="Property characteristics" data-key="ctl">
-   <button value="yes" aria-pressed="true">Included</button><button value="no" aria-pressed="false">Excluded</button>
+ <div class="control">Exposure window
+  <div class="toggle" role="group" aria-label="Exposure window" data-key="win">
+   <button value="prior" aria-pressed="true">Since January 2021</button><button value="12m" aria-pressed="false">Previous 12 months, 2022 onward</button>
   </div>
  </div>
  <div class="control">Standard errors
@@ -109,9 +112,9 @@ tr:has(.adjusted) td { padding-top:16px; }
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_U\bar S^U_{it}+\beta_D\bar S^D_{it}+\boldsymbol{\theta}'\boldsymbol{r}_i+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\bar S^U_{it}\) and \(\bar S^D_{it}\) are weekly spill counts at the nearest upstream and downstream overflows, averaged from January 2021 to \(t\).</li>
+  <li>\(\bar S^U_{it}\) and \(\bar S^D_{it}\) are weekly spill counts at the nearest upstream and downstream overflows, averaged <span data-window="prior">from January 2021 to \(t\)</span><span data-window="12m" hidden>over the 365 days before \(t\)</span>.</li>
   <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent per additional weekly spill at the respective overflow.</li>
-  <li>\(\boldsymbol{r}_i\) contains the two along-river distances in metres. Both enter with coefficients \(\boldsymbol{\theta}\).</li>
+  <li>\(\boldsymbol{r}_i\) contains the two along-river distances in meters. Both enter with coefficients \(\boldsymbol{\theta}\).</li>
   <li class="sample"><strong>Sample.</strong> At least one overflow in each direction within 1 km in a straight line and <span class="distance">1000 m</span> along the river. Both nearest sites must have positive river distance and a spill record.</li>
 </ul>
 </div>
@@ -126,9 +129,9 @@ tr:has(.adjusted) td { padding-top:16px; }
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_U\sum_{j\in U(i)}\frac{\bar S_{jt}}{r_{ij}}+\beta_D\sum_{j\in D(i)}\frac{\bar S_{jt}}{r_{ij}}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\bar S_{jt}\) is the average weekly spill count at overflow \(j\) from January 2021 to date \(t\).</li>
+  <li>\(\bar S_{jt}\) is the average weekly spill count at overflow \(j\) <span data-window="prior">from January 2021 to date \(t\)</span><span data-window="12m" hidden>over the 365 days before date \(t\)</span>.</li>
   <li>\(U(i)\) and \(D(i)\) are the sets of overflows upstream and downstream of property \(i\).</li>
-  <li>\(r_{ij}\) is the along-river distance in metres from property \(i\) to overflow \(j\).</li>
+  <li>\(r_{ij}\) is the along-river distance in meters from property \(i\) to overflow \(j\).</li>
   <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent for one additional weekly spill 1 m upstream or downstream.</li>
   <li class="sample"><strong>Sample.</strong> At least one overflow within <span class="distance">1000 m</span> both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
 </ul>
@@ -146,7 +149,7 @@ tr:has(.adjusted) td { padding-top:16px; }
 <div class="equation">$$\log p_{it}=\alpha+\sum_b\beta_{U,b}\bar S^{U,b}_{it}+\sum_b\beta_{D,b}\bar S^{D,b}_{it}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
   <li>\(b\) indexes four along-river distance bins (0–50, 50–100, 100–150 and 150–250 m). Each includes its upper endpoint.</li>
-  <li>\(\bar S^{U,b}_{it}\) and \(\bar S^{D,b}_{it}\) sum average weekly spills across upstream and downstream overflows in bin \(b\) from January 2021 to date \(t\).</li>
+  <li>\(\bar S^{U,b}_{it}\) and \(\bar S^{D,b}_{it}\) sum average weekly spills across upstream and downstream overflows in bin \(b\) <span data-window="prior">from January 2021 to date \(t\)</span><span data-window="12m" hidden>over the 365 days before date \(t\)</span>.</li>
   <li>\(\beta_{U,b}\) and \(\beta_{D,b}\) measure the change in log price or rent per additional weekly spill in bin \(b\). Each regression includes all eight exposure terms.</li>
   <li class="sample"><strong>Sample.</strong> At least one overflow within 250 m both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
 </ul>
@@ -159,8 +162,8 @@ tr:has(.adjusted) td { padding-top:16px; }
 <div class="grids"></div>
 </section>
 <template id="table-notes">
- <p class="notes">England, 2021–2024 for sales and 2021–2023 for rentals. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
- <p class="notes">Standard errors in parentheses. Brackets give the share of identifying variation retained relative to the same specification without location or time controls. \(\Delta=\beta_U-\beta_D\). *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
+ <p class="notes">England, <span data-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals. Exposure covers the 365 days before each transaction, so every window spans a full year</span>. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+ <p class="notes">Standard errors in parentheses. Brackets give the share of identifying variation retained relative to the regression without location fixed effects or time controls that has the same property controls and exposure window. Rows below the first two all include property controls. \(\Delta=\beta_U-\beta_D\). *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
 </template>
 </main>
 <div class="tip" id="diagnostics" role="tooltip" hidden></div>
@@ -188,39 +191,46 @@ function measure(r, base) {
 function render(section) {
   const kind = section.id, band = kind === "bins" ? +state.bins : 0;
   const limit = band ? "250" : state[kind];
-  const ctl = state.ctl === "yes";
   const terms = state.view === "both" ? ["up","down"] : ["diff"];
-  const rows = GRIDS[kind+"_"+limit].filter(r => r.controls === ctl && r.bin === band);
+  const rows = GRIDS[kind+"_"+limit+(state.win === "12m" ? "_12m" : "")].filter(r => r.bin === band);
   const selected = section.querySelector(`[data-key="${kind}"] [aria-pressed=true]`).textContent;
   if (!band) section.querySelector(".distance").textContent = selected;
   section.querySelector(".key").textContent = band || limit === "1000"
     ? "Slide specification" : "Corresponding 1000 m slide specification";
+  section.querySelectorAll("[data-window]").forEach(el => { el.hidden = el.dataset.window !== state.win; });
   const grids = section.querySelector(".grids");
   grids.replaceChildren();
   for (const panel of ["Sales","Rentals"]) {
-    const find = (l,t,term) => rows.find(r => r.panel===panel && r.location===l && r.time===t && r.term===term);
-    const bases = terms.map(term => find("None","None",term));
+    const find = (c,l,t,term) => rows.find(r => r.panel===panel && r.controls===c && r.location===l && r.time===t && r.term===term);
     const box = document.createElement("div");
     box.className = "scroll";
     const lookup = [];
-    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>Time controls</th>`
-      + LOCS.map(l => `<th scope="col">${display[l]}</th>`).join("") + "</tr></thead><tbody>";
-    for (const time of TIMES) {
-      const sep = ["Linear trend","Year","LAD x year","MSOA x year-quarter"].includes(time);
-      const label = time.replaceAll("LAD","District").replaceAll(" x "," × ").replace(" + "," +<br>");
-      html += `<tr class="${sep ? "sep" : ""}"><th scope="row">${label}</th>`;
+    // The first two rows have no time controls. Every later row keeps property controls.
+    const row = (ctl, time, label, cls) => {
+      const bases = terms.map(term => find(ctl,"None","None",term));
+      let html = `<tr class="${cls}"><th scope="row"${ctl && time !== "None" ? ' class="sub"' : ""}>${label}</th>`;
       for (const loc of LOCS) {
-        const estimates = terms.map(term => find(loc,time,term));
+        const estimates = terms.map(term => find(ctl,loc,time,term));
         if (!estimates[0]) { html += '<td class="na">—</td>'; continue; }
         lookup.push(estimates);
         const index = SLIDES.findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
-        const marker = index < 0 ? "" : `<span class="n">(${index+(panel==="Sales"?1:7)})</span>`;
+        const marker = index < 0 ? "" : `<span class="n">(${index+1+(panel==="Sales"?0:SLIDES.length)})</span>`;
         const adjusted = estimates[0].conley_adjusted && state.se==="conley";
-        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${loc}|${time}">
+        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
           ${marker}${adjusted ? '<span class="adjusted">†</span>':""}
           ${estimates.map((r,j) => measure(r,bases[j])).join("")}</td>`;
       }
-      html += "</tr>";
+      return html + "</tr>";
+    };
+    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>Controls</th>`
+      + LOCS.map(l => `<th scope="col">${display[l]}</th>`).join("") + "</tr></thead><tbody>";
+    html += row(false, "None", "No property or time controls", "");
+    html += row(true, "None", "Property controls only", "");
+    html += `<tr class="sep group"><th scope="rowgroup" colspan="${LOCS.length + 1}">Property controls plus</th></tr>`;
+    for (const time of TIMES.filter(t => t !== "None")) {
+      const sep = ["Year","LAD x year","MSOA x year-quarter"].includes(time);
+      const label = time.replaceAll("LAD","District").replaceAll(" x "," × ").replace(" + "," +<br>");
+      html += row(true, time, label, sep ? "sep" : "");
     }
     box.innerHTML = html + "</tbody></table>";
     box.querySelectorAll("td.k").forEach((el,i) => byCell.set(el,lookup[i]));
