@@ -14,7 +14,10 @@ body { margin:0; color:var(--ink); background:white; font:14px/1.45 -apple-syste
 main { max-width:1240px; margin:auto; padding:48px 24px 72px; }
 h1 { font-size:24px; font-weight:600; letter-spacing:-.01em; margin:0 0 6px; }
 h2 { font-size:18px; font-weight:600; margin:0 0 14px; }
-section { margin-top:72px; }
+.toc { display:flex; flex-direction:column; align-items:flex-start; gap:3px; margin:12px 0 0; }
+.toc a { color:var(--accent); text-decoration:none; }
+.toc a:hover { text-decoration:underline; }
+section { margin-top:72px; scroll-margin-top:16px; }
 section:first-of-type { margin-top:32px; }
 .spec { max-width:900px; margin-bottom:22px; }
 .equation { overflow-x:auto; }
@@ -80,6 +83,11 @@ tr:has(.adjusted) td { padding-top:16px; }
 <body>
 <main>
 <h1>Upstream and downstream spill exposure under alternative fixed effects</h1>
+<nav class="toc" aria-label="Contents">
+  <a href="#nearest">1. Nearest upstream and downstream overflows</a>
+  <a href="#weighted">2. Cumulative exposure weighted by inverse river distance</a>
+  <a href="#bins">3. Exposure by river distance bin</a>
+</nav>
 <template id="common-terms">
   <li>\(p_{it}\) is the sale price or weekly asking rent for property \(i\) on date \(t\).</li>
   <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\).</li>
