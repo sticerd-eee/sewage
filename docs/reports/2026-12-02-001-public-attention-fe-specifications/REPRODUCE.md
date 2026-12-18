@@ -22,15 +22,17 @@ outlines mark the slide specifications.
   no controls, property controls, then property controls with MSOA effects
   alone, with year effects, with district × year effects and with
   district × year-quarter effects.
-- Within properties, the two columns of
-  `did_attention_repeat_extensive_trend_only.tex`. Both include property and
-  calendar quarter effects, paired with MSOA × year or LSOA × year effects.
+- Within properties, four columns per market. Property effects alone replace
+  the first three columns above, because they absorb the location effects.
+  The others add year, district × year and district × year-quarter effects.
 
 The numbered outlines appear with the Near trend included. At 250 and
 1,000 m they mark the corresponding specifications.
 
 Across properties, the first row has no property or time controls and the
 second adds property controls only. Every later row keeps property controls.
+Within properties, the first row has property effects only and every later
+row keeps them.
 
 ## Re-estimate
 
@@ -93,9 +95,9 @@ each dated period.
   the fit in the corresponding area column and omit redundant columns.
   This gives 61 fits for each combination of property controls and Near
   trend, or 244 per market and radius.
-- Within properties, six time specifications cross four year or area-by-year
-  columns. All include property effects. The two Near trend settings give
-  48 fits per market and radius.
+- Within properties, the same 20 time specifications each include property
+  effects, which absorb every location effect. The two Near trend settings
+  give 40 fits per market and radius.
 - All four standard errors use the same fit. Conley uses the project's
   1 km cutoff. The alternatives are MSOA clustering, LSOA clustering and
   heteroskedasticity-robust HC1. Stars use two-sided p-values with each
@@ -110,7 +112,7 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
 - Brackets show the residual sum of squares divided by the corresponding
   baseline, holding market, radius, controls and Near trend fixed. Across
   properties the baseline has no location or time controls. Within properties
-  it has property and year effects only.
+  it has property effects only.
 - Sum squared residuals by property. Effective properties equal the inverse
   sum of squared property shares. The 80% count is the smallest number of
   properties whose combined share reaches 80%, starting with the largest.

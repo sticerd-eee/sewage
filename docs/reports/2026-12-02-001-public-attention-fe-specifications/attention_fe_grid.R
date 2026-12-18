@@ -60,28 +60,23 @@ load_repeat <- function() {
 }
 
 cross <- design == "cross"
-if (cross) {
-  loc_terms <- c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
-  time_terms <- c(
-    "None" = "", "Linear trend" = "", "Linear trend + calendar quarter" = "cq",
-    "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
-    "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
-    "District x year" = "lad^year", "District x year-quarter" = "lad^yq",
-    "District x year-month" = "lad^ym", "District x year + calendar quarter" = "lad^year + cq",
-    "District x year + District x calendar quarter" = "lad^year + lad^cq",
-    "District x year + District x calendar month" = "lad^year + lad^cm",
-    "District x year + year-quarter" = "lad^year + yq",
-    "MSOA x year-quarter" = "msoa^yq", "MSOA x year + calendar quarter" = "msoa^year + cq",
-    "MSOA x year + year-quarter" = "msoa^year + yq",
-    "LSOA x year + calendar quarter" = "lsoa^year + cq",
-    "LSOA x year + year-quarter" = "lsoa^year + yq"
-  )
-} else {
-  loc_terms <- c("Year" = "year", "District x year" = "lad^year",
-                 "MSOA x year" = "msoa^year", "LSOA x year" = "lsoa^year")
-  time_terms <- c("None" = "", "Linear trend" = "", "Calendar quarter" = "cq",
-                  "Calendar month" = "cm", "Year-quarter" = "yq", "Year-month" = "ym")
-}
+# Property effects absorb every location effect in the repeat panel.
+loc_terms <- if (cross) c("None" = "", "District" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa") else
+  c("Property" = "property")
+time_terms <- c(
+  "None" = "", "Linear trend" = "", "Linear trend + calendar quarter" = "cq",
+  "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
+  "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
+  "District x year" = "lad^year", "District x year-quarter" = "lad^yq",
+  "District x year-month" = "lad^ym", "District x year + calendar quarter" = "lad^year + cq",
+  "District x year + District x calendar quarter" = "lad^year + lad^cq",
+  "District x year + District x calendar month" = "lad^year + lad^cm",
+  "District x year + year-quarter" = "lad^year + yq",
+  "MSOA x year-quarter" = "msoa^yq", "MSOA x year + calendar quarter" = "msoa^year + cq",
+  "MSOA x year + year-quarter" = "msoa^year + yq",
+  "LSOA x year + calendar quarter" = "lsoa^year + cq",
+  "LSOA x year + year-quarter" = "lsoa^year + yq"
+)
 
 # Place an area-by-time specification in the first column it absorbs,
 # omitting the redundant location effect from the model.
@@ -118,7 +113,7 @@ variation <- function(m, d) {
 estimate <- function(d, s) {
   loc <- loc_terms[[s$location]]
   if (cross && startsWith(s$time, paste0(s$location, " x "))) loc <- ""
-  fe <- c(if (!cross) "property", loc, time_terms[[s$time]])
+  fe <- c(loc, time_terms[[s$time]])
   fs <- paste(fe[nzchar(fe)], collapse = " + ")
   # The trend button changes only the interaction. A complete set of dated
   # quarter or month effects already spans the national article series.

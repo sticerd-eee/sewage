@@ -37,6 +37,7 @@ button:focus-visible { outline:2px solid #639dd5; outline-offset:-3px; }
 .key { display:flex; gap:6px; align-items:center; }
 .key::before { content:""; width:12px; height:9px; border:1.5px solid var(--accent); border-radius:2px; }
 .grids { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+#repeat .grids { grid-template-columns:minmax(0,680px); }
 .scroll { overflow-x:auto; }
 table { width:100%; border-collapse:collapse; }
 caption { text-align:left; font-size:15px; font-weight:600; padding:0 0 6px; }
@@ -65,7 +66,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 
 .tip th:first-child { text-align:left; }
 
-@media(max-width:1140px) { .grids { grid-template-columns:1fr; } }
+@media(max-width:1140px) { .grids, #repeat .grids { grid-template-columns:1fr; } }
 @media(max-width:760px),(max-height:560px) {
   main { padding:24px 14px; } .bar { position:static; }
   h1 { font-size:21px; } .toggle button { flex-grow:1; }
@@ -126,18 +127,18 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 <section id="repeat">
 <h2>2. Within properties</h2>
 <div class="spec">
-<div class="equation">$$\log p_{it}=\alpha_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend]+\delta_{a(i),y(t)}+f(t)+\varepsilon_{it}$$</div>
+<div class="equation">$$\log p_{it}=\alpha_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend]+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\alpha_i\) is a property fixed effect. It absorbs the main effect of \(\mathrm{Near}_i\).</li>
-  <li>\(\delta_{a(i),y(t)}\) denotes year fixed effects or separate year effects for each district, MSOA or LSOA.</li>
-  <li>\(f(t)\) denotes a common linear trend or additional time fixed effects.</li>
+  <li>\(\alpha_i\) is a property fixed effect. It absorbs the main effect of \(\mathrm{Near}_i\) and every location effect.</li>
+  <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
+  <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
   <li>\(\varepsilon_{it}\) is the error term.</li>
   <li><strong>Sample.</strong> Near and far properties in England sold at least twice from 2014 to 2024 or rented at least twice from 2014 to 2023.</li>
 </ul>
 </div>
 <div class="bar"></div>
 <div class="grids"></div>
-<p class="notes">Brackets give the share of identifying variation retained relative to the same regression with only property and year fixed effects.</p>
+<p class="notes">Brackets give the share of identifying variation retained relative to the regression with only property fixed effects that has the same Near trend.</p>
 </section>
 <section id="sas" data-terms="sas-terms">
 <h2>3. Surfers Against Sewage</h2>
@@ -208,17 +209,22 @@ function render(section) {
   const grids = section.querySelector(".grids");
   const left = Array.from(grids.children, box => box.scrollLeft);
   grids.replaceChildren();
-  for (const panel of ["Sales","Rentals"]) {
-    const find = (c,l,t) => rows.find(r => r.panel===panel && r.controls===c && r.location===l && r.time===t);
+  const label = time => time.replaceAll(" x "," × ").replace(" + "," +<br>");
+  // Within properties, one table has a property effects column for each market.
+  // Elsewhere each market has its own table with one column per location effect.
+  const tables = cross ? ["Sales","Rentals"].map(panel => LOCS[kind].map(loc => ({panel, loc, head:display[loc]})))
+    : [["Sales","Rentals"].map(panel => ({panel, loc:"Property", head:`${panel} · ${selected}<br>Property FE`}))];
+  for (const columns of tables) {
+    const find = (panel,c,l,t) => rows.find(r => r.panel===panel && r.controls===c && r.location===l && r.time===t);
     const box = document.createElement("div");
     box.className = "scroll";
     const lookup = [];
     const row = (ctl, time, label, cls) => {
-      const base = find(ctl,LOCS[kind][0],"None");
-      let html = `<tr class="${cls}"><th scope="row"${cross && ctl && time !== "None" ? ' class="sub"' : ""}>${label}</th>`;
-      for (const loc of LOCS[kind]) {
-        const r = find(ctl,loc,time);
+      let html = `<tr class="${cls}"><th scope="row"${(ctl || !cross) && time !== "None" ? ' class="sub"' : ""}>${label}</th>`;
+      for (const {panel, loc} of columns) {
+        const r = find(panel,ctl,loc,time);
         if (!r || r.coef == null) { html += '<td class="na">—</td>'; continue; }
+        const base = find(panel,ctl,LOCS[kind][0],"None");
         lookup.push(r);
         const index = SLIDES[kind].findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
         const column = index + 1 + (panel==="Sales" ? 0 : SLIDES[kind].length);
@@ -230,20 +236,19 @@ function render(section) {
       }
       return html + "</tr>";
     };
-    const label = time => time.replaceAll(" x "," × ").replace(" + "," +<br>");
-    let html = `<table><caption>${panel} · ${selected}</caption><thead><tr><th>${cross ? "Controls" : "Additional time controls"}</th>`
-      + LOCS[kind].map(l => `<th scope="col">${cross ? display[l] : l.replace(" x "," × ")+" FE"}</th>`).join("") + "</tr></thead><tbody>";
+    let html = `<table>${cross ? `<caption>${columns[0].panel} · ${selected}</caption>` : ""}<thead><tr><th>Controls</th>`
+      + columns.map(c => `<th scope="col">${c.head}</th>`).join("") + "</tr></thead><tbody>";
+    // The rows above the group heading have no time controls.
     if (cross) {
-      // The first two rows have no time controls. Every later row keeps property controls.
       html += row(false, "None", "No property or time controls", "");
       html += row(true, "None", "Property controls only", "");
-      html += `<tr class="sep group"><th scope="rowgroup" colspan="${LOCS[kind].length + 1}">Property controls plus</th></tr>`;
-      for (const time of TIMES[kind].filter(t => t !== "None")) {
-        const sep = ["Year","District x year","MSOA x year-quarter","LSOA x year + calendar quarter"].includes(time);
-        html += row(true, time, label(time), sep ? "sep" : "");
-      }
     } else {
-      for (const time of TIMES[kind]) html += row(false, time, label(time), "");
+      html += row(false, "None", "Property FE only", "");
+    }
+    html += `<tr class="sep group"><th scope="rowgroup" colspan="${columns.length + 1}">${cross ? "Property controls" : "Property FE"} plus</th></tr>`;
+    for (const time of TIMES.filter(t => t !== "None")) {
+      const sep = ["Year","District x year","MSOA x year-quarter","LSOA x year + calendar quarter"].includes(time);
+      html += row(cross, time, label(time), sep ? "sep" : "");
     }
     box.innerHTML = html + "</tbody></table>";
     box.querySelectorAll("td.k").forEach((el,i) => byCell.set(el,lookup[i]));
@@ -265,7 +270,7 @@ function showTip(el) {
   const group = el.closest(".grids");
   group.querySelectorAll("td.k").forEach(other => other.classList.toggle("hl",other.dataset.k===el.dataset.k));
   const line = (label,value) => `<tr><th>${label}</th><td>${value}</td></tr>`;
-  tip.innerHTML = `<strong>${el.closest("table").caption.textContent}</strong>
+  tip.innerHTML = `<strong>${r.panel} · ${r.radius} m</strong>
     <table><tbody>
     ${line("Observations",count(r.n))}
     ${line("Properties",count(r.properties))}

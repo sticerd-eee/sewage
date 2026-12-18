@@ -593,7 +593,8 @@ function prefFilter(design) {{
 }}
 
 function getBench(design, market, trendBool) {{
-  const pf = prefFilter(design);
+  const pf = design === "across" ? prefFilter(design)
+    : {{location: "Property", time: "LSOA x year + calendar quarter"}};
   return DATA.benchmarks.find(r =>
     r.design === design && r.market === market && r.trend === trendBool &&
     r.location === pf.location && r.time === pf.time

@@ -5,32 +5,30 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOCATIONS = {
     "cross": ["None", "District", "MSOA", "LSOA"],
-    "repeat": ["Year", "District x year", "MSOA x year", "LSOA x year"],
+    "repeat": ["Property"],
 }
 LOCATIONS["sas"] = LOCATIONS["cross"]
-TIMES = {
-    "cross": [
-        "None", "Linear trend", "Linear trend + calendar quarter",
-        "Year", "Year-quarter", "Year-month", "Year + calendar quarter",
-        "Year + calendar month", "District x year", "District x year-quarter",
-        "District x year-month", "District x year + calendar quarter",
-        "District x year + District x calendar quarter",
-        "District x year + District x calendar month", "District x year + year-quarter",
-        "MSOA x year-quarter", "MSOA x year + calendar quarter", "MSOA x year + year-quarter",
-        "LSOA x year + calendar quarter", "LSOA x year + year-quarter",
-    ],
-    "repeat": ["None", "Linear trend", "Calendar quarter", "Calendar month",
-               "Year-quarter", "Year-month"],
-}
-TIMES["sas"] = TIMES["cross"]
+TIMES = [
+    "None", "Linear trend", "Linear trend + calendar quarter",
+    "Year", "Year-quarter", "Year-month", "Year + calendar quarter",
+    "Year + calendar month", "District x year", "District x year-quarter",
+    "District x year-month", "District x year + calendar quarter",
+    "District x year + District x calendar quarter",
+    "District x year + District x calendar month", "District x year + year-quarter",
+    "MSOA x year-quarter", "MSOA x year + calendar quarter", "MSOA x year + year-quarter",
+    "LSOA x year + calendar quarter", "LSOA x year + year-quarter",
+]
 SLIDES = {
-    # The six specifications for the presentation slides, per market.
+    # The specifications for the presentation slides, per market.
     "cross": [
         [False, "None", "None"], [True, "None", "None"],
         [True, "MSOA", "None"], [True, "MSOA", "Year"],
         [True, "MSOA", "District x year"], [True, "MSOA", "District x year-quarter"],
     ],
-    "repeat": [[False, "MSOA x year", "Calendar quarter"], [False, "LSOA x year", "Calendar quarter"]],
+    "repeat": [
+        [False, "Property", "None"], [False, "Property", "Year"],
+        [False, "Property", "District x year"], [False, "Property", "District x year-quarter"],
+    ],
     # The six columns per market of the SAS table in the short presentation.
     "sas": [
         [False, "None", "None"], [True, "None", "None"],
