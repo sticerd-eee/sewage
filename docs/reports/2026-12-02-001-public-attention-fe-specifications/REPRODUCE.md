@@ -118,3 +118,33 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
   for which every included geographic or area-by-time group contains both
   near and far properties. Pure time and property effects do not enter this
   test. Without geographic effects the share is 100%.
+
+## Surfers Against Sewage
+
+Section 3 reruns the SAS table of the short presentation
+(`scripts/R/09_analysis/05_news/did_sas_alerts_local_extensive.R`) on the
+across-property grid. `sas_fe_grid.R` sources that script, which is on
+`th/sas-public-attention` until it is merged. Run it from the repository
+root. Each job takes a few minutes.
+
+```bash
+report=docs/reports/2026-12-02-001-public-attention-fe-specifications
+for radius in 500 250 1000; do
+  for market in rentals sales; do
+    Rscript "$report/sas_fe_grid.R" "$market" "$radius" || exit 1
+  done
+done
+python3 "$report/build_page.py"
+```
+
+- The sample keeps near and far properties with at least one storm
+  overflow within 2 km linked to an SSRS location, as in the SAS script.
+  Sales run from 2021 Q2 to 2024 Q4 and rentals from 2021 Q2 to 2023 Q4.
+  The Near radius changes only the Near band. The 2 km area is fixed.
+- \(A_{it}\) is the log cumulative SAS push notifications from January 2021
+  through the previous quarter at the SSRS locations linked to those
+  overflows. It varies across properties, so time effects never absorb
+  its main effect.
+- Rows, columns, standard errors and diagnostics follow the across-property
+  grid. At 500 m with the Near trend, the numbered cells reproduce the
+  twelve columns of the SAS table.

@@ -7,6 +7,7 @@ LOCATIONS = {
     "cross": ["None", "District", "MSOA", "LSOA"],
     "repeat": ["Year", "District x year", "MSOA x year", "LSOA x year"],
 }
+LOCATIONS["sas"] = LOCATIONS["cross"]
 TIMES = {
     "cross": [
         "None", "Linear trend", "Linear trend + calendar quarter",
@@ -21,6 +22,7 @@ TIMES = {
     "repeat": ["None", "Linear trend", "Calendar quarter", "Calendar month",
                "Year-quarter", "Year-month"],
 }
+TIMES["sas"] = TIMES["cross"]
 SLIDES = {
     # The six specifications for the presentation slides, per market.
     "cross": [
@@ -29,6 +31,12 @@ SLIDES = {
         [True, "MSOA", "District x year"], [True, "MSOA", "District x year-quarter"],
     ],
     "repeat": [[False, "MSOA x year", "Calendar quarter"], [False, "LSOA x year", "Calendar quarter"]],
+    # The six columns per market of the SAS table in the short presentation.
+    "sas": [
+        [False, "None", "None"], [True, "None", "None"],
+        [True, "MSOA", "None"], [True, "LSOA", "None"],
+        [True, "LSOA", "District x year"], [True, "LSOA", "District x year + calendar quarter"],
+    ],
 }
 
 
