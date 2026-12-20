@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Public attention under alternative fixed effects</title>
+<title>Public attention (extensive margin)</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.querySelector('main'),{delimiters:[{left:'$$', right:'$$', display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
@@ -19,7 +19,9 @@ h2 { font-size:18px; font-weight:600; margin:0 0 14px; }
 .toc a:hover { text-decoration:underline; }
 section { margin-top:72px; scroll-margin-top:16px; }
 section:first-of-type { margin-top:32px; }
-.spec { max-width:900px; margin-bottom:22px; }
+h3 { font-size:15px; font-weight:600; margin:32px 0 12px; }
+h2 + h3 { margin-top:0; }
+.spec { max-width:900px; margin-bottom:28px; }
 .equation { overflow-x:auto; white-space:nowrap; }
 .katex-display { margin:0 0 16px; font-size:1.08em; }
 .spec ul { margin:0; padding:0; list-style:none; }
@@ -84,25 +86,23 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 </head>
 <body>
 <main>
-<nav class="report-links" aria-label="Empirical reports"><a href="hedonics.html">Hedonics</a><a href="upstream-downstream.html">Upstream and downstream</a><a href="public-attention.html" aria-current="page">Public attention</a></nav>
-<h1>Public attention under alternative fixed effects</h1>
+<nav class="report-links" aria-label="Empirical reports"><a href="hedonics.html">Hedonics</a><a href="upstream-downstream.html">Upstream and downstream</a><a href="public-attention.html" aria-current="page">Public attention (extensive margin)</a><a href="public-attention-intensive.html">Public attention (intensive margin)</a></nav>
+<h1>Public attention (extensive margin)</h1>
 <nav class="toc" aria-label="Contents">
   <a href="#cross">1. Across properties</a>
   <a href="#repeat">2. Within properties</a>
   <a href="#sas">3. Surfers Against Sewage</a>
 </nav>
 <template id="common-terms">
-  <li>\(p_{it}\) is the sale price or weekly asking rent of property \(i\) at date \(t\).</li>
-  <li>\(\mathrm{Near}_i\) equals one within <span class="distance">500 m</span> of the nearest storm overflow and zero beyond 1,000 m up to 2,000 m.</li>
-  <li>\(A_t\) is the log cumulative count of UK LexisNexis articles on sewage spills from March 1989 through the previous quarter.</li>
-  <li>\(\beta_2\) measures how the near–far gap in log prices or rents changes with a one-unit increase in \(A_t\).</li>
-  <li>\(\beta_3\) measures the association with \(A_t\) for far properties. Year-quarter or year-month effects absorb this term.</li>
-  <li class="trend-term">\(\rho\) is the annual trend in the near–far gap. The trend \(t\) counts years from 2022 Q3 in quarterly steps.</li>
+  <li>\(p_{it}\): sale price or weekly asking rent for property \(i\) on date \(t\)</li>
+  <li>\(\mathrm{Near}_i\) equals one if the nearest storm overflow is within <span class="distance">1000 m</span> of property \(i\) and zero if it is more than 1000 m and at most 2000 m away.</li>
+  <li>\(A_t\): log cumulative count of UK LexisNexis articles on sewage spills from March 1989 through the quarter before the transaction</li>
+  <li class="trend-term">\(\mathrm{Near}_i \times t\): differential linear trend for near properties, where \(t\) measures years since 2022 Q3 in quarterly steps</li>
 </template>
 <template id="common-controls">
  <div class="control">Near radius
   <div class="toggle" role="group" aria-label="Near radius" data-key="radius">
-   <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="true">500 m</button><button value="1000" aria-pressed="false">1000 m</button>
+   <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="false">500 m</button><button value="1000" aria-pressed="true">1000 m</button>
   </div>
  </div>
  <div class="control">Near trend
@@ -122,65 +122,65 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 </template>
 <section id="cross">
 <h2>1. Across properties</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_1\mathrm{Near}_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend][controls]+\delta_{\ell(i)}+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\alpha\) is the intercept and \(\beta_1\) is the coefficient on the Near indicator.</li>
-  <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\). Every row of the table except the first includes them.</li>
-  <li>\(\delta_{\ell(i)}\) denotes district, MSOA or LSOA fixed effects.</li>
-  <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
-  <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
-  <li>\(\varepsilon_{it}\) is the error term.</li>
-  <li><strong>Sample.</strong> Near and far properties in England. Sales from 2014 to 2024 and rentals from 2014 to 2023.</li>
+  <li>\(\boldsymbol{X}_i\): property characteristics</li>
+  <li>\(\delta_{\ell(i)}\): location fixed effects, where \(\ell(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
+  <li>\(f(t)\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
+  <li>\(g_{a(i)}(t)\): location-by-time fixed effects, where \(a(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"></div>
 <div class="grids"></div>
+<p class="notes">The sample includes near and far properties in England, covering 2014–2024 for sales and 2014–2023 for rentals. Year-quarter and year-month fixed effects absorb \(A_t\).</p>
 <p class="notes">Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
 <p class="notes">Brackets give the share of identifying variation retained relative to the regression without location or time controls that has the same property controls and Near trend. Rows below the first two all include property controls. Dashes mark location effects already captured by the area-by-time effects.</p>
 </section>
 <section id="repeat">
 <h2>2. Within properties</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha_i+\beta_2(\mathrm{Near}_i\times A_t)+\beta_3 A_t[trend]+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\alpha_i\) is a property fixed effect. It absorbs the main effect of \(\mathrm{Near}_i\) and every location effect.</li>
-  <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
-  <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
-  <li>\(\varepsilon_{it}\) is the error term.</li>
-  <li><strong>Sample.</strong> Near and far properties in England sold at least twice from 2014 to 2024 or rented at least twice from 2014 to 2023.</li>
+  <li>\(\alpha_i\): property fixed effects</li>
+  <li>\(f(t)\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
+  <li>\(g_{a(i)}(t)\): location-by-time fixed effects, where \(a(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"></div>
 <div class="grids"></div>
+<p class="notes">The sample includes near and far properties in England sold at least twice in 2014–2024 or listed for rent at least twice in 2014–2023. Property fixed effects absorb \(\mathrm{Near}_i\) and all location fixed effects. Year-quarter and year-month fixed effects absorb \(A_t\).</p>
 <p class="notes">Brackets give the share of identifying variation retained relative to the regression with only property fixed effects that has the same Near trend.</p>
 </section>
 <section id="sas" data-terms="sas-terms">
 <h2>3. Surfers Against Sewage</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_1\mathrm{Near}_i+\beta_2(\mathrm{Near}_i\times A_{it})+\beta_3 A_{it}[trend][controls]+\delta_{\ell(i)}+f(t)+g_{a(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\alpha\) is the intercept and \(\beta_1\) is the coefficient on the Near indicator.</li>
-  <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\). Every row of the table except the first includes them.</li>
-  <li>\(\delta_{\ell(i)}\) denotes district, MSOA or LSOA fixed effects.</li>
-  <li>\(f(t)\) denotes a common linear trend, time fixed effects or both.</li>
-  <li>\(g_{a(i)}(t)\) denotes area-by-time fixed effects for districts, MSOAs or LSOAs.</li>
-  <li>\(\varepsilon_{it}\) is the error term.</li>
-  <li><strong>Sample.</strong> Near and far properties in England with at least one storm overflow within 2 km linked to an SSRS location. 7% of overflows, mostly coastal, are linked to SSRS locations through the bathing water named in the Environment Agency annual returns.</li>
+  <li>\(\boldsymbol{X}_i\): property characteristics</li>
+  <li>\(\delta_{\ell(i)}\): location fixed effects, where \(\ell(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
+  <li>\(f(t)\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
+  <li>\(g_{a(i)}(t)\): location-by-time fixed effects, where \(a(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"></div>
 <div class="grids"></div>
-<p class="notes">Notifications are reconstructed from SAS spill records. A notification is sent when a spill starts while no alert is live at that location.</p>
+<p class="notes">The sample includes near and far properties in England with at least one storm overflow within 2 km linked to an SSRS location. Sales cover 2021 Q2–2024 Q4 and rentals 2021 Q2–2023 Q4. Time fixed effects do not absorb \(A_{it}\), which varies across properties.</p>
+<p class="notes">The bathing waters named in the Environment Agency annual returns link 7% of overflows, mostly coastal, to SSRS locations. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+<p class="notes">Notifications are reconstructed from Surfers Against Sewage spill records. A notification is sent when a spill starts while no alert is live at that location.</p>
 <p class="notes">Brackets give the share of identifying variation retained relative to the regression without location or time controls that has the same property controls and Near trend. Dashes mark location effects already captured by the area-by-time effects.</p>
 </section>
 <template id="sas-terms">
-  <li>\(p_{it}\) is the sale price or weekly asking rent of property \(i\) at date \(t\).</li>
-  <li>\(\mathrm{Near}_i\) equals one within <span class="distance">500 m</span> of the nearest storm overflow and zero beyond 1,000 m up to 2,000 m.</li>
-  <li>\(A_{it}\) is the log cumulative count of Surfers Against Sewage push notifications from January 2021 through the previous quarter, summed over the Safer Seas and Rivers Service (SSRS) locations linked to the storm overflows within 2 km of property \(i\).</li>
-  <li>\(\beta_2\) measures how the near–far gap in log prices or rents changes with a one-unit increase in \(A_{it}\).</li>
-  <li>\(\beta_3\) measures the association with \(A_{it}\) for far properties. \(A_{it}\) varies across properties, so time fixed effects do not absorb this term.</li>
-  <li class="trend-term">\(\rho\) is the annual trend in the near–far gap. The trend \(t\) counts years from 2022 Q3 in quarterly steps.</li>
+  <li>\(p_{it}\): sale price or weekly asking rent for property \(i\) on date \(t\)</li>
+  <li>\(\mathrm{Near}_i\) equals one if the nearest storm overflow is within <span class="distance">1000 m</span> of property \(i\) and zero if it is more than 1000 m and at most 2000 m away.</li>
+  <li>\(A_{it}\): log cumulative count of Surfers Against Sewage push notifications from January 2021 through the quarter before the transaction, summed across Safer Seas and Rivers Service (SSRS) locations linked to overflows within 2 km of property \(i\)</li>
+  <li class="trend-term">\(\mathrm{Near}_i \times t\): differential linear trend for near properties, where \(t\) measures years since 2022 Q3 in quarterly steps</li>
 </template>
 <template id="table-notes">
  <p class="notes">Cells report \(\hat\beta_2\) with standard errors in parentheses. *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
