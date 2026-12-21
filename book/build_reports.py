@@ -1,4 +1,4 @@
-"""Build the three standalone reports for the Quarto site or a gh-pages checkout."""
+"""Build the standalone reports for the Quarto site or a gh-pages checkout."""
 import os
 from pathlib import Path
 import subprocess
@@ -10,7 +10,12 @@ DESTINATION = BOOK / os.environ.get("QUARTO_PROJECT_OUTPUT_DIR", "_site") / "rep
 REPORTS = {
     "hedonics": ("Hedonics", "2026-11-16-001-hedonic-fe-specifications"),
     "upstream-downstream": ("Upstream and downstream", "2026-12-15-001-upstream-downstream-fe-specifications"),
-    "public-attention": ("Public attention", "2026-12-02-001-public-attention-fe-specifications"),
+    "public-attention": (
+        "Public attention (extensive margin)", "2026-12-02-001-public-attention-fe-specifications",
+    ),
+    "public-attention-intensive": (
+        "Public attention (intensive margin)", "2026-12-19-001-public-attention-intensive-fe-specifications",
+    ),
 }
 
 STYLE = """

@@ -19,7 +19,9 @@ h2 { font-size:18px; font-weight:600; margin:0 0 14px; }
 .toc a:hover { text-decoration:underline; }
 section { margin-top:72px; scroll-margin-top:16px; }
 section:first-of-type { margin-top:32px; }
-.spec { max-width:900px; margin-bottom:22px; }
+h3 { font-size:15px; font-weight:600; margin:32px 0 12px; }
+h2 + h3 { margin-top:0; }
+.spec { max-width:900px; margin-bottom:28px; }
 .equation { overflow-x:auto; }
 .katex-display { margin:0 0 16px; font-size:1.08em; }
 .spec ul { margin:0; padding:0; list-style:none; }
@@ -89,12 +91,10 @@ tr:has(.adjusted) td { padding-top:16px; }
   <a href="#bins">3. Exposure by river distance bin</a>
 </nav>
 <template id="common-terms">
-  <li>\(p_{it}\) is the sale price or weekly asking rent for property \(i\) on date \(t\).</li>
-  <li>\(\boldsymbol{X}_i\) contains property characteristics with coefficients \(\gamma\).</li>
-  <li>\(\lambda_{\ell(i)}\) denotes location fixed effects at the district, MSOA or LSOA level.</li>
-  <li>\(f(t)\) includes a linear trend in years from 2021 Q1, common time fixed effects or both.</li>
-  <li>\(g_{d(i)}(t)\) denotes district-by-time or MSOA-by-time fixed effects.</li>
-  <li>\(\alpha\) is the intercept and \(\varepsilon_{it}\) is the error term.</li>
+  <li>\(\boldsymbol{X}_i\): property characteristics</li>
+  <li>\(\lambda_{\ell(i)}\): location fixed effects, where \(\ell(i)\) is the district, MSOA, or LSOA of property \(i\)</li>
+  <li>\(f(t)\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
+  <li>\(g_{d(i)}(t)\): location-by-time fixed effects, where \(d(i)\) is the district or MSOA of property \(i\)</li>
 </template>
 <template id="common-controls">
  <div class="control">View
@@ -117,60 +117,66 @@ tr:has(.adjusted) td { padding-top:16px; }
 </template>
 <section id="nearest">
 <h2>1. Nearest upstream and downstream overflows</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_U\bar S^U_{it}+\beta_D\bar S^D_{it}+\boldsymbol{\theta}'\boldsymbol{r}_i+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\bar S^U_{it}\) and \(\bar S^D_{it}\) are weekly spill counts at the nearest upstream and downstream overflows, averaged <span data-window="prior">from January 2021 to \(t\)</span><span data-window="12m" hidden>over the 365 days before \(t\)</span>.</li>
-  <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent per additional weekly spill at the respective overflow.</li>
-  <li>\(\boldsymbol{r}_i\) contains the two along-river distances in meters. Both enter with coefficients \(\boldsymbol{\theta}\).</li>
-  <li class="sample"><strong>Sample.</strong> At least one overflow in each direction within 1 km in a straight line and <span class="distance">1000 m</span> along the river. Both nearest sites must have positive river distance and a spill record.</li>
+  <li>\(p_{it}\): sale price or weekly asking rent for property \(i\) on date \(t\)</li>
+  <li>\(\bar S^U_{it}\) and \(\bar S^D_{it}\) measure average weekly spill counts at the nearest upstream and downstream overflows, respectively, <span data-window="prior">from January 2021 to the transaction date</span><span data-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
+  <li>\(\boldsymbol{r}_i\): along-river distances in metres from property \(i\) to the two overflows</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"><div class="control">Along-river distance
  <div class="toggle" role="group" aria-label="Nearest along-river distance" data-key="nearest">
   <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="false">500 m</button><button value="1000" aria-pressed="true">1000 m</button>
  </div></div><span class="key"></span></div>
 <div class="grids"></div>
+<p class="notes">The sample requires an overflow in each direction within 1 km in a straight line and <span class="distance">1000 m</span> along the river. Both nearest overflows must have a positive river distance and a spill record. Both distances enter every regression.</p>
 </section>
 <section id="weighted">
 <h2>2. Cumulative exposure weighted by inverse river distance</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\beta_U\sum_{j\in U(i)}\frac{\bar S_{jt}}{r_{ij}}+\beta_D\sum_{j\in D(i)}\frac{\bar S_{jt}}{r_{ij}}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(\bar S_{jt}\) is the average weekly spill count at overflow \(j\) <span data-window="prior">from January 2021 to date \(t\)</span><span data-window="12m" hidden>over the 365 days before date \(t\)</span>.</li>
-  <li>\(U(i)\) and \(D(i)\) are the sets of overflows upstream and downstream of property \(i\).</li>
-  <li>\(r_{ij}\) is the along-river distance in meters from property \(i\) to overflow \(j\).</li>
-  <li>\(\beta_U\) and \(\beta_D\) measure the change in log price or rent for one additional weekly spill 1 m upstream or downstream.</li>
-  <li class="sample"><strong>Sample.</strong> At least one overflow within <span class="distance">1000 m</span> both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
+  <li>\(p_{it}\): sale price or weekly asking rent for property \(i\) on date \(t\)</li>
+  <li>\(\bar S_{jt}\) measures the average weekly spill count at overflow \(j\) <span data-window="prior">from January 2021 to the transaction date</span><span data-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
+  <li>\(U(i)\) and \(D(i)\): sets of overflows upstream and downstream of property \(i\), respectively, within <span class="distance">1000 m</span> both along the river and in a straight line</li>
+  <li>\(r_{ij}\): along-river distance in metres from property \(i\) to overflow \(j\)</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"><div class="control">Distance limit
  <div class="toggle" role="group" aria-label="Weighted distance limit" data-key="weighted">
   <button value="250" aria-pressed="false">250 m</button><button value="500" aria-pressed="false">500 m</button><button value="1000" aria-pressed="true">1000 m</button>
  </div></div><span class="key"></span></div>
 <div class="grids"></div>
+<p class="notes">The sample requires at least one overflow within <span class="distance">1000 m</span> both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</p>
 <p class="notes">The weighted slide reports heteroskedasticity-robust (HC1) standard errors.</p>
 </section>
 <section id="bins">
 <h2>3. Exposure by river distance bin</h2>
+<h3>Specification</h3>
 <div class="spec">
 <div class="equation">$$\log p_{it}=\alpha+\sum_b\beta_{U,b}\bar S^{U,b}_{it}+\sum_b\beta_{D,b}\bar S^{D,b}_{it}+\boldsymbol{X}_i'\gamma+\lambda_{\ell(i)}+f(t)+g_{d(i)}(t)+\varepsilon_{it}$$</div>
 <ul>
-  <li>\(b\) indexes four along-river distance bins (0–50, 50–100, 100–150 and 150–250 m). Each includes its upper endpoint.</li>
-  <li>\(\bar S^{U,b}_{it}\) and \(\bar S^{D,b}_{it}\) sum average weekly spills across upstream and downstream overflows in bin \(b\) <span data-window="prior">from January 2021 to date \(t\)</span><span data-window="12m" hidden>over the 365 days before date \(t\)</span>.</li>
-  <li>\(\beta_{U,b}\) and \(\beta_{D,b}\) measure the change in log price or rent per additional weekly spill in bin \(b\). Each regression includes all eight exposure terms.</li>
-  <li class="sample"><strong>Sample.</strong> At least one overflow within 250 m both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</li>
+  <li>\(p_{it}\): sale price or weekly asking rent for property \(i\) on date \(t\)</li>
+  <li>\(b\): along-river distance bin in metres \((0,50]\), \((50,100]\), \((100,150]\), or \((150,250]\)</li>
+  <li>\(\bar S^{U,b}_{it}\) and \(\bar S^{D,b}_{it}\) measure total weekly spills at upstream and downstream overflows in bin \(b\), respectively, averaged <span data-window="prior">from January 2021 to the transaction date</span><span data-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
 </ul>
 </div>
+<h3>Regression Tables</h3>
 <div class="bar"><div class="control">Along-river bin
  <div class="toggle" role="group" aria-label="Along-river bin" data-key="bins">
   <button value="1" aria-pressed="true">0–50 m</button><button value="2" aria-pressed="false">50–100 m</button>
   <button value="3" aria-pressed="false">100–150 m</button><button value="4" aria-pressed="false">150–250 m</button>
  </div></div><span class="key"></span></div>
 <div class="grids"></div>
+<p class="notes">The sample requires at least one overflow within 250 m both in a straight line and along the river. All overflows within the straight-line radius must have spill records. Each regression includes all eight exposure terms.</p>
 </section>
 <template id="table-notes">
- <p class="notes">England, <span data-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals. Exposure covers the 365 days before each transaction, so every window spans a full year</span>. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+ <p class="notes">England, <span data-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals. Exposure covers the 365 days before each transaction, so every window spans a full year</span>. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. The linear trend measures years from 2021 Q1 in quarterly steps. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
  <p class="notes">Standard errors in parentheses. Brackets give the share of identifying variation retained relative to the regression without location fixed effects or time controls that has the same property controls and exposure window. Rows below the first two all include property controls. \(\Delta=\beta_U-\beta_D\). *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
 </template>
 </main>
@@ -202,7 +208,7 @@ function render(section) {
   const terms = state.view === "both" ? ["up","down"] : ["diff"];
   const rows = GRIDS[kind+"_"+limit+(state.win === "12m" ? "_12m" : "")].filter(r => r.bin === band);
   const selected = section.querySelector(`[data-key="${kind}"] [aria-pressed=true]`).textContent;
-  if (!band) section.querySelector(".distance").textContent = selected;
+  section.querySelectorAll(".distance").forEach(el => { el.textContent = selected; });
   section.querySelector(".key").textContent = band || limit === "1000"
     ? "Slide specification" : "Corresponding 1000 m slide specification";
   section.querySelectorAll("[data-window]").forEach(el => { el.hidden = el.dataset.window !== state.win; });
@@ -282,7 +288,7 @@ function showTip(el) {
 
 const sections = [...document.querySelectorAll("section")];
 for (const section of sections) {
-  section.querySelector(".sample").before(document.querySelector("#common-terms").content.cloneNode(true));
+  section.querySelector(".spec ul").append(document.querySelector("#common-terms").content.cloneNode(true));
   section.querySelector(".key").before(document.querySelector("#common-controls").content.cloneNode(true));
   section.querySelector(".grids").after(document.querySelector("#table-notes").content.cloneNode(true));
 }
