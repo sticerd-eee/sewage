@@ -15,7 +15,7 @@ included in each property's exposure. The PDF retains the 250 m specification.
   keeps property controls and adds time controls: a linear trend with or
   without calendar-quarter effects, common time fixed effects,
   district-by-time effects or MSOA-by-year-quarter effects. Switching between
-  250 m (default), 500 m and 1000 m preserves the standard error and exposure
+  250 m, 500 m and 1000 m (default) preserves the standard error and exposure
   window selections. The exposure window switch replaces exposure since
   January 2021 with exposure over the 365 days before the transaction, for
   transactions from 2022 onward.

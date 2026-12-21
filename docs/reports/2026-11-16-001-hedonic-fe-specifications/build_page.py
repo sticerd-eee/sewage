@@ -14,7 +14,7 @@ for radius in RADII:
 def radius_math(tex):
     """Typeset each radius once, then switch visibility along with the tables."""
     return "".join(
-        f'<span data-for-radius="{r}"{"" if r == 250 else " hidden"}>'
+        f'<span data-for-radius="{r}"{"" if r == 1000 else " hidden"}>'
         f'{tex.replace("RADIUS", str(r))}</span>'
         for r in RADII
     )
@@ -116,7 +116,7 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 {equation}
 <ul>
   <li>\\(p_{{it}}\\): sale price or weekly asking rent for transaction \\(i\\) on date \\(t\\)</li>
-  <li>{term} measures average weekly spill events within <span class="radius">250</span> m <span data-for-window="prior">from January 2021 to the transaction date</span><span data-for-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
+  <li>{term} measures average weekly spill events within <span class="radius">1000</span> m <span data-for-window="prior">from January 2021 to the transaction date</span><span data-for-window="12m" hidden>over the 365 days before the transaction date</span>.</li>
   <li>\\(\\boldsymbol{{X}}_i\\): property characteristics</li>
   <li>\\(\\lambda_{{\\ell(i)}}\\): location fixed effects, where \\(\\ell(i)\\) is the district, MSOA, or LSOA of property \\(i\\)</li>
   <li>\\(f(t)\\): common time controls (linear trend, time fixed effects, or a combination of both)</li>
@@ -156,9 +156,9 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 <div class="bar">
   <div class="control">Radius
     <span class="toggle" role="group" aria-label="Radius">
-      <button type="button" data-radius="250" class="on" aria-pressed="true">250 m</button>
+      <button type="button" data-radius="250" aria-pressed="false">250 m</button>
       <button type="button" data-radius="500" aria-pressed="false">500 m</button>
-      <button type="button" data-radius="1000" aria-pressed="false">1000 m</button>
+      <button type="button" data-radius="1000" class="on" aria-pressed="true">1000 m</button>
     </span>
   </div>
   <div class="control">Standard errors
@@ -184,7 +184,7 @@ td .n {{ position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(-
 </div>
 
 <div class="notes">
-  <p>The sample includes properties within <span class="radius">250</span> m of a storm overflow, covering <span data-for-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-for-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals</span>.
+  <p>The sample includes properties within <span class="radius">1000</span> m of a storm overflow, covering <span data-for-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-for-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals</span>.
   The dependent variable is log sale price or log weekly asking rent. Exposure is the average weekly spill count (12/24 rule) across all overflows within that radius <span data-for-window="prior">from January 2021 to the transaction date</span><span data-for-window="12m" hidden>over the 365 days before the transaction date</span>.</p>
   <p>Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.
   The linear trend measures years at quarterly intervals, starting at zero in 2021 Q1. N varies because each regression drops observations that its fixed effects fit perfectly.</p>
@@ -219,7 +219,7 @@ const SLIDE_SPECS = [
   [true, "MSOA", "LAD x year"],
   [true, "MSOA", "LAD x year-quarter"]
 ];
-let radius = "250", se = "conley", win = "prior";
+let radius = "1000", se = "conley", win = "prior";
 const st = p => p < 0.01 ? "***" : p < 0.05 ? "**" : p < 0.1 ? "*" : "";
 const f4 = x => (x < 0 ? "−" : "") + Math.abs(x).toFixed(4);
 const find = (panel, ctl, loc, time) => DATA[win][radius].find(r => r.panel === panel && r.controls === ctl && r.location === loc && r.time === time);
