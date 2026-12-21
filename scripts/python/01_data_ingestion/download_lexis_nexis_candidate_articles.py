@@ -25,8 +25,9 @@ Local State:
   - ~/.lexis_nexis_browser/{profile,name.txt,last_delivery}
 
 Notes:
-  Requests a delivery every 30 minutes until Nexis refuses one, resumes idempotently
-  across all deliveries_*.csv logs, and stops on unexplained count mismatches.
+  Requests a delivery every 30 minutes until Nexis refuses one and resumes from all
+  deliveries_*.csv logs. A ZIP whose counts do not add up is kept and listed for
+  review, and its dates are not requested again.
   See docs/lexis_nexis_candidate_articles_download.md for operational details.
 """
 
@@ -90,9 +91,11 @@ FIRST_SPAN = 60  # Initial lookback window in days
 REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
 # Logged runs fit a quota that resets at midnight, not a rolling 24 hours.
 DONE = "Today's deliveries are done. You can run again after midnight."
-# Nexis sometimes cuts its document list short, losing the failed titles.
 TRUNCATED = "This document was truncated"
-UNKNOWN = "Unknown title (Nexis cut its document list short)"
+# Keep placeholders stable because the failure log matches entries by title.
+TRUNCATED_TITLE = "Unknown title (Nexis cut its document list short)"
+UNTITLED = "Unknown title (Nexis left the failed title blank)"
+UNKNOWN = "Unknown title (not readable in the Nexis document list)"
 
 # LexisNexis DOM selectors and browser JS helpers
 # The exact News counter loads after the page. A missing badge is never zero.
@@ -134,7 +137,7 @@ def complete(row):
 
 
 def documented_failures(row):
-    """Only trust a short export if its ZIP and both numbered lists reconcile."""
+    """Trust a short export when its ZIP is intact and the counts add up."""
     hits, files = int(row["hits"]), int(row["files"])
     if files >= hits or not row["zip"]:
         return []
@@ -148,26 +151,24 @@ def documented_failures(row):
                 return []
             with zipfile.ZipFile(io.BytesIO(archive.read(indexes[0]))) as index:
                 xml = ET.fromstring(index.read("word/document.xml"))
-    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError, EOFError):
+    # A ZIP that cannot be read, for whatever reason, is not trusted.
+    except Exception:
         return []
 
     paragraphs = ["".join(t.text or "" for t in p.findall(".//{*}t")).strip()
                   for p in xml.findall(".//{*}p")]
     lines = [p for p in paragraphs if p]
     headers = [p for p in lines if re.fullmatch(r"(?:Failed )?Documents \(\d+\)", p)]
+    short = hits - files
     if headers == [f"Documents ({files})"] and lines[-1].startswith(TRUNCATED):
-        return [UNKNOWN] * (hits - files)
-    if headers != [f"Documents ({files})", f"Failed Documents ({hits - files})"]:
+        return [TRUNCATED_TITLE] * short
+    if headers != [f"Documents ({files})", f"Failed Documents ({short})"]:
         return []
-    split = lines.index(headers[1])
-    saved = [p for p in lines[lines.index(headers[0]) + 1:split] if re.match(r"^\d+\.", p)]
-    failed = lines[split + 1:]
-    if len(saved) != files or len(failed) != hits - files:
-        return []
-    for entries in (saved, failed):
-        if any(not re.match(rf"^{i}\.\s+\S", p) for i, p in enumerate(entries, 1)):
-            return []
-    return [p.split(".", 1)[1].strip() for p in failed]
+    failed = lines[lines.index(headers[1]) + 1:]
+    numbered = all(re.match(rf"^{i}\.(\s|$)", p) for i, p in enumerate(failed, 1))
+    if len(failed) != short or not numbered:
+        return [UNKNOWN] * short
+    return [p.split(".", 1)[1].strip() or UNTITLED for p in failed]
 
 
 def record_failures(log, row, titles):
@@ -207,9 +208,8 @@ def shift(day, days):
 
 
 def gaps(block, rows):
-    """Stretches of the block still to download, newest first."""
-    done = [(r["end"], r["start"]) for r in rows
-            if r["source"] == block["source"] and complete(r)]
+    """Stretches of the block never delivered, newest first."""
+    done = [(r["end"], r["start"]) for r in rows if r["source"] == block["source"]]
     day = block["end"]
     found = []
     for end, start in sorted(done, reverse=True):
@@ -223,6 +223,14 @@ def gaps(block, rows):
     if day >= block["start"]:
         found.append((block["start"], day))
     return found
+
+
+def review(blocks, rows):
+    """Delivered ranges whose counts do not add up."""
+    return sorted({f"{r['source']} {r['start']} to {r['end']} ({r['files']} of {r['hits']})"
+                   for b in blocks for r in rows
+                   if r["source"] == b["source"] and r["start"] <= b["end"]
+                   and r["end"] >= b["start"] and not complete(r)})
 
 
 def today():
@@ -301,10 +309,19 @@ def status(blocks):
         if all(block["start"] <= r["start"] and r["end"] <= block["end"] for r in saved):
             total = f"{sum(int(r['files']) for r in saved):,} articles saved, "
         left = "; ".join(f"{start} to {end}" for start, end in gaps(block, rows))
+        parked = review([block], rows)
+        state = "downloaded" if parked else "complete"
+        if left:
+            state = f"still to do {left}"
         print(
             f"{block['name']:<10}{block['source']:<11}{block['start']} to {block['end']}: "
-            f"{total}{'still to do ' + left if left else 'complete'}"
+            f"{total}{state}" + "".join(f"; needs review {r}" for r in parked)
         )
+
+
+def print_review(blocks, rows):
+    if parked := review(blocks, rows):
+        print("Please send Jacopo these dates for review:", *parked, sep="\n")
 
 
 def keep_awake():
@@ -595,6 +612,12 @@ def run(page, downloads, blocks, log, limit, dry_run):
             blocks = blocks[1:]
             searched = False
             continue
+        # The stop reads the log so that it survives a restart.
+        last = [r for r in rows if r["zip"]][-2:]
+        if not dry_run and len(last) == 2 and not any(complete(r) for r in last):
+            print("The last two deliveries did not add up. "
+                  "Please wait for Jacopo before running again.", flush=True)
+            return
         if day != today():
             day, used = today(), 0
         # A stale Dropbox copy must never give this run extra deliveries.
@@ -670,7 +693,10 @@ def run(page, downloads, blocks, log, limit, dry_run):
 
         # Audit every attempt, including failures, before deciding whether to advance.
         stalled = 0
-        files = article_files(ROOT / name) if count else 0
+        try:
+            files = article_files(ROOT / name) if count else 0
+        except Exception:
+            files = 0
         with log.open("a", encoding="utf-8", newline="") as file:
             writer = csv.writer(file)
             if not file.tell():
@@ -680,15 +706,15 @@ def run(page, downloads, blocks, log, limit, dry_run):
         if count:
             used += 1
         print(f"{datetime.now():%H:%M} {start} to {end}: {files} articles.", flush=True)
-        if files != count:
-            row = dict(source=block["source"], start=str(start), end=str(end),
-                       hits=count, files=files, zip=name)
-            titles = documented_failures(row)
-            if not titles:
-                print(f"Nexis counted {count} articles. Please tell Jacopo the dates and both counts.")
-                return
+        if files == count:
+            continue
+        row = dict(source=block["source"], start=str(start), end=str(end),
+                   hits=count, files=files, zip=name)
+        if titles := documented_failures(row):
             record_failures(log, row, titles)
             print(f"Nexis reported {len(titles)} failed exports. Titles logged. Continuing.", flush=True)
+        else:
+            print(f"Nexis counted {count} articles. Kept for Jacopo to review.", flush=True)
 
 
 # Main
@@ -720,29 +746,35 @@ def main():
             if titles := documented_failures(row):
                 record_failures(log, row, titles)
                 print(f"{row['start']} to {row['end']} complete with {len(titles)} logged export failures.")
-    if not args.dry_run and args.deliveries and len(delivered_today(history)) >= args.deliveries:
-        return print(DONE)
     assigned = [b for b in blocks if b["name"] == name]
     rows = all_rows()
+    if not args.dry_run and args.deliveries and len(delivered_today(history)) >= args.deliveries:
+        print(DONE)
+        return print_review(assigned, rows)
     if not any(gaps(block, rows) for block in assigned):
-        return print(f"All dates assigned to {name} are complete.")
+        state = "downloaded" if review(assigned, rows) else "complete"
+        print(f"All dates assigned to {name} are {state}.")
+        return print_review(assigned, rows)
 
-    with sync_playwright() as play:
-        context = open_browser(play)
-        keep_awake()
-        downloads = []
-        # Capture downloads triggered from popup tabs as well as the main page.
-        context.on("page", lambda opened: opened.on("download", downloads.append))
-        page = context.pages[0]
-        page.on("download", downloads.append)
-        watch(page)
-        run(page, downloads, assigned, log, args.deliveries, args.dry_run)
-        context.close()
-    if args.dry_run:
-        return
-    # Slice past `history` to summarize only deliveries added during this run.
-    added = [r for r in read_rows(log)[len(history) :] if r["zip"]]
-    print(f"Saved {sum(int(r['files']) for r in latest_ranges(added)):,} articles in {len(added)} deliveries.")
+    try:
+        with sync_playwright() as play:
+            context = open_browser(play)
+            keep_awake()
+            downloads = []
+            # Capture downloads triggered from popup tabs as well as the main page.
+            context.on("page", lambda opened: opened.on("download", downloads.append))
+            page = context.pages[0]
+            page.on("download", downloads.append)
+            watch(page)
+            run(page, downloads, assigned, log, args.deliveries, args.dry_run)
+            context.close()
+    finally:
+        if not args.dry_run:
+            # Slice past `history` to summarize only deliveries added during this run.
+            added = [r for r in read_rows(log)[len(history) :] if r["zip"]]
+            saved = sum(int(r["files"]) for r in latest_ranges(added))
+            print(f"Saved {saved:,} articles in {len(added)} deliveries.")
+            print_review(assigned, all_rows())
 
 
 if __name__ == "__main__":

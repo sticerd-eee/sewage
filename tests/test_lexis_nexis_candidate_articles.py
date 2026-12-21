@@ -54,13 +54,15 @@ class Resume(unittest.TestCase):
         self.assertEqual(downloader.gaps(BLOCK, []), [("2026-01-01", "2026-12-10")])
         self.assertEqual(downloader.gaps(BLOCK, rows), [("2026-01-01", "2026-08-14")])
 
-    def test_gaps_include_a_mismatch_and_ignore_the_other_source(self):
+    def test_gaps_skip_a_mismatch_and_ignore_the_other_source(self):
         rows = [
             row("2026-10-01", "2026-12-10", 480, 480),
             row("2026-08-15", "2026-09-30", 300, 299),
-            row("2026-08-15", "2026-09-30", 40, 40, source="web"),
+            row("2026-07-01", "2026-08-14", 40, 40, source="web"),
         ]
-        self.assertEqual(downloader.gaps(BLOCK, rows), [("2026-01-01", "2026-09-30")])
+        self.assertEqual(downloader.gaps(BLOCK, rows), [("2026-01-01", "2026-08-14")])
+        self.assertEqual(downloader.review([BLOCK], rows),
+                         ["newspapers 2026-08-15 to 2026-09-30 (299 of 300)"])
 
     def test_reassigned_dates_skip_what_others_already_saved(self):
         rows = [
@@ -196,7 +198,7 @@ class ExportFailures(unittest.TestCase):
             doc.writestr("word/document.xml", f"<document>{body}</document>")
         with zipfile.ZipFile(self.path, "w") as archive:
             archive.writestr("article.docx", "article")
-            archive.writestr("Files (3)_doclist.DOCX", index.getvalue())
+            archive.writestr(f"Files ({self.row['hits']})_doclist.DOCX", index.getvalue())
 
     def test_multiple_failures_and_retries(self):
         self.export(["Documents (1)", "1. Saved", "Failed Documents (2)", "1. A", "2. B"])
@@ -212,21 +214,72 @@ class ExportFailures(unittest.TestCase):
         failures = downloader.read_rows(self.root / "failed_articles_jacopo.csv")
         self.assertEqual([r["title"] for r in failures], ["A", "B"])
 
+    def test_untitled_failure_is_logged_once_without_another_download(self):
+        self.row["hits"] = "2"
+        self.export(["Documents (1)", "1. Saved", "Failed Documents (1)", "1."])
+        log = self.root / "deliveries_jacopo.csv"
+        line = ",".join(self.row.values()) + "\n"
+        history = ",".join(downloader.FIELDS) + "\n" + line * 4
+        log.write_text(history)
+        (self.root / "blocks.csv").write_text(",".join(BLOCK) + "\n" + ",".join(BLOCK.values()) + "\n")
+
+        with (
+            patch("sys.argv", [str(SCRIPT)]),
+            patch.object(downloader, "runner_name", return_value="jacopo"),
+            patch.object(downloader, "sync_playwright", side_effect=AssertionError("Unexpected browser")),
+            patch("builtins.print"),
+        ):
+            downloader.main()
+            downloader.main()
+
+        self.assertEqual(log.read_text(), history)
+        rows = downloader.all_rows()
+        self.assertEqual(rows, [self.row])
+        self.assertEqual(downloader.review([BLOCK], rows), [])
+        failures = downloader.read_rows(self.root / "failed_articles_jacopo.csv")
+        self.assertEqual([r["title"] for r in failures], [downloader.UNTITLED])
+
+    def test_finished_operator_is_told_what_needs_review(self):
+        self.export(["Documents (1)", "1. Saved"])
+        log = self.root / "deliveries_jacopo.csv"
+        log.write_text(",".join(downloader.FIELDS) + "\n" + ",".join(self.row.values()) + "\n")
+        (self.root / "blocks.csv").write_text(",".join(BLOCK) + "\n" + ",".join(BLOCK.values()) + "\n")
+        with (
+            patch("sys.argv", [str(SCRIPT)]),
+            patch.object(downloader, "runner_name", return_value="jacopo"),
+            patch("builtins.print") as output,
+        ):
+            downloader.main()
+        output.assert_any_call("All dates assigned to jacopo are downloaded.")
+        self.assertEqual(output.call_args.args[1], downloader.review([BLOCK], [self.row])[0])
+
+    def test_blank_title_does_not_hide_other_failed_titles(self):
+        self.export(["Documents (1)", "1. Saved", "Failed Documents (2)", "1.", "2. B"])
+        self.assertEqual(downloader.documented_failures(self.row), [downloader.UNTITLED, "B"])
+
+    def test_counts_that_add_up_are_trusted_whatever_the_failed_list_looks_like(self):
+        for failed in (["1. A"], ["A", "B"], ["1.", "3. B"], ["1. A", "2. B", "Footer"]):
+            self.export(["Documents (1)", "1. Saved", "Failed Documents (2)", *failed])
+            self.assertEqual(downloader.documented_failures(self.row), [downloader.UNKNOWN] * 2)
+
     def test_a_list_cut_short_still_counts_its_failures(self):
         note = "This document was truncated here because it was created in the Evaluation Mode."
         self.export(["Documents (1)", "1. Saved", note])
-        self.assertEqual(downloader.documented_failures(self.row), [downloader.UNKNOWN] * 2)
+        self.assertEqual(downloader.documented_failures(self.row),
+                         ["Unknown title (Nexis cut its document list short)"] * 2)
         self.export(["Documents (2)", "1. Saved", note])
         self.assertFalse(downloader.complete(self.row))
 
     def test_reject_inconsistent_or_unreadable_exports(self):
         for lines in [
             ["Documents (1)", "1. Saved"],
-            ["Documents (1)", "1. Saved", "Failed Documents (2)", "1. A"],
+            ["Documents (1)", "1. Saved", "Failed Documents (1)", "1. A"],
             ["Documents (2)", "1. Saved", "2. Other", "Failed Documents (1)", "1. A"],
             ["<broken"],
         ]:
             self.export(lines)
+            self.assertFalse(downloader.complete(self.row))
+        with patch.object(zipfile.ZipFile, "testzip", side_effect=LookupError):
             self.assertFalse(downloader.complete(self.row))
         self.path.write_bytes(b"bad zip")
         self.assertFalse(downloader.complete(self.row))
@@ -257,6 +310,19 @@ class Deliveries(unittest.TestCase):
     def end_wait(self, milliseconds):
         self.assertEqual(downloader.GAP, 1800)
         self.clock.return_value = self.stamp.stat().st_mtime + downloader.GAP
+
+    def zip_counts(self, *results):
+        counts = iter(results)
+        held = {}
+
+        def count(path):
+            if path not in held:
+                held[path] = next(counts)
+            if isinstance(held[path], Exception):
+                raise held[path]
+            return held[path]
+
+        self.files.side_effect = count
 
     def run_block(self, limit=5, dry_run=False):
         downloader.run(self.page, [], [BLOCK], self.log, limit, dry_run)
@@ -395,11 +461,42 @@ class Deliveries(unittest.TestCase):
         self.assertEqual(downloader.delivered_today(downloader.read_rows(self.log)), [])
         self.assertFalse(downloader.gaps(BLOCK, downloader.read_rows(self.log)))
 
-    def test_mismatch_stops_the_run(self):
+    def test_mismatch_is_kept_and_never_requested_again(self):
+        self.zip_counts(499, 500)
+        self.run_block(limit=2)
+        first, second = downloader.read_rows(self.log)
+        self.assertFalse(downloader.complete(first))
+        self.assertLess(second["end"], first["start"])
+        downloader.status([BLOCK])
+        self.assertIn(f"needs review newspapers {first['start']} to {first['end']} (499 of 500)",
+                      self.output.call_args.args[0])
+
+    def test_two_mismatches_in_a_row_stop_this_run_and_the_next(self):
         self.files.return_value = 499
         self.run_block()
-        self.send.assert_called_once()
-        self.assertFalse(downloader.complete(downloader.read_rows(self.log)[0]))
+        self.assertEqual(self.send.call_count, 2)
+        self.run_block()
+        rows = downloader.read_rows(self.log)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertLess(rows[1]["end"], rows[0]["start"])
+
+    def test_two_mismatches_do_not_stop_a_finished_block(self):
+        rows = [row("2026-06-01", "2026-12-10", 500, 499), row("2026-01-01", "2026-05-31", 500, 499)]
+        self.log.write_text(",".join(downloader.FIELDS) + "\n"
+                            + "".join(",".join(r.values()) + "\n" for r in rows))
+        self.run_block()
+        self.output.assert_not_called()
+
+    def test_separated_mismatches_do_not_stop_the_run(self):
+        self.zip_counts(499, 500, 499, 500)
+        self.run_block(limit=4)
+        self.assertEqual([r["files"] for r in downloader.read_rows(self.log)],
+                         ["499", "500", "499", "500"])
+
+    def test_unreadable_zip_is_logged_and_kept(self):
+        self.zip_counts(UnicodeDecodeError("utf-8", b"", 0, 1, "bad name"), 500)
+        self.run_block(limit=2)
+        self.assertEqual([r["files"] for r in downloader.read_rows(self.log)], ["0", "500"])
 
     def test_single_documented_failure_continues(self):
         self.files.return_value = 499
