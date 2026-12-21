@@ -14,7 +14,7 @@ downloads on days you run the script. They use the same allowance.
 
 ## Each day
 
-Plug in your laptop and allow about 2¼ hours. Open a terminal in the repository
+Plug in your laptop and allow several hours. Open a terminal in the repository
 folder and run this once.
 
 ```bash
@@ -27,9 +27,9 @@ uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_ar
 3. Keep the laptop awake, online and open. You can use other apps. Leave the terminal and
    the script’s browser window open.
 
-Long pauses are normal. The script makes up to five downloads of up to 500 articles
-each, at least 30 minutes apart. A run that carries on past midnight starts the next
-day's five. It closes the browser, prints a total and says when you can run again.
+Long pauses are normal. The script asks for a download of up to 500 articles every
+30 minutes and stops when Nexis says the day's limit is reached, usually after five
+or more. It closes the browser and says when you can run again.
 The files and progress logs go straight to Dropbox. Please leave them where they are.
 
 ## If something goes wrong
@@ -43,12 +43,12 @@ The files and progress logs go straight to Dropbox. Please leave them where they
   daily limit, but the saved articles count only once in `--status`.
 
 - **Lost connection?** The script waits and searches again, for up to two hours.
-- **A download never arrived?** After 30 minutes the script counts the request as one
-  of the day's five and carries on after the usual wait.
+- **A download never arrived?** After 30 minutes the script gives up on it and tries
+  again after the usual wait. If two in a row never arrive, it stops. Try again tomorrow.
 - **Interrupted?** Once the script has stopped, run the same command again. It skips
-  completed dates and may wait before resuming. An interrupted request can use a slot.
+  completed dates and may wait before resuming.
 - **Nexis says searches are throttled?** The script stops. Try again tomorrow.
-- **Nexis refused a request?** Let the script retry. If it stops after repeated
-  refusals, try again tomorrow.
+- **Nexis refused a request?** That is Nexis's daily limit, so the script stops.
+  Run it again after midnight.
 - **Counts disagree, a single day exceeds 500 articles, or an error keeps coming back?**
   Send Jacopo the dates and the terminal message.

@@ -268,7 +268,6 @@ class Deliveries(unittest.TestCase):
         self.assertEqual(self.send.call_count, 5)
         self.assertEqual(self.confirm.call_count, 5)
         self.assertEqual(len(downloader.read_rows(self.log)), 5)
-        self.assertEqual(downloader.unlogged_deliveries(), 0)
         self.output.assert_any_call(downloader.DONE, flush=True)
 
     def test_status_omits_totals_when_a_zip_crosses_a_block_boundary(self):
@@ -299,35 +298,42 @@ class Deliveries(unittest.TestCase):
             downloader.run(self.page, [], blocks, self.log, 5, False)
         self.assertEqual(self.send.call_count, 5)
 
-    def test_interrupted_submission_uses_a_slot_without_completing_the_range(self):
+    def test_interrupted_submission_does_not_complete_the_range(self):
         self.send.side_effect = downloader.PlaywrightError("save failed")
         with self.assertRaises(downloader.PlaywrightError):
             self.run_block()
         self.assertFalse(self.log.exists())
-        self.assertEqual(downloader.unlogged_deliveries(), 1)
         self.send.side_effect = None
         self.run_block()
-        self.assertEqual(self.send.call_count, 5)
-        self.assertEqual(len(downloader.read_rows(self.log)), 4)
+        self.assertEqual(self.send.call_count, 6)
+        self.assertEqual(len(downloader.read_rows(self.log)), 5)
 
-    def test_refusals_are_spaced_and_retries_are_limited(self):
-        def refuse(*args):
-            self.clock.return_value = self.stamp.stat().st_mtime
-            return False
+    def test_without_a_limit_the_run_continues_until_nexis_refuses(self):
+        self.send.side_effect = [True] * 6 + [False]
+        downloader.run(self.page, [], [dict(BLOCK, start="2025-01-01")], self.log, None, False)
+        self.assertEqual(self.send.call_count, 7)
+        self.assertEqual(len(downloader.read_rows(self.log)), 6)
+        self.assertIn(downloader.DONE, self.output.call_args.args[0])
 
-        self.send.side_effect = refuse
+    def test_first_refusal_stops_the_run(self):
+        self.send.return_value = False
         self.run_block()
-        self.assertEqual(self.send.call_count, 3)
-        self.assertEqual(self.page.wait_for_timeout.call_count, 2)
-        self.assertEqual(downloader.unlogged_deliveries(), 0)
+        self.send.assert_called_once()
+        self.page.wait_for_timeout.assert_not_called()
         self.assertFalse(self.log.exists())
 
-    def test_stalled_delivery_keeps_its_slot_and_the_run_continues(self):
-        self.send.side_effect = [TimeoutError("Nexis did not send it."), True, True, True, True]
+    def test_stalled_delivery_uses_no_slot_and_the_run_continues(self):
+        stall = TimeoutError("Nexis did not send it.")
+        self.send.side_effect = [stall, True, stall, True, True, True, True]
         self.run_block()
-        self.assertEqual(self.send.call_count, 5)
-        self.assertEqual(len(downloader.read_rows(self.log)), 4)
-        self.assertEqual(downloader.unlogged_deliveries(), 1)
+        self.assertEqual(self.send.call_count, 7)
+        self.assertEqual(len(downloader.read_rows(self.log)), 5)
+
+    def test_two_stalls_in_a_row_stop_the_run(self):
+        self.send.side_effect = [TimeoutError("Nexis did not send it.")] * 2
+        self.run_block(limit=None)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertFalse(self.log.exists())
 
     def test_a_new_day_brings_new_slots(self):
         day = ["2026-12-11"]
@@ -351,7 +357,7 @@ class Deliveries(unittest.TestCase):
         self.send.side_effect = [TimeoutError("Nexis did not send it."), True, True, True, True, True]
         with patch.object(downloader, "today", side_effect=lambda: day[0]):
             self.run_block()
-        self.assertEqual(self.send.call_count, 5)
+        self.assertEqual(self.send.call_count, 6)
 
     def test_search_failures_back_off_then_give_up(self):
         self.search.side_effect = downloader.PlaywrightError("net::ERR_INTERNET_DISCONNECTED")

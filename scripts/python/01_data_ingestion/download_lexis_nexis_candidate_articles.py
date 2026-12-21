@@ -8,7 +8,7 @@ Author: Jacopo Olivieri
 Date: 2026-12-11
 
 Usage:
-  uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_articles.py [--status] [--dry-run] [--deliveries {1..5}]
+  uv run python scripts/python/01_data_ingestion/download_lexis_nexis_candidate_articles.py [--status] [--dry-run] [--deliveries N]
 
 Inputs:
   - data/raw/lexis_nexis/candidate_articles/blocks.csv (name, source, start, end:
@@ -25,7 +25,7 @@ Local State:
   - ~/.lexis_nexis_browser/{profile,name.txt,last_delivery}
 
 Notes:
-  Enforces Nexis's 5 deliveries/day quota and 30-min spacing, resumes idempotently
+  Requests a delivery every 30 minutes until Nexis refuses one, resumes idempotently
   across all deliveries_*.csv logs, and stops on unexplained count mismatches.
   See docs/lexis_nexis_candidate_articles_download.md for operational details.
 """
@@ -80,9 +80,7 @@ FIELDS = ["source", "start", "end", "hits", "files", "zip", "downloaded_at"]
 
 # Delivery quota, pacing, and span sizing
 DELIVERY_SIZE = 500  # Max articles per Nexis delivery
-DAILY_DELIVERIES = 5
 GAP = 30 * 60  # Seconds between deliveries (30 min)
-RETRIES = 2
 STALL = 30 * 60  # Seconds to wait for a requested ZIP
 RETRY_WAITS = [2, 4, 8, 16, 30, 30, 30]  # Minutes after each consecutive search failure
 TARGET = 495  # Articles a range is sized to hold
@@ -235,15 +233,6 @@ def delivered_today(rows):
     """Return ZIP-backed deliveries logged today."""
     # Zero-hit audit rows have an empty zip (no quota used).
     return [r for r in rows if r["zip"] and r["downloaded_at"][:10] == today()]
-
-
-def unlogged_deliveries():
-    """Count today's requests interrupted between submission and logging."""
-    if not STAMP.exists():
-        return 0
-    if datetime.fromtimestamp(STAMP.stat().st_mtime).date().isoformat() != today():
-        return 0
-    return int(STAMP.read_text() or 0)
 
 
 # Date ranges, timeline chips, and archive checks
@@ -571,7 +560,7 @@ def prepare_delivery(page, count, target, dry_run):
 
 
 def deliver(page, downloads, target):
-    """Submit once. Only an explicit refusal is safe to retry."""
+    """Submit once. False means Nexis refused the request."""
     downloads.clear()
     page.locator("aside.gvs-dialog.delivery button[data-action=download]").click()
     deadline = time.time() + STALL
@@ -594,7 +583,7 @@ def deliver(page, downloads, target):
 
 def run(page, downloads, blocks, log, limit, dry_run):
     """Work through the assigned blocks in order, newest dates first within each block."""
-    refused = failures = 0
+    stalled = failures = 0
     searched = False
     day = None
     while blocks:
@@ -607,12 +596,10 @@ def run(page, downloads, blocks, log, limit, dry_run):
             searched = False
             continue
         if day != today():
-            # After midnight this run's earlier requests belong to the previous day.
-            pending = 0 if dry_run or day else unlogged_deliveries()
             day, used = today(), 0
         # A stale Dropbox copy must never give this run extra deliveries.
         used = max(used, len(delivered_today(rows)))
-        if not dry_run and used + pending >= limit:
+        if not dry_run and limit and used >= limit:
             print(DONE, flush=True)
             return
 
@@ -637,7 +624,7 @@ def run(page, downloads, blocks, log, limit, dry_run):
             name = f"{block['source']}/{start}_{end}.zip"
             # Stamp before opening the dialog so even refused attempts respect GAP.
             if count and not dry_run:
-                STAMP.write_text(str(pending))
+                STAMP.touch()
             accepted = not count or prepare_delivery(page, count, ROOT / name, dry_run)
         except (PlaywrightError, ValueError) as exc:
             if "throttled" in page.url:
@@ -662,32 +649,27 @@ def run(page, downloads, blocks, log, limit, dry_run):
             searched = False
             continue
         if accepted and count and not dry_run:
-            # A click can succeed even if saving the ZIP or writing the log then fails.
-            STAMP.write_text(str(pending + 1))
             try:
                 accepted = deliver(page, downloads, ROOT / name)
             except TimeoutError as exc:
-                # Nexis may have counted the request, so keep its slot and wait a full gap.
-                pending += 1
+                stalled += 1
                 STAMP.touch()
                 searched = False
-                print(f"{datetime.now():%H:%M} {exc} Its slot still counts.", flush=True)
+                if stalled > 1:
+                    print(f"{datetime.now():%H:%M} {exc} Two requests in a row never arrived. "
+                          "Please run again tomorrow.", flush=True)
+                    return
+                print(f"{datetime.now():%H:%M} {exc} Trying again after the usual wait.", flush=True)
                 continue
         if not accepted:
-            if not dry_run:
-                STAMP.write_text(str(pending))
-            refused += 1
-            searched = False
-            print(f"{datetime.now():%H:%M} Nexis refused the delivery request.", flush=True)
-            if refused > RETRIES or dry_run:
-                return
-            continue
+            print(f"{datetime.now():%H:%M} Nexis refused the delivery request. {DONE}", flush=True)
+            return
         if dry_run:
             print(f"Dry run: {start} to {end} holds {count} articles. Nothing was downloaded.")
             return
 
         # Audit every attempt, including failures, before deciding whether to advance.
-        refused = 0
+        stalled = 0
         files = article_files(ROOT / name) if count else 0
         with log.open("a", encoding="utf-8", newline="") as file:
             writer = csv.writer(file)
@@ -697,7 +679,6 @@ def run(page, downloads, blocks, log, limit, dry_run):
                              datetime.now().isoformat(timespec="seconds")])
         if count:
             used += 1
-            STAMP.write_text(str(pending))
         print(f"{datetime.now():%H:%M} {start} to {end}: {files} articles.", flush=True)
         if files != count:
             row = dict(source=block["source"], start=str(start), end=str(end),
@@ -720,13 +701,11 @@ def main():
     parser.add_argument("--status", action="store_true", help="show what each person has left")
     parser.add_argument("--dry-run", action="store_true", help="stop at the delivery dialog")
     parser.add_argument(
-        "--deliveries",
-        type=int,
-        default=DAILY_DELIVERIES,
-        choices=range(1, DAILY_DELIVERIES + 1),
-        help="deliveries per day",
+        "--deliveries", type=int, help="most deliveries per day (default: until Nexis refuses)"
     )
     args = parser.parse_args()
+    if args.deliveries is not None and args.deliveries < 1:
+        parser.error("--deliveries must be at least 1.")
 
     blocks = read_rows(ROOT / "blocks.csv")
     if not blocks:
@@ -741,7 +720,7 @@ def main():
             if titles := documented_failures(row):
                 record_failures(log, row, titles)
                 print(f"{row['start']} to {row['end']} complete with {len(titles)} logged export failures.")
-    if not args.dry_run and len(delivered_today(history)) + unlogged_deliveries() >= args.deliveries:
+    if not args.dry_run and args.deliveries and len(delivered_today(history)) >= args.deliveries:
         return print(DONE)
     assigned = [b for b in blocks if b["name"] == name]
     rows = all_rows()
