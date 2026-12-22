@@ -1,6 +1,8 @@
 project:
   type: book
   output-dir: _site
+  post-render:
+    - python3 build_reports.py
 
 book:
   title: "Sewage in Our Waters"

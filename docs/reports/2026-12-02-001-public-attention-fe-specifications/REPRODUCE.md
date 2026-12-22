@@ -1,125 +1,151 @@
 # Public attention estimates under alternative fixed effects
 
-This folder holds a robustness page for the two public-attention tables in the
-main body of the slide deck. The across-property table is
-`did_articles_prior_extensive_trend_2014_full` and the within-property table is
-`did_attention_repeat_extensive_trend_only`. Each cell of the page is one
-regression of log price on Near × log(Articles), and the grids show how that
-coefficient moves with the fixed effects, with and without the Near trend.
+The report follows the two cumulative article tables in the main slides.
+Each cell reports the coefficient on Near × log(Articles) from a separate
+regression of log sale price or log weekly asking rent. The HTML embeds only
+aggregate estimates and loads KaTeX from a CDN for the equations.
 
-## Outputs
+## Rebuild the page
 
-- `../2026-12-02-001-public-attention-fe-specifications.html` is the results
-  page. It is gitignored.
-- The across-property grids cross location fixed effects (none, district,
-  MSOA, and LSOA) with time fixed effects (none, year, year plus calendar
-  quarter, year-quarter, district by year alone, and district, MSOA, or LSOA
-  by year with calendar quarter or year-quarter). Area-by-year effects that
-  absorb the column's location effects are not estimated. Each market has 62
-  regressions.
-- The within-property grids all have property fixed effects. They cross year
-  or area-by-year fixed effects (district, MSOA, or LSOA) with within-year
-  fixed effects (none, calendar quarter, or year-quarter). Each market has 24
-  regressions.
-- `results/<design>_<market>.json` holds the estimates, one file per design
-  (`cross` or `repeat`) and market (`sales` or `rentals`). These are
-  committed, so the page can be rebuilt without rerunning the regressions.
-
-## Run order
-
-From the repository root, one run at a time:
+From the repository root, using the saved JSON files alone, run
 
 ```bash
-Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/attention_fe_grid.R cross rentals
-Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/attention_fe_grid.R cross sales
-Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/attention_fe_grid.R repeat rentals
-Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/attention_fe_grid.R repeat sales
-python3 docs/reports/2026-12-02-001-public-attention-fe-specifications/build_page.py
+report=docs/reports/2026-12-02-001-public-attention-fe-specifications
+python3 "$report/build_page.py"
 ```
 
-The across-property grids take about 5 minutes (rentals) and 13 minutes
-(sales). The within-property grids take about 2 minutes (rentals) and 18
-minutes (sales). Memory peaks at about 13 GB for across-property sales and
-about 16 GB for within-property sales, so the runs should not overlap. The
-grids run with `SEWAGE_TIME_FE` unset, because the scripts they source stop
-when it asks for year-quarter effects. The page builder shows empty cells for
-any results file that does not exist yet. The page loads KaTeX from a CDN to
-typeset the equations, so it needs a network connection to display them.
+The builder writes the gitignored
+`../2026-12-02-001-public-attention-fe-specifications.html`. Numbered
+outlines mark the slide specifications.
 
-## Inputs
+- Across properties, six columns per market for the presentation slides:
+  no controls, property controls, then property controls with MSOA effects
+  alone, with year effects, with district × year effects and with
+  district × year-quarter effects.
+- Within properties, four columns per market. Property effects alone replace
+  the first three columns above, because they absorb the location effects.
+  The others add year, district × year and district × year-quarter effects.
 
-- The across-property samples come from `build_window_sample()`,
-  `radius_sample()` and `build_article_measures()` in
-  `scripts/R/09_analysis/05_news/did_attention_cross_long_window.R`, on the
-  2014 windows (sales 2014 to 2024, rentals 2014 to 2023).
-- The across-property samples take their property identifier from
+The numbered outlines appear with the Near trend included. At 250 and
+1,000 m they mark the corresponding specifications.
+
+Across properties, the first row has no property or time controls and the
+second adds property controls only. Every later row keeps property controls.
+Within properties, the first row has property effects only and every later
+row keeps them.
+
+## Re-estimate
+
+Use R 4.6.0 with the project's rv library and processed data. Run one job at
+a time from the repository root, because the sales jobs need 13 to 16 GB of
+memory. Each job writes only aggregate results. `SEWAGE_TIME_FE` must be
+unset, because the sourced scripts stop when it asks for year-quarter effects.
+The four 500 m filenames retain their original names. Other radii use
+`_250m` and `_1000m` suffixes.
+
+```bash
+report=docs/reports/2026-12-02-001-public-attention-fe-specifications
+unset SEWAGE_TIME_FE
+for radius in 500 250 1000; do
+  for design in cross repeat; do
+    for market in rentals sales; do
+      Rscript "$report/attention_fe_grid.R" "$design" "$market" "$radius" || exit 1
+    done
+  done
+done
+python3 "$report/build_page.py"
+```
+
+## Samples
+
+- Near means the nearest storm overflow is at most 250, 500 or 1,000 m
+  away. Far means more than 1,000 m and at most 2,000 m. Exclude all other
+  distances. The 1,000 m boundary belongs only to Near at the largest radius.
+- Across properties, use the 2014 windows in
+  `scripts/R/09_analysis/05_news/did_attention_cross_long_window.R`.
+  Sales run through 2024 and rentals through 2023. Sales controls are
+  property type, new build status and tenure. Rental controls are property
+  type, bedrooms and bathrooms. The property identifier comes from
   `data/processed/repeated_transactions/repeated_<market>.parquet`.
-- The within-property samples come from `prepare_market_data()` in
-  `scripts/R/09_analysis/05_news/did_attention_repeat_trend.R`, which calls
-  `build_attention_repeat_samples()` in `attention_repeat_sample_utils.R`.
-- The grid script sources these files into its own environment and calls only
-  their sample functions. Their `main()` functions, which write to `output/`,
-  do not run.
+  Each transaction outside that mapping counts as a separate property.
+- Within properties, use the long-run repeat panel and sample restrictions
+  in `attention_repeat_sample_utils.R` for sales in 2014–2024 and rentals
+  in 2014–2023. Sales follow its `sales_recent` sample, which keeps
+  properties sold at least twice from 2014 whether or not earlier sales
+  enter the fit. Rebuild the panel for each radius, then prune with property,
+  year-quarter, MSOA × year and property type × year-quarter effects.
+  Check the pipeline's original property and observation counts at 500 m.
+  Individual fits can lose further singletons.
+- Both designs use the log of cumulative UK LexisNexis articles on sewage
+  spills from March 1989 through the quarter preceding the transaction.
+  A full set of dated quarter or month effects absorbs this national series.
+  Otherwise it enters separately. Property effects absorb the Near indicator
+  in the repeat panel.
 
-## Definitions
+## Specifications
 
-- Near is 1 when the nearest storm overflow is within 500m and 0 when it is
-  between 1km and 2km away.
-- log(Articles), written \(A_t\) on the page, is the Cumulative Article
-  Stock, the log of the UK media article count from March 1989 to the end of
-  the year-quarter before the transaction's year-quarter.
-- The trend, written \(t\) on the page as on the slides, is years since
-  2022 Q3, the year-quarter of the Google Trends peak. The Near trend is
-  Near times the trend.
-- The page writes the specifications in the slide deck's notation and adds
-  the terms the slides lack. Year fixed effects are written as area-by-year
-  effects whose area is the whole sample.
-- Year-quarter is a fixed effect for each quarter of each year. Calendar
-  quarter is a fixed effect for the quarter of the year (1 to 4).
-- District is the local authority district, taken from the LSOA name.
-- The main effect of log(Articles) is in every regression, and fixest drops
-  it where the fixed effects absorb it. The main effect of the trend is in
-  every regression with the Near trend unless the fixed effects absorb it.
-  They absorb it when they include year-quarter effects, or calendar-quarter
-  effects together with year or area-by-year effects. The results record the
-  absorbed terms in `dropped`.
-- The slide table's columns without fixed effects do not include the main
-  effect of the trend, so the cells without time fixed effects differ from
-  those columns. The first of those columns in each market also has no
-  property characteristics, which every across-property regression on the
-  page includes.
-- The diagnostics use the residual of Near × log(Articles) after regressing
-  it on all the other regressors and the fixed effects of a cell, in the
-  cell's estimation sample. By the Frisch–Waugh–Lovell theorem this residual
-  carries all the variation that identifies the coefficient, and the script
-  checks that it reproduces the coefficient.
-- The variation retained, shown in square brackets, is the sum of squares of
-  that residual in a cell divided by the same sum in a reference cell under
-  the same Near trend setting. Across properties the reference is the cell
-  with no fixed effects. Within properties it is the cell with only property
-  and year fixed effects. Every other cell adds fixed effects to its
-  reference, so the share cannot exceed 100%. Observations that a regression
-  drops because its fixed effects fit them perfectly would have a zero
-  residual, so the two sums compare the same sample.
-- A property is a `repeat_id`, the hash of the normalised address. In the
-  across-property samples a transaction outside the repeat mapping (no
-  address key, or a same-day conflict at its address) counts as a property
-  of its own, which is about 1% of sales and no rentals.
-- The effective number of properties is the squared sum of each property's
-  sum of squared residuals divided by the sum of their squares. It equals
-  the number of properties when every property has the same sum and falls as
-  the variation concentrates in fewer properties.
-- The 80% count is the smallest number of properties whose sums of squared
-  residuals, taken from the largest down, reach 80% of the total.
-- The results also store the variance share (the residual sum of squares
-  over the total sum of squares of Near × log(Articles)), the 90% count, the
-  same statistics by observation, and the effective number of MSOAs. The
-  page does not show them.
-- The share from mixed areas is the part of the sum of squared residuals that
-  comes from observations whose location-based fixed-effect cells (location,
-  and area by year) all contain both near and far observations. Property and
-  pure time effects do not count. Regressions with no location-based effects
-  count every observation as mixed.
-- Conley standard errors use a 1km cutoff (`spatial_vcov()`). Robust standard
-  errors are HC1. The clustered standard errors cluster by MSOA or by LSOA.
-  All four come from the same fit.
+The Near trend switch controls only Near × t, where t is the number of
+years since 2022 Q3 measured in quarterly steps. A common trend enters
+only in rows labelled Linear trend. Calendar quarter and month denote
+seasonal effects. Year-quarter and year-month assign a separate effect to
+each dated period.
+
+- Across properties, 20 time specifications cross four location columns.
+  Area-by-time effects absorb the same or coarser location effects. Show
+  the fit in the corresponding area column and omit redundant columns.
+  This gives 61 controlled fits plus 4 uncontrolled baseline fits (no time
+  controls) for each Near trend setting, or 130 per market and radius.
+- Within properties, the same 20 time specifications each include property
+  effects, which absorb every location effect. The two Near trend settings
+  give 40 fits per market and radius.
+- All four standard errors use the same fit. Conley uses the project's
+  1 km cutoff. The alternatives are MSOA clustering, LSOA clustering and
+  heteroskedasticity-robust HC1. Stars use two-sided p-values with each
+  covariance estimator's degrees of freedom.
+
+## Identifying variation
+
+Partial out the other regressors and fixed effects from Near × log(Articles)
+on each fitted sample. The estimator checks that the residual reproduces
+the interaction coefficient by the Frisch–Waugh–Lovell theorem.
+
+- Brackets show the residual sum of squares divided by the corresponding
+  baseline, holding market, radius, controls and Near trend fixed. Across
+  properties the baseline has no location or time controls. Within properties
+  it has property effects only.
+- Sum squared residuals by property. Effective properties equal the inverse
+  sum of squared property shares. The 80% count is the smallest number of
+  properties whose combined share reaches 80%, starting with the largest.
+- Mixed areas contribute the share of squared residuals from observations
+  for which every included geographic or area-by-time group contains both
+  near and far properties. Pure time and property effects do not enter this
+  test. Without geographic effects the share is 100%.
+
+## Surfers Against Sewage
+
+Section 3 reruns the SAS local-attention specification on the across-property
+grid. `sas_fe_grid.R` loads the requested market and processed SAS overflow-link
+tables directly from `data/processed/sas/`. Run it from the repository root.
+Each job takes a few minutes.
+
+```bash
+report=docs/reports/2026-12-02-001-public-attention-fe-specifications
+for radius in 500 250 1000; do
+  for market in rentals sales; do
+    Rscript "$report/sas_fe_grid.R" "$market" "$radius" || exit 1
+  done
+done
+python3 "$report/build_page.py"
+```
+
+- The sample keeps near and far properties with at least one storm
+  overflow within 2 km linked to an SSRS location, as in the SAS script.
+  Sales run from 2021 Q2 to 2024 Q4 and rentals from 2021 Q2 to 2023 Q4.
+  The Near radius changes only the Near band. The 2 km area is fixed.
+- \(A_{it}\) is the log cumulative SAS push notifications from January 2021
+  through the previous quarter at the SSRS locations linked to those
+  overflows. It varies across properties, so time effects never absorb
+  its main effect.
+- Rows, columns, standard errors and diagnostics follow the across-property
+  grid. At 500 m with the Near trend, the numbered cells reproduce the
+  twelve columns of the SAS table.

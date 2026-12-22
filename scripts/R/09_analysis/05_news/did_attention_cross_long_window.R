@@ -257,7 +257,7 @@ build_window_sample <- function(window, builder, article_measures) {
   )]
   keep <- c(
     if (market == "sales") "house_id" else "rental_id",
-    "log_price", "post", "qtr_id", "year", "quarter", "event_qtr", "min_distance",
+    "log_price", "post", "month_id", "qtr_id", "year", "quarter", "event_qtr", "min_distance",
     "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles", "log_articles_4q",
     if (market == "sales") {
       c("property_type", "old_new", "duration")
