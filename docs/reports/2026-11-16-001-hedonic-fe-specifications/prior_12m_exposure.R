@@ -6,6 +6,22 @@
 #          (<= 1000 m) and radius (250, 500, 1000 m) grains for transactions
 #          from 2022 onward, following the project's fixed-window exposure rules.
 #
+# Author: Jacopo Olivieri
+# Date: 2026-11-16
+#
+# Inputs:
+#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
+#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}_{house,rental}_site
+#
+# Outputs:
+#   - docs/reports/2026-11-16-001-hedonic-fe-specifications/cache/
+#     prior_12m_to_{sale,rental}{,_site}.parquet
+#
+# Usage: Rscript docs/reports/2026-11-16-001-hedonic-fe-specifications/prior_12m_exposure.R
+#
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -35,6 +51,11 @@ for (f in c("spill_aggregation_utils.R", "site_group_utils.R",
   source(here("scripts", "R", "utils", f), local = TRUE)
 }
 
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
 OUT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications", "cache")
 RADII <- c(250L, 500L, 1000L)
 DATA_START <- as.POSIXct("2021-01-01", tz = "UTC")
@@ -45,6 +66,11 @@ SITE_PAIRS <- c(
   rental = "rentals/prior_to_rental_rental_site"
 )
 
+
+# ==============================================================================
+# 2. Market Exposure Builder
+# ==============================================================================
+
 build_market <- function(market, events, crosswalk) {
   contract <- prior_exposure_variant(market, "radius")
   raw <- open_dataset(here("data", "processed", contract$input)) |>
@@ -52,7 +78,8 @@ build_market <- function(market, events, crosswalk) {
     collect() |>
     as.data.frame()
   since_start <- prior_exposure_normalize_transactions(raw, contract, DATA_START, contract$input)
-  # Keep transactions whose window from January 2021 already spans 365 days.
+  # Restrict to 2022+ transactions so every lookback covers a full 365-day EDM
+  # window starting on or after 2021-01-01 (no truncated 2021 windows).
   ledger <- fixed_window_transactions(
     since_start[n_days_in_window >= WINDOW_DAYS], DATA_START, WINDOW_DAYS
   )
@@ -84,6 +111,8 @@ build_market <- function(market, events, crosswalk) {
     ]
     p <- fixed_window_pair_flags(p, flags)
     p <- fixed_window_pair_measures(p, events)[p, on = .(transaction_id, site_id)]
+    # NA-Propagation Convention: any unmonitored or ambiguous overflow-year masks
+    # both overflow-level and radius-level exposure aggregates to NA.
     p[, unknown := annual_returns_absent | annual_returns_na | reported_positive_without_matched_events]
 
     # Overflow grain: store each <= 1000 m pair once (consumers filter distance_m).
@@ -97,7 +126,7 @@ build_market <- function(market, events, crosswalk) {
     prior_exposure_attach_rates(s)
     site_rows[[k]] <- s
 
-    # Radius grain: the published fixed-window reduction and mask.
+    # Radius grain: the published fixed-window reduction and NA-propagation mask.
     m <- prior_exposure_reduce_radius(
       p[, .(
         transaction_id, site_id, distance_m,
@@ -122,6 +151,11 @@ build_market <- function(market, events, crosswalk) {
   write_parquet(rbindlist(radius_rows), file.path(OUT, paste0("prior_12m_to_", market, ".parquet")))
   message(market, ": ", length(ids), " transactions, ", nrow(site), " overflow rows")
 }
+
+
+# ==============================================================================
+# 3. Execution
+# ==============================================================================
 
 main <- function() {
   events <- open_dataset(here("data", "processed", "matched_events_annual_data",

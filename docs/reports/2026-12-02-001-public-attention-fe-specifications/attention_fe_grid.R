@@ -6,7 +6,19 @@
 #          x Near radius, with and without the Near linear trend, for the
 #          across- and within-property attention designs.
 #
-# Usage: Rscript attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
+# Author: Jacopo Olivieri
+# Date: 2026-12-02
+#
+# Inputs:
+#   - scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
+#   - scripts/R/09_analysis/05_news/did_attention_repeat_trend.R
+#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#
+# Outputs:
+#   - docs/reports/2026-12-02-001-public-attention-fe-specifications/results/
+#     {cross,repeat}_{sales,rentals}{,_250m,_1000m}.json
+#
+# Usage: Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
 #
 # ==============================================================================
 
@@ -36,8 +48,18 @@ source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = 
 source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
 setDTthreads(1)
 
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
 NEWS <- here("scripts", "R", "09_analysis", "05_news")
 REPORT <- here("docs", "reports", "2026-12-02-001-public-attention-fe-specifications")
+
+
+# ==============================================================================
+# 2. Sample Loading
+# ==============================================================================
 
 load_cross <- function(market, radius, env) {
   sys.source(file.path(NEWS, "did_attention_cross_long_window.R"), envir = env, keep.source = FALSE)
@@ -66,7 +88,8 @@ load_repeat <- function(market, radius, env) {
   sys.source(file.path(NEWS, "did_attention_repeat_trend.R"), envir = env, keep.source = FALSE)
   panel <- env$attention_repeat_panel_env
   comparison <- list(near_min = 0L, near_max = radius, far_min = 1000L, far_max = 2000L)
-  # Prune after selecting the bands. The pipeline's published counts apply only at 500 m.
+  # Prune after selecting bands; allow_adjacent permits the zero-donut 0-1,000 m vs. 1,000-2,000 m
+  # comparison alongside 250 m and 500 m. Published sample counts apply only at 500 m.
   d <- env$load_attention_repeat_panel(market, comparison, allow_adjacent = TRUE)
   d <- if (market == "sales") env$build_recent_sales_sample(d) else env$prune_attention_repeat_sample(d)
   if (radius == 500L) {
@@ -86,6 +109,11 @@ load_repeat <- function(market, radius, env) {
   d[, near_trend := near_bin * trend]
   d
 }
+
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
 
 estimate_spec <- function(d, s, design, market, radius, loc_terms, controls_rhs) {
   cross <- design == "cross"
@@ -123,6 +151,11 @@ estimate_spec <- function(d, s, design, market, radius, loc_terms, controls_rhs)
   )
 }
 
+
+# ==============================================================================
+# 4. Execution
+# ==============================================================================
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   design <- match.arg(args[1], c("cross", "repeat"))
@@ -130,10 +163,12 @@ main <- function() {
   radius <- as.integer(match.arg(args[3], c("250", "500", "1000")))
   cross <- design == "cross"
 
+  # 500 m is the headline extensive-margin radius and omits the _<radius>m suffix.
   out_path <- file.path(
     REPORT, "results",
     paste0(design, "_", market, if (radius != 500L) paste0("_", radius, "m"), ".json")
   )
+  # Source upstream pipeline scripts into an isolated env so their CONFIG/helpers do not leak.
   env <- new.env(parent = globalenv())
   d <- if (cross) load_cross(market, radius, env) else load_repeat(market, radius, env)
   d[, x := near_bin * log_articles]

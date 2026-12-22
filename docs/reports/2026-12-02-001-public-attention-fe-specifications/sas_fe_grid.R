@@ -6,7 +6,21 @@
 #          grid of the public-attention report, loading only the requested
 #          market and the four processed SAS overflow-link tables.
 #
-# Usage: Rscript sas_fe_grid.R <sales|rentals> <250|500|1000>
+# Author: Jacopo Olivieri
+# Date: 2026-12-02
+#
+# Inputs:
+#   - data/processed/sas/{site_group_ssrs_link,site_group_bw_status,
+#     ssrs_coverage,sas_notifications}.parquet
+#   - data/processed/house_price.parquet (or zoopla/zoopla_rentals.parquet)
+#   - data/processed/spill_house_lookup.parquet (or zoopla/spill_rental_lookup.parquet)
+#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#
+# Outputs:
+#   - docs/reports/2026-12-02-001-public-attention-fe-specifications/results/
+#     sas_{sales,rentals}{,_250m,_1000m}.json
+#
+# Usage: Rscript docs/reports/2026-12-02-001-public-attention-fe-specifications/sas_fe_grid.R <sales|rentals> <250|500|1000>
 #
 # ==============================================================================
 
@@ -40,6 +54,11 @@ source(here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_uti
 source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
 setDTthreads(1)
 
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
 REPORT <- here("docs", "reports", "2026-12-02-001-public-attention-fe-specifications")
 SAS_DIR <- here("data", "processed", "sas")
 AREA_RADIUS <- 2000L
@@ -48,6 +67,11 @@ CONTROLS <- c(
   sales = "property_type + old_new + duration",
   rentals = "property_type + bedrooms + bathrooms"
 )
+
+
+# ==============================================================================
+# 2. SAS Overflow-Link & Sample Construction
+# ==============================================================================
 
 load_sas_overflow_link <- function(sas_dir, end_qtr_id) {
   req_files <- c(
@@ -80,6 +104,8 @@ load_sas_overflow_link <- function(sas_dir, end_qtr_id) {
     mutate(notif_qtr = (.data$month_id - 1L) %/% 3L + 1L) |>
     count(.data$location_key, .data$notif_qtr, name = "notif_count")
 
+  # Lag cumulative notifications by one quarter (`qtr_id = notif_qtr + 1L`) so
+  # each transaction reflects only alerts issued through the preceding quarter.
   cum <- tidyr::expand_grid(location_key = locations, notif_qtr = seq_len(end_qtr_id - 1L)) |>
     left_join(counts, by = c("location_key", "notif_qtr")) |>
     mutate(notif_count = coalesce(.data$notif_count, 0L)) |>
@@ -117,6 +143,8 @@ attach_overflow_attention <- function(base, lookup_path, id_col, area_radius, sa
       n_unknown = sum(.data$bw_status == "unknown"),
       .by = "id"
     )
+  # NA-Propagation Convention: require at least one SSRS-linked overflow within
+  # 2,000 m and drop properties with any overflow of unknown bathing-water status.
   complete <- per_id$id[per_id$n_linked > 0L & per_id$n_unknown == 0L]
 
   ssrs_sets <- pairs |>
@@ -137,6 +165,8 @@ attach_overflow_attention <- function(base, lookup_path, id_col, area_radius, sa
     )
   stopifnot(!anyNA(scored$cum_notif))
 
+  # Require full SSRS platform coverage in the transaction year and strictly
+  # positive lagged notifications so log(cum_notif) is defined.
   out <- base |>
     inner_join(filter(scored, .data$all_covered, .data$cum_notif > 0), by = c("id", "qtr_id")) |>
     mutate(attention = log(.data$cum_notif))
@@ -162,6 +192,7 @@ load_sas_sample <- function(market, radius) {
   tx <- (if (sales) load_sales_transactions(tx_path) else load_rental_transactions(tx_path)) |>
     filter(!is.na(.data$month_id), .data$month_id >= 1L, .data$month_id <= end_month)
   lookup <- load_nearest_distance_lookup(lookup_path, id_col, 2000L)
+  # allow_adjacent permits the zero-donut 0-1,000 m vs. 1,000-2,000 m comparison band.
   comparison <- validate_comparison_config(
     list(near_min = 0L, near_max = radius, far_min = 1000L, far_max = 2000L),
     allow_adjacent = TRUE
@@ -189,6 +220,7 @@ load_sas_sample <- function(market, radius) {
       ) |>
       rename(id = "rental_id")
   }
+  # Drop 2021 Q1 (qtr_id == 1): lagged SAS notifications begin in 2021 Q2.
   base <- filter(base, .data$qtr_id >= 2L)
 
   sas <- load_sas_overflow_link(SAS_DIR, end_qtr_id = (end_month - 1L) %/% 3L + 1L)
@@ -211,6 +243,11 @@ load_sas_sample <- function(market, radius) {
               market, radius, format(nrow(d), big.mark = ","), format(max(d$property), big.mark = ",")))
   d
 }
+
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
 
 estimate_spec <- function(d, s, market, radius) {
   fs <- fe_grid_fe_str(s$location, s$time, FE_GRID_LOC_TERMS, FE_GRID_TIME_TERMS_ATTENTION)
@@ -242,6 +279,11 @@ estimate_spec <- function(d, s, market, radius) {
     fe_grid_ses(m, "x", coef_val)
   )
 }
+
+
+# ==============================================================================
+# 4. Execution
+# ==============================================================================
 
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)

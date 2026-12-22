@@ -1,8 +1,14 @@
-"""Build the public attention report from the saved aggregate grids."""
+"""Build the extensive-margin public attention report from the saved grids.
+
+Inputs:  results/{cross,repeat,sas}_{sales,rentals}*.json and page.html.
+Output:  ../2026-12-02-001-public-attention-fe-specifications.html.
+Usage:   python3 docs/reports/2026-12-02-001-public-attention-fe-specifications/build_page.py
+"""
 import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+RADII = (250, 500, 1000)
 LOCATIONS = {
     "cross": ["None", "District", "MSOA", "LSOA"],
     "repeat": ["Property"],
@@ -45,6 +51,7 @@ FIELDS = (
 
 
 def read_grid(design, panel, radius):
+    """Load one design/market/radius grid (500 m omits the suffix) and project to rendered rows."""
     suffix = "" if radius == 500 else f"_{radius}m"
     path = HERE / "results" / f"{design}_{panel.lower()}{suffix}.json"
     rows = json.loads(path.read_text(encoding="utf-8"))
@@ -55,19 +62,24 @@ def read_grid(design, panel, radius):
     ]
 
 
-grids = {
-    f"{design}_{radius}": [
-        r for panel in ("Sales", "Rentals")
-        for r in read_grid(design, panel, radius)
-    ]
-    for design in LOCATIONS for radius in (250, 500, 1000)
-}
-page = (HERE / "page.html").read_text(encoding="utf-8")
-for name, value in (("GRIDS", grids), ("TIMES", TIMES),
-                    ("LOCATIONS", LOCATIONS), ("SLIDES", SLIDES)):
-    page = page.replace(
-        f"/*{name}*/", json.dumps(value, separators=(",", ":"), allow_nan=False)
-    )
-output = HERE.parent / f"{HERE.name}.html"
-output.write_text(page, encoding="utf-8")
-print(output)
+def main():
+    grids = {
+        f"{design}_{radius}": [
+            r for panel in ("Sales", "Rentals")
+            for r in read_grid(design, panel, radius)
+        ]
+        for design in LOCATIONS for radius in RADII
+    }
+    page = (HERE / "page.html").read_text(encoding="utf-8")
+    for name, value in (("GRIDS", grids), ("TIMES", TIMES),
+                        ("LOCATIONS", LOCATIONS), ("SLIDES", SLIDES)):
+        page = page.replace(
+            f"/*{name}*/", json.dumps(value, separators=(",", ":"), allow_nan=False)
+        )
+    output = HERE.parent / f"{HERE.name}.html"
+    output.write_text(page, encoding="utf-8")
+    print(output)
+
+
+if __name__ == "__main__":
+    main()

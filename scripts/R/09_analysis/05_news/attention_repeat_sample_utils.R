@@ -59,7 +59,8 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- list(
 # ==============================================================================
 
 # Adds type_fixed, constant within a rental property and "Unknown" when no
-# type is observed.
+# type is observed. Set allow_adjacent = TRUE to permit a zero-donut
+# near_max == far_min band (e.g. 1,000 m).
 load_attention_repeat_panel <- function(market,
                                         comparison = attention_repeat_panel_env$CONFIG$comparison,
                                         allow_adjacent = FALSE) {

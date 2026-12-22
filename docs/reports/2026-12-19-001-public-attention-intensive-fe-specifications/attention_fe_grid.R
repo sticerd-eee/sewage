@@ -6,7 +6,19 @@
 #          time controls x Near radius for the across- and within-property
 #          intensive-margin designs.
 #
-# Usage: Rscript attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
+# Author: Jacopo Olivieri
+# Date: 2026-12-19
+#
+# Inputs:
+#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}
+#   - data/processed/house_price.parquet (or zoopla/zoopla_rentals.parquet)
+#   - Quarterly LexisNexis articles & repeat-ID lookup via attention_repeat_sample_utils.R
+#
+# Outputs:
+#   - docs/reports/2026-12-19-001-public-attention-intensive-fe-specifications/results/
+#     {cross,repeat}_{sales,rentals}_{250,500,1000}m.json
+#
+# Usage: Rscript docs/reports/2026-12-19-001-public-attention-intensive-fe-specifications/attention_fe_grid.R <cross|repeat> <sales|rentals> <250|500|1000>
 #
 # ==============================================================================
 
@@ -33,13 +45,28 @@ suppressPackageStartupMessages({
   library(here)
 })
 
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
 NEWS <- here("scripts", "R", "09_analysis", "05_news")
 REPORT <- here("docs", "reports", "2026-12-19-001-public-attention-intensive-fe-specifications")
+CONTROLS <- list(
+  sales = c("property_type", "old_new", "duration"),
+  rentals = c("property_type", "bedrooms", "bathrooms")
+)
+
 source(here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(file.path(NEWS, "attention_repeat_sample_utils.R"), local = TRUE)
 source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
 setDTthreads(1)
+
+
+# ==============================================================================
+# 2. Sample Construction
+# ==============================================================================
 
 # Use did_articles_prior.R's complete-case sample even in the uncontrolled fits.
 load_sample <- function(market, rad, panel, spec, controls) {
@@ -70,6 +97,7 @@ load_sample <- function(market, rad, panel, spec, controls) {
   articles <- panel$load_quarterly_articles_data(
     panel$CONFIG$articles, origin = as.Date("2021-01-01"), end = as.Date("2024-12-01")
   )
+  # One-quarter lag from the Jan 2021 origin leaves 15 quarters (2021 Q2 - 2024 Q4).
   stopifnot(identical(as.integer(articles$qtr_id), 2:16))
 
   last_month <- if (sales) 48L else 36L
@@ -126,6 +154,11 @@ repeat_sample <- function(d, market, panel, spec) {
   d
 }
 
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
+
 estimate_spec <- function(d, s, design, market, radius, loc_terms, controls) {
   cross <- design == "cross"
   fs <- fe_grid_fe_str(s$location, s$time, loc_terms, FE_GRID_TIME_TERMS_ATTENTION,
@@ -145,6 +178,8 @@ estimate_spec <- function(d, s, design, market, radius, loc_terms, controls) {
   m <- feols(fml, d, vcov = spatial_vcov(), demeaned = TRUE, mem.clean = TRUE, notes = FALSE)
   fe_grid_check_converged(m)
   panel_label <- if (market == "sales") "Sales" else "Rentals"
+  # Under saturated fine-geography x time FEs, `x` can be collinear and dropped
+  # by fixest; record an explicit unidentified row so the HTML greys out the cell.
   if (!"x" %in% names(coef(m))) {
     return(data.frame(
       panel = panel_label, radius = radius, s, fe = fs,
@@ -163,6 +198,11 @@ estimate_spec <- function(d, s, design, market, radius, loc_terms, controls) {
   )
 }
 
+
+# ==============================================================================
+# 4. Execution
+# ==============================================================================
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   design <- match.arg(args[1], c("cross", "repeat"))
@@ -173,11 +213,7 @@ main <- function() {
 
   panel <- attention_repeat_panel_env
   spec <- panel$MARKETS[[market]]
-  controls <- if (market == "sales") {
-    c("property_type", "old_new", "duration")
-  } else {
-    c("property_type", "bedrooms", "bathrooms")
-  }
+  controls <- CONTROLS[[market]]
 
   d <- load_sample(market, radius, panel, spec, controls)
   if (!cross) d <- repeat_sample(d, market, panel, spec)
@@ -197,6 +233,7 @@ main <- function() {
     !anyNA(d$ym), !anyNA(d$msoa), !anyNA(d$lsoa), !anyNA(d$lad),
     nrow(specs) == if (cross) 122L else 20L
   )
+  # Log cross-border Welsh transactions retained in Land Registry / Zoopla frames for auditability.
   message(nrow(d), " transactions, ", uniqueN(d$property), " properties, ",
           sum(d$country == "Wales"), " Welsh transactions")
 

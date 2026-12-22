@@ -6,7 +6,21 @@
 #          across location FE x time controls x property characteristics, with
 #          four SE types and identifying-variation diagnostics.
 #
-# Usage: Rscript hedonic_fe_grid.R [250|500|1000|all] [prior|12m]
+# Author: Jacopo Olivieri
+# Date: 2026-11-16
+#
+# Inputs:
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}
+#     (or cache/prior_12m_to_{sale,rental}.parquet for window = "12m")
+#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#
+# Outputs:
+#   - docs/reports/2026-11-16-001-hedonic-fe-specifications/results/
+#     fe_grid{,_500m,_1000m,_12m_<rad>m}.json
+#
+# Usage: Rscript docs/reports/2026-11-16-001-hedonic-fe-specifications/hedonic_fe_grid.R [250|500|1000|all] [prior|12m]
 #
 # ==============================================================================
 
@@ -39,8 +53,23 @@ source(here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
 
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
 REPORT <- here("docs", "reports", "2026-11-16-001-hedonic-fe-specifications")
 EXPOSURE_VAR <- "spill_count_weekly_avg"
+RADII <- c(250L, 500L, 1000L)
+CONTROLS <- c(
+  Sales = "property_type + old_new + duration",
+  Rentals = "property_type + bedrooms + bathrooms"
+)
+
+
+# ==============================================================================
+# 2. Data Loading & Sample Preparation
+# ==============================================================================
 
 load_transactions <- function() {
   list(
@@ -74,6 +103,11 @@ prep_sample <- function(d) {
       cm = (month_id - 1L) %% 12L + 1L
     )
 }
+
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
 
 run_panel <- function(d, ctrl, label, rad, specs) {
   rows <- vector("list", nrow(specs))
@@ -109,6 +143,7 @@ run_panel <- function(d, ctrl, label, rad, specs) {
 }
 
 run_radius <- function(rad, window, tx, specs) {
+  # Prior 250 m retains its legacy unsuffixed filename (fe_grid.json).
   filename <- if (window == "12m") {
     paste0("fe_grid_12m_", rad, "m.json")
   } else if (rad == 250L) {
@@ -126,6 +161,8 @@ run_radius <- function(rad, window, tx, specs) {
     pr <- load_prior(here("data", "processed", "cross_section", "rentals", "prior_to_rental"), "rental_id", rad)
   }
 
+  # Require both spill count and hours non-missing to keep a common complete-case
+  # sample across the count and duration hedonic tables.
   ds <- ps |>
     inner_join(tx$sales, by = "house_id") |>
     filter(
@@ -147,19 +184,24 @@ run_radius <- function(rad, window, tx, specs) {
   dr$property <- fe_grid_property_ids(dr$rental_id, "rental_id", "rentals")
 
   res <- rbind(
-    run_panel(ds, "property_type + old_new + duration", "Sales", rad, specs),
-    run_panel(dr, "property_type + bedrooms + bathrooms", "Rentals", rad, specs)
+    run_panel(ds, CONTROLS[["Sales"]], "Sales", rad, specs),
+    run_panel(dr, CONTROLS[["Rentals"]], "Rentals", rad, specs)
   )
   rownames(res) <- NULL
   jsonlite::write_json(res, out_path, digits = NA, na = "null")
   message("Wrote ", nrow(res), " specifications to ", out_path)
 }
 
+
+# ==============================================================================
+# 4. Execution
+# ==============================================================================
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   rad_arg <- match.arg(c(args, "250")[1], c("250", "500", "1000", "all"))
   window <- match.arg(c(args[-1], "prior")[1], c("prior", "12m"))
-  radii <- if (rad_arg == "all") c(250L, 500L, 1000L) else as.integer(rad_arg)
+  radii <- if (rad_arg == "all") RADII else as.integer(rad_arg)
 
   specs <- fe_grid_specs(FE_GRID_LOC_TERMS_LAD, FE_GRID_TIME_TERMS_HEDONIC)
   tx <- load_transactions()

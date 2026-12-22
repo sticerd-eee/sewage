@@ -1,8 +1,14 @@
-"""Build the intensive-margin public attention report from the saved aggregate grids."""
+"""Build the intensive-margin public attention report from the saved grids.
+
+Inputs:  results/{cross,repeat}_{sales,rentals}_{250,500,1000}m.json and page.html.
+Output:  ../2026-12-19-001-public-attention-intensive-fe-specifications.html.
+Usage:   python3 docs/reports/2026-12-19-001-public-attention-intensive-fe-specifications/build_page.py
+"""
 import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+RADII = (250, 500, 1000)
 LOCATIONS = {
     "cross": ["None", "District", "MSOA", "LSOA"],
     "repeat": ["Property"],
@@ -36,24 +42,30 @@ FIELDS = (
 
 
 def read_grid(design, market, radius):
+    """Load one intensive-margin grid JSON and project to rendered fields."""
     path = HERE / "results" / f"{design}_{market}_{radius}m.json"
     rows = json.loads(path.read_text(encoding="utf-8"))
     return [{k: r[k] for k in FIELDS if k in r} for r in rows]
 
 
-grids = {
-    f"{design}_{radius}": [
-        r for market in ("sales", "rentals")
-        for r in read_grid(design, market, radius)
-    ]
-    for design in LOCATIONS for radius in (250, 500, 1000)
-}
-page = (HERE / "page.html").read_text(encoding="utf-8")
-for name, value in (("GRIDS", grids), ("TIMES", TIMES),
-                    ("LOCATIONS", LOCATIONS), ("BENCHMARKS", BENCHMARKS)):
-    page = page.replace(
-        f"/*{name}*/", json.dumps(value, separators=(",", ":"), allow_nan=False)
-    )
-output = HERE.parent / f"{HERE.name}.html"
-output.write_text(page, encoding="utf-8")
-print(output)
+def main():
+    grids = {
+        f"{design}_{radius}": [
+            r for market in ("sales", "rentals")
+            for r in read_grid(design, market, radius)
+        ]
+        for design in LOCATIONS for radius in RADII
+    }
+    page = (HERE / "page.html").read_text(encoding="utf-8")
+    for name, value in (("GRIDS", grids), ("TIMES", TIMES),
+                        ("LOCATIONS", LOCATIONS), ("BENCHMARKS", BENCHMARKS)):
+        page = page.replace(
+            f"/*{name}*/", json.dumps(value, separators=(",", ":"), allow_nan=False)
+        )
+    output = HERE.parent / f"{HERE.name}.html"
+    output.write_text(page, encoding="utf-8")
+    print(output)
+
+
+if __name__ == "__main__":
+    main()
