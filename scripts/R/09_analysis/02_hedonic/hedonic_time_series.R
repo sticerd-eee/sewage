@@ -50,55 +50,73 @@ suppressPackageStartupMessages({
 # 1. Configuration
 # ==============================================================================
 
-RADII <- c(250L, 500L, 1000L)
-
-MARKETS <- list(
-  Sales = list(
-    key = "house_id",
-    price = "price",
-    property_path = here::here("data", "processed", "house_price.parquet"),
-    exposure_dir = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+CONFIG <- list(
+  radii = c(250L, 500L, 1000L),
+  markets = list(
+    Sales = list(
+      key = "house_id",
+      price = "price",
+      property_path = here::here("data", "processed", "house_price.parquet"),
+      exposure_dir = here::here(
+        "data", "processed", "cross_section", "sales", "prior_to_sale"
+      ),
+      controls = c("property_type", "old_new", "duration")
     ),
-    controls = c("property_type", "old_new", "duration")
-  ),
-  Rentals = list(
-    key = "rental_id",
-    price = "listing_price",
-    property_path = here::here(
-      "data", "processed", "zoopla", "zoopla_rentals.parquet"
-    ),
-    exposure_dir = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
-    ),
-    controls = c("property_type", "bedrooms", "bathrooms")
+    Rentals = list(
+      key = "rental_id",
+      price = "listing_price",
+      property_path = here::here(
+        "data", "processed", "zoopla", "zoopla_rentals.parquet"
+      ),
+      exposure_dir = here::here(
+        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      ),
+      controls = c("property_type", "bedrooms", "bathrooms")
+    )
   )
 )
 
 
 # ==============================================================================
-# 2. Estimation
+# 2. Data Preparation and Estimation
 # ==============================================================================
 
+# Load property attributes; include lsoa so complete-case filtering matches
+# hedonic_continuous_prior.R.
+read_market <- function(spec) {
+  columns <- c(spec$key, spec$price, "qtr_id", "lsoa", "msoa", spec$controls)
+  arrow::read_parquet(spec$property_path, col_select = all_of(columns)) |>
+    filter(
+      if_all(all_of(c("lsoa", "msoa", "qtr_id", spec$controls)), ~ !is.na(.x)),
+      !is.na(.data[[spec$price]]),
+      .data[[spec$price]] > 0
+    ) |>
+    mutate(log_price = log(.data[[spec$price]])) |>
+    select(-lsoa, -all_of(spec$price))
+}
+
+# Estimate quarterly changes since 2021 Q1 in spill frequency (% of fitted
+# 2021 Q1 baseline) and property values (% via expm1) for one radius.
 quarterly_changes <- function(properties, spec, radius_m) {
   d <- arrow::open_dataset(spec$exposure_dir) |>
     filter(
       radius == radius_m,
       n_spill_sites > 0,
       !is.na(spill_count_weekly_avg),
+      # Require non-missing hours too to match hedonic_continuous_prior.R.
       !is.na(spill_hrs_weekly_avg)
     ) |>
     select(all_of(spec$key), spill_count_weekly_avg) |>
     collect() |>
     inner_join(properties, by = spec$key, relationship = "one-to-one")
 
-  # Estimate the two time paths separately, without conditioning one on the other.
+  # Estimate each time path separately without conditioning one on the other.
   model <- stats::as.formula(paste(
     "c(spill_count_weekly_avg, log_price) ~",
     paste(spec$controls, collapse = " + "),
     "| qtr_id + msoa"
   ))
-  fits <- fixest::feols(model, d, notes = FALSE)
+  fits <- fixest::feols(model, d, vcov = "iid", notes = FALSE)
   rows <- fixest::obs(fits[[1L]])
   transaction_quarter <- d$qtr_id[rows]
   periods <- seq_len(max(transaction_quarter))
@@ -110,8 +128,11 @@ quarterly_changes <- function(properties, spec, radius_m) {
   spills <- changes(fits[[1L]])
   values <- changes(fits[[2L]])
 
-  # Average the fitted Q1 2021 spill frequency over the full sample mix.
-  baseline <- mean(d$spill_count_weekly_avg[rows] - spills[transaction_quarter])
+  # Average the counterfactual 2021 Q1 spill level over the full sample mix so
+  # level spill changes are on a % scale comparable to expm1(values).
+  baseline <- mean(
+    d$spill_count_weekly_avg[rows] - spills[match(transaction_quarter, periods)]
+  )
 
   tibble::tibble(
     radius = radius_m,
@@ -121,29 +142,15 @@ quarterly_changes <- function(properties, spec, radius_m) {
   )
 }
 
+# Load one market's property records and compute quarterly series for all radii.
 market_series <- function(market, spec) {
   cat("Loading", market, "...\n")
-  # Include lsoa so complete-case filtering matches hedonic_continuous_prior.R.
-  columns <- c(spec$key, spec$price, "qtr_id", "lsoa", "msoa", spec$controls)
-  properties <- arrow::read_parquet(
-    spec$property_path, col_select = all_of(columns)
-  ) |>
-    filter(if_all(all_of(c("lsoa", spec$controls)), ~ !is.na(.x))) |>
-    mutate(
-      log_price = log(.data[[spec$price]]),
-      across(all_of(spec$controls) & where(is.character), factor)
-    ) |>
-    select(-lsoa, -all_of(spec$price))
-
-  out <- bind_rows(lapply(RADII, function(r) {
+  properties <- read_market(spec)
+  bind_rows(lapply(CONFIG$radii, function(r) {
     cat(sprintf("  %s / %d m\n", market, r))
     quarterly_changes(properties, spec, r)
   })) |>
     mutate(market = market)
-
-  rm(properties)
-  gc(verbose = FALSE)
-  out
 }
 
 
@@ -158,8 +165,12 @@ plot_series <- function(series) {
   )
   lines <- series |>
     mutate(
-      market = factor(market, levels = names(MARKETS)),
-      radius = factor(radius, levels = RADII, labels = c("250 m", "500 m", "1 km"))
+      market = factor(market, levels = names(CONFIG$markets)),
+      radius = factor(
+        radius,
+        levels = CONFIG$radii,
+        labels = c("250 m", "500 m", "1 km")
+      )
     ) |>
     tidyr::pivot_longer(
       c(value_change, spill_change),
@@ -173,18 +184,33 @@ plot_series <- function(series) {
     geom_line(linewidth = 0.58) +
     geom_point(size = 1.55) +
     scale_colour_manual(
-      values = c(spill_change = "#087E7A", value_change = "#B63679"),
+      values = c(spill_change = "#21908C", value_change = "#B63679"),
       labels = labels
     ) +
-    scale_shape_manual(values = c(spill_change = 16, value_change = 17), labels = labels) +
+    scale_shape_manual(
+      values = c(spill_change = 16, value_change = 17),
+      labels = labels
+    ) +
+    # Centre year labels across four quarters (2.5, 6.5, ...) and draw minor
+    # gridlines at year boundaries (4.5, 8.5, ...), excluding the right edge.
     scale_x_continuous(
       breaks = function(limits) seq(2.5, limits[2L], by = 4),
       labels = function(x) 2021 + (x - 2.5) / 4,
       minor_breaks = function(limits) seq(4.5, limits[2L] - 0.5, by = 4),
       expand = expansion(add = 0.5)
     ) +
-    scale_y_continuous(breaks = seq(-60, 40, 20), expand = expansion(add = 5)) +
-    labs(x = NULL, y = "Change since 2021 Q1 (%)", colour = NULL, shape = NULL) +
+    scale_y_continuous(
+      breaks = function(limits) {
+        seq(floor(limits[1L] / 20) * 20, ceiling(limits[2L] / 20) * 20, by = 20)
+      },
+      expand = expansion(add = 5)
+    ) +
+    labs(
+      x = NULL,
+      y = "Change since 2021 Q1 (%)",
+      colour = NULL,
+      shape = NULL
+    ) +
     theme_minimal(base_family = "Libertinus Serif", base_size = 11) +
     theme(
       panel.grid.major.x = element_blank(),
@@ -207,7 +233,7 @@ plot_series <- function(series) {
 # ==============================================================================
 
 main <- function(output_dir = here::here("output", "figures")) {
-  series <- bind_rows(Map(market_series, names(MARKETS), MARKETS))
+  series <- bind_rows(Map(market_series, names(CONFIG$markets), CONFIG$markets))
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
   output_path <- file.path(output_dir, "hedonic_time_series.pdf")
   ggsave(

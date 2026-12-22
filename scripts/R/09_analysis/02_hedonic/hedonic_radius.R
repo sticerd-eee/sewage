@@ -1,5 +1,5 @@
 # ==============================================================================
-# Hedonic Exposure Radius and Distance-Band Comparison
+# Hedonic Exposure Radius: Sensitivity and Distance-Band Comparison
 # ==============================================================================
 #
 # Purpose: Check whether the hedonic spill estimate depends on the exposure
@@ -34,7 +34,8 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "here"
+  "here",
+  "modelsummary"
 )
 check_required_packages(REQUIRED_PACKAGES)
 
@@ -54,77 +55,93 @@ source(
 # 1. Configuration
 # ==============================================================================
 
-RADII <- c(250L, 500L, 1000L)
-
-MARKETS <- list(
-  Sales = list(
-    key = "house_id",
-    price = "price",
-    property_path = here::here("data", "processed", "house_price.parquet"),
-    exposure_dir = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+# Panel B splits 1 km exposure into 0-500 m and 500 m-1 km bands, so radii must
+# include 500L and 1000L.
+CONFIG <- list(
+  radii = c(250L, 500L, 1000L),
+  markets = list(
+    Sales = list(
+      key = "house_id",
+      price = "price",
+      property_path = here::here("data", "processed", "house_price.parquet"),
+      exposure_dir = here::here(
+        "data", "processed", "cross_section", "sales", "prior_to_sale"
+      ),
+      controls = c("property_type", "old_new", "duration")
     ),
-    controls = c("property_type", "old_new", "duration")
-  ),
-  Rentals = list(
-    key = "rental_id",
-    price = "listing_price",
-    property_path = here::here(
-      "data", "processed", "zoopla", "zoopla_rentals.parquet"
-    ),
-    exposure_dir = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
-    ),
-    controls = c("property_type", "bedrooms", "bathrooms")
+    Rentals = list(
+      key = "rental_id",
+      price = "listing_price",
+      property_path = here::here(
+        "data", "processed", "zoopla", "zoopla_rentals.parquet"
+      ),
+      exposure_dir = here::here(
+        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      ),
+      controls = c("property_type", "bedrooms", "bathrooms")
+    )
   )
 )
 
 
 # ==============================================================================
-# 2. Estimation
+# 2. Data Preparation
 # ==============================================================================
 
+# Load property attributes; include lsoa to match hedonic_continuous_prior.R
+# and derive districts, plus latitude/longitude for spatial_vcov().
 read_market <- function(spec) {
   variables <- c(
     spec$key, spec$price, spec$controls,
     "lsoa", "msoa", "month_id", "latitude", "longitude"
   )
   arrow::read_parquet(spec$property_path, col_select = all_of(variables)) |>
-    filter(if_all(all_of(c("lsoa", spec$controls)), ~ !is.na(.x))) |>
-    mutate(
-      log_price = log(.data[[spec$price]]),
-      across(all_of(spec$controls) & where(is.character), factor)
+    filter(
+      if_all(all_of(c("lsoa", "msoa", spec$controls)), ~ !is.na(.x)),
+      !is.na(.data[[spec$price]]),
+      .data[[spec$price]] > 0
     ) |>
+    mutate(log_price = log(.data[[spec$price]])) |>
     select(-all_of(spec$price))
 }
 
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
+
+# Estimate Panel A (separate radius regressions and residual spill SD) and
+# Panel B (0-500 m and 500 m-1 km bands on the 1 km sample) for one market.
 estimate_market <- function(market, spec) {
   cat("Loading", market, "...\n")
   properties <- read_market(spec)
   exposure <- arrow::open_dataset(spec$exposure_dir)
 
-  fit <- function(d, terms, seasonal = FALSE, outcome = "log_price") {
+  fit <- function(d, terms, seasonal = FALSE, demeaned = FALSE) {
     rhs <- paste(c(terms, spec$controls), collapse = " + ")
     fes <- if (seasonal) "msoa + lad^year + quarter" else "msoa + lad^year"
     feols(
-      stats::as.formula(paste(outcome, "~", rhs, "|", fes)),
+      stats::as.formula(paste("log_price ~", rhs, "|", fes)),
       data = d,
-      vcov = if (outcome == "log_price") spatial_vcov() else "iid",
+      vcov = spatial_vcov(),
+      demeaned = demeaned,
       notes = FALSE
     )
   }
 
+  # Panel A: separate regressions by exposure radius.
   estimates <- list()
   inner_band <- NULL
   d_1km <- NULL
 
-  for (r in RADII) {
+  for (r in CONFIG$radii) {
     cat(sprintf("  %s / %d m\n", market, r))
     d <- exposure |>
       filter(
         radius == r,
         n_spill_sites > 0,
         !is.na(spill_count_weekly_avg),
+        # Require non-missing hours too to match hedonic_continuous_prior.R.
         !is.na(spill_hrs_weekly_avg)
       ) |>
       select(all_of(spec$key), spills = spill_count_weekly_avg) |>
@@ -132,22 +149,38 @@ estimate_market <- function(market, spec) {
       inner_join(properties, by = spec$key, relationship = "one-to-one") |>
       add_district_year()
 
-    model <- fit(d, "spills")
-    residual_model <- fit(d, NULL, outcome = "spills")
+    model <- fit(d, "spills", demeaned = TRUE)
+    # Partial out controls and FEs on the exact estimation sample via FWL.
+    x_demeaned <- as.matrix(model$X_demeaned)[
+      , names(stats::coef(model)), drop = FALSE
+    ]
+    ss <- 1 / solve(crossprod(x_demeaned))["spills", "spills"]
     estimates[[as.character(r)]] <- list(
       n = nobs(model),
       b = stats::coef(model)["spills"],
       se = se(model)["spills"],
       p = pvalue(model)["spills"],
-      variation = stats::sd(stats::resid(residual_model))
+      variation = sqrt(ss / (nobs(model) - 1))
     )
-    if (r == 500L) inner_band <- select(d, all_of(spec$key), inner = spills)
-    if (r == 1000L) d_1km <- d
+    if (r == 500L) {
+      inner_band <- select(d, all_of(spec$key), inner = spills)
+    }
+    if (r == 1000L) {
+      d_1km <- d
+    }
   }
 
-  # Keep the entire 1 km sample, including homes with no overflow within 500 m.
-  d_1km <- left_join(d_1km, inner_band, by = spec$key, relationship = "one-to-one")
+  # Panel B: keep the full 1 km sample; non-matches have zero overflows within
+  # 500 m (any incomplete inner site already makes 1 km exposure NA).
+  d_1km <- left_join(
+    d_1km,
+    inner_band,
+    by = spec$key,
+    relationship = "one-to-one"
+  )
   d_1km <- mutate(d_1km, inner = coalesce(inner, 0), outer = spills - inner)
+  rm(properties, inner_band)
+  gc(verbose = FALSE)
 
   cat(sprintf("  %s / distance bands\n", market))
   bands <- lapply(c(FALSE, TRUE), function(seasonal) {
@@ -167,14 +200,12 @@ estimate_market <- function(market, spec) {
     )
   })
 
-  rm(properties, d_1km, inner_band)
-  gc(verbose = FALSE)
   list(radius = estimates, bands = bands)
 }
 
 
 # ==============================================================================
-# 3. Table Export
+# 4. Table Export
 # ==============================================================================
 
 row_tex <- function(label, cells) {
@@ -185,7 +216,11 @@ estimate_rows <- function(models, term, label) {
   cells <- vapply(models, function(m) {
     stars <- c("", "*", "**", "***")[1L + sum(m$p[term] < c(0.1, 0.05, 0.01))]
     est <- sub("^-0\\.000$", "0.000", sprintf("%.3f", 100 * m$b[term]))
-    est_cell <- if (nzchar(stars)) sprintf("$%s^{%s}$", est, stars) else sprintf("$%s$", est)
+    est_cell <- if (nzchar(stars)) {
+      sprintf("$%s^{%s}$", est, stars)
+    } else {
+      sprintf("$%s$", est)
+    }
     c(est_cell, sprintf("$(%.3f)$", 100 * m$se[term]))
   }, character(2L))
   c(row_tex(label, cells[1L, ]), row_tex("", cells[2L, ]))
@@ -243,7 +278,11 @@ Calendar-quarter FEs & No & Yes & No & Yes\\
 \midrule)",
     estimate_rows(panel_b, "inner", "Spills per week within 500\\,m"),
     "\\addlinespace",
-    estimate_rows(panel_b, "outer", "Spills per week between 500\\,m and 1\\,km"),
+    estimate_rows(
+      panel_b,
+      "outer",
+      "Spills per week between 500\\,m and 1\\,km"
+    ),
     "\\addlinespace",
     row_tex(
       "Equality of coefficients ($p$-value)",
@@ -256,7 +295,11 @@ Calendar-quarter FEs & No & Yes & No & Yes\\
 \begin{minipage}{\linewidth}
 \fontsize{10}{12.5}\selectfont)",
     paste0(
-      "\\textbf{Notes:} Each column within a panel reports a separate regression of log sale price (2021--2024) or log weekly asking rent (2021--2023) on historical spill frequency. All regressions include property characteristics, MSOA FEs and district $\\times$ year FEs. We multiply coefficients and standard errors by 100. ",
+      "\\textbf{Notes:} Each column within a panel reports a separate ",
+      "regression of log sale price (2021--2024) or log weekly asking rent ",
+      "(2021--2023) on historical spill frequency. All regressions include ",
+      "property characteristics, MSOA FEs and district $\\times$ year FEs. ",
+      "We multiply coefficients and standard errors by 100. ",
       spatial_se_note(),
       " $^{*}p<0.10$, $^{**}p<0.05$, $^{***}p<0.01$."
     ),
@@ -272,11 +315,11 @@ Panel B uses the 1\,km sample from Panel A. We include both distance bands in ea
 
 
 # ==============================================================================
-# 4. Execution
+# 5. Execution
 # ==============================================================================
 
 main <- function(output_dir = here::here("output", "tables")) {
-  markets <- Map(estimate_market, names(MARKETS), MARKETS)
+  markets <- Map(estimate_market, names(CONFIG$markets), CONFIG$markets)
   panel_a <- c(markets$Sales$radius, markets$Rentals$radius)
   panel_b <- c(markets$Sales$bands, markets$Rentals$bands)
 
