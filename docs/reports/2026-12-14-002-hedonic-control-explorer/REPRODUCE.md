@@ -1,6 +1,6 @@
 # Hedonic control explorer
 
-The standalone page is `../2026-12-14-002-hedonic-control-explorer.html`. Open it directly in a modern browser. All results, equations and styles work offline. The project ignores generated HTML. The two aggregate files in `results/` and the page sources are sufficient to rebuild it.
+The standalone page is `../2026-12-14-002-hedonic-control-explorer.html`. Open it directly in a modern browser. All results, equations and styles work offline. The project ignores generated HTML. The two aggregate files in `results/` and the page sources are sufficient to rebuild it. The repository holds `results/metadata.json` but not the 16.5 MB `results/grid.bin`, which the re-estimation below writes.
 
 ## Rebuild or test the page
 
