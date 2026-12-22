@@ -45,7 +45,9 @@ python3 docs/reports/2026-11-16-001-hedonic-fe-specifications/build_page.py
 ```
 
 To refresh the estimates first, use R 4.6.0 with the project's rv library.
-Each run estimates 208 specifications. Omitting the argument runs 250 m only.
+Each radius estimates 112 specifications (56 per market: 4 uncontrolled baseline
+cells plus 52 controlled cells). Passing `all` runs all three radii in one
+session; omitting the argument runs 250 m only.
 
 ```bash
 for radius in 250 500 1000; do
@@ -123,8 +125,7 @@ tables work offline.
   first row is measured against its own first cell and every other row
   against the first cell of the property controls only row.
   This captures both absorption and changes in sample size from singleton
-  removal. The JSON also stores the within-sample ratio to total exposure
-  variation as `share_var_left`.
+  removal.
 - The tooltip reports transactions, distinct properties, effective properties
   (the inverse sum of squared property shares of residual variation), and the
   minimum number of properties accounting for 80% of variation. Pool squared

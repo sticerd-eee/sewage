@@ -230,7 +230,7 @@ td.na {{ color: var(--faint); }}
 <div class="table-wrap">
   <table id="exec-snapshot"></table>
 </div>
-<p class="notes">Snapshot compares preferred LSOA fixed-effect estimates (Across: LSOA + District &times; year + calendar quarter; Within: Property + LSOA &times; year + calendar quarter) against the main-slide near–far benchmark (0–500 m vs. 1–2 km from nearest CSO, 2014–2024/2023 across-property and 1995–2024 / 2014–2023 within-property). Toggle <strong>Linear trend</strong> below to inspect sensitivity across the entire page. *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1.</p>
+<p class="notes">Snapshot compares preferred LSOA fixed-effect estimates (Across: LSOA + District &times; year + calendar quarter; Within: Property + LSOA &times; year + calendar quarter) against the main-slide near–far benchmark (0–500 m vs. 1–2 km from nearest CSO, 2014–2024/2023 across-property and 2014–2024 / 2014–2023 within-property). Toggle <strong>Linear trend</strong> below to inspect sensitivity across the entire page. *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1.</p>
 
 <!-- STICKY TAB + GLOBAL CONTROL BAR -->
 <nav class="sticky-nav" aria-label="Primary sections and global controls">

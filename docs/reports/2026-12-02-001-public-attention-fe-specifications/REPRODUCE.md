@@ -93,8 +93,8 @@ each dated period.
 - Across properties, 20 time specifications cross four location columns.
   Area-by-time effects absorb the same or coarser location effects. Show
   the fit in the corresponding area column and omit redundant columns.
-  This gives 61 fits for each combination of property controls and Near
-  trend, or 244 per market and radius.
+  This gives 61 controlled fits plus 4 uncontrolled baseline fits (no time
+  controls) for each Near trend setting, or 130 per market and radius.
 - Within properties, the same 20 time specifications each include property
   effects, which absorb every location effect. The two Near trend settings
   give 40 fits per market and radius.
@@ -123,11 +123,10 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
 
 ## Surfers Against Sewage
 
-Section 3 reruns the SAS table of the short presentation
-(`scripts/R/09_analysis/05_news/did_sas_alerts_local_extensive.R`) on the
-across-property grid. `sas_fe_grid.R` sources that script, which is on
-`th/sas-public-attention` until it is merged. Run it from the repository
-root. Each job takes a few minutes.
+Section 3 reruns the SAS local-attention specification on the across-property
+grid. `sas_fe_grid.R` loads the requested market and processed SAS overflow-link
+tables directly from `data/processed/sas/`. Run it from the repository root.
+Each job takes a few minutes.
 
 ```bash
 report=docs/reports/2026-12-02-001-public-attention-fe-specifications

@@ -19,13 +19,23 @@ SLIDES = [
     [True, "MSOA", "LAD x year"], [True, "MSOA", "LAD x year-quarter"],
 ]
 
-keys = [f"{kind}_{m}{w}" for kind in ("nearest", "weighted") for m in (250, 500, 1000)
-        for w in ("", "_12m")] + ["bins_250", "bins_250_12m"]
-grids = {key: json.loads((HERE / "results" / f"{key}.json").read_text()) for key in keys}
-page = (HERE / "page.html").read_text()
+keys = [
+    f"{kind}_{m}{w}" for kind in ("nearest", "weighted")
+    for m in (250, 500, 1000) for w in ("", "_12m")
+] + ["bins_250", "bins_250_12m"]
+grids = {
+    key: [
+        r for r in json.loads((HERE / "results" / f"{key}.json").read_text(encoding="utf-8"))
+        if r["controls"] or r["time"] == "None"
+    ]
+    for key in keys
+}
+page = (HERE / "page.html").read_text(encoding="utf-8")
 for name, value in (("GRIDS", grids), ("TIMES", TIMES),
                     ("LOCATIONS", LOCATIONS), ("SLIDES", SLIDES)):
-    page = page.replace(f"/*{name}*/", json.dumps(value, separators=(",", ":")))
+    page = page.replace(
+        f"/*{name}*/", json.dumps(value, separators=(",", ":"), allow_nan=False)
+    )
 output = HERE.parent / f"{HERE.name}.html"
-output.write_text(page)
+output.write_text(page, encoding="utf-8")
 print(output)

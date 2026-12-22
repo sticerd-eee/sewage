@@ -32,8 +32,6 @@ h2 + h3 { margin-top:0; }
 .notes + .notes { margin-top:5px; }
 .bar,.control { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; font-size:13px; color:var(--muted); }
 .bar { margin:0 0 12px; padding:6px 0; background:white; position:sticky; top:0; z-index:2; }
-.control { display:flex; flex-wrap:wrap; align-items:center; gap:10px 22px; font-size:13px; color:var(--muted); }
-.shared { margin-top:18px; border-block:1px solid var(--rule); padding:12px 0; background:white; position:sticky; top:0; z-index:2; }
 .control { gap:6px 9px; }
 .toggle { display:inline-flex; flex-wrap:wrap; border:1px solid #d5dae1; border-radius:6px; overflow:hidden; }
 button { font:inherit; background:none; border:0; padding:5px 11px; color:var(--muted); cursor:pointer; }
@@ -176,7 +174,7 @@ tr:has(.adjusted) td { padding-top:16px; }
 <p class="notes">The sample requires at least one overflow within 250 m both in a straight line and along the river. All overflows within the straight-line radius must have spill records. Each regression includes all eight exposure terms.</p>
 </section>
 <template id="table-notes">
- <p class="notes">England, <span data-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals. Exposure covers the 365 days before each transaction, so every window spans a full year</span>. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. The linear trend measures years from 2021 Q1 in quarterly steps. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
+ <p class="notes">England (including border transactions in Wales linked to English overflows), <span data-window="prior">2021–2024 for sales and 2021–2023 for rentals</span><span data-window="12m" hidden>2022–2024 for sales and 2022–2023 for rentals. Exposure covers the 365 days before each transaction, so every window spans a full year</span>. Properties and overflows lie within 250 m of the river. Spill events follow the 12/24 counting rule. The linear trend measures years from 2021 Q1 in quarterly steps. Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
  <p class="notes">Standard errors in parentheses. Brackets give the share of identifying variation retained relative to the regression without location fixed effects or time controls that has the same property controls and exposure window. Rows below the first two all include property controls. \(\Delta=\beta_U-\beta_D\). *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.10.</p>
 </template>
 </main>
