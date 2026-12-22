@@ -3,15 +3,15 @@
 <title>Do homes cost less where sewage spills are more frequent? · Hedonic audit</title>
 <style>@@CSS@@</style></head>
 <body>
-<header><div class="wrap"><div class="over">SEWAGE IN OUR WATERS &nbsp; / &nbsp; PROPERTY PRICES &nbsp; · &nbsp; 14 DEC 2026</div>
+<header><div class="wrap"><div class="over">SEWAGE IN OUR WATERS &nbsp; / &nbsp; PROPERTY PRICES &nbsp; · &nbsp; 20 DEC 2026</div>
 <h1>Do homes cost less where sewage spills are more frequent?</h1>
-<p class="intro">Homes with more recorded spills nearby appear cheaper. Most of the gap disappears once we account for <strong>when</strong> homes sold or came up for rent.</p>
+<p class="intro">Homes with more recorded spills nearby appear cheaper. Most of the gap disappears once we account for <strong>when</strong> each sale or rental listing was recorded.</p>
 </div></header>
 <nav><div class="wrap"><a href="#summary">Summary</a><a href="#target">Estimand</a><a href="#time">Time</a><a href="#early">2021</a><a href="#data">Sources</a><a href="#signal">Prediction</a><a href="#space">Place</a><a href="#influence">Influence</a><a href="#recovery">Recovery</a><a href="#bounds">Bounds</a><a href="#judgment">Verdict</a><a href="#archive">Data</a></div></nav>
 <main class="wrap"><noscript>Enable JavaScript for the embedded estimates, figures and data exports. All narrative findings remain available offline.</noscript>
 <section id="summary"><div class="num">01 &nbsp; / &nbsp; Summary</div>
 <h2>What happens when we account for timing?</h2>
-<p>We compare similar homes in the same neighbourhood, all within 250 metres of an overflow. The table shows how prices differ for homes with about <strong>three extra spills nearby every four weeks</strong>.</p>
+<p>We compare similar homes in the same neighbourhood within 250 metres of an overflow. The higher spill rate means about <strong>three extra spills every four weeks</strong>.</p>
 <table class="price-gap" aria-label="Estimated price difference for homes with higher recorded spill rates">
 <thead><tr><th scope="col">Estimated price difference</th><th scope="col">Sale prices</th><th scope="col">Asking rents</th></tr></thead>
 <tbody><tr><th scope="row">Before accounting for timing</th><td>−0.83%</td><td>−2.30%</td></tr>
@@ -19,15 +19,17 @@
 <tr><th scope="row">95% confidence interval after adjustment</th><td>−0.67% to +0.71%</td><td>−0.75% to +0.27%</td></tr></tbody></table>
 <p class="note">We compare the 75th and 25th percentiles of weekly spill rates. We adjust for annual price changes in each district and seasonal patterns using 165,704 sales (2021–24) and 45,361 listings (2021–23).</p>
 <h3>Why does the date matter?</h3>
-<p>Imagine two homes on the same street, near the same overflow. One sells in March 2021, the other a year later. We measure spills per week from 1 January 2021 until each sale. A burst of spills that January dominates the first home’s short record. After a quieter year, it carries much less weight in the second home’s average.</p>
-<p>If prices rise during that year, the first home looks cheaper and more exposed even if neither buyer knew about the spills. From the first quarter of 2021 to the first quarter of 2022, the average rate near homes sold fell from <strong>0.91 to 0.61 spills a week</strong> while the wider market price index rose <strong>6.1%</strong>.</p>
-<h3>Could timing alone produce the apparent discount?</h3>
-<p>We replaced actual sale prices with a market index based on homes more than 1 km from any mapped overflow. Every sale in the same quarter received the same value. We repeated the test with a separate index for asking rents.</p>
-<p><strong>The discounts were almost unchanged</strong> at 0.83% for sales and 2.21% for asking rents. The only way a home could receive a lower value in this test was by appearing in a cheaper quarter. That makes timing the strongest explanation for the original gap. Removing extreme prices or holding the mix of homes steady leaves the same pattern.</p>
+<p>Every spill history starts on 1 January 2021. A burst of spills that month dominates the weekly average for a home sold in March. A year later, the same burst carries much less weight. If prices rise in the meantime, the earlier sale looks both cheaper and more exposed.</p>
+<p>From early 2021 to early 2022, the average rate near homes sold fell from <strong>0.91 to 0.61 spills a week</strong> while the wider market price index rose <strong>6.1%</strong>.</p>
+<h3>Would a straight line capture the market?</h3>
+<p><strong>A straight line misses the rise and fall in sale prices.</strong> In 2022 Q3, prices were 6.0% above trend within 250 metres of an overflow and 5.9% above trend more than 1 km away. In 2024 Q1, they were 3.5% and 3.2% below trend. Asking rents stayed within about 1.5% of trend in both groups.</p>
+<h3>How much does that matter for the spill estimate?</h3>
+<p>We gave each nearby home the price or rent index for homes more than 1 km from any overflow in the same quarter. <strong>Timing alone reproduced almost the entire discount</strong> at 0.83% for sales and 2.21% for rents. Even with a linear trend, the index still gave a 0.44% sales discount.</p>
+<p>For actual prices, replacing the trend with a separate estimate for each quarter moved the sales gap from <strong>−0.33% to +0.08%</strong>. The rental gap barely changed, from −0.29% to −0.28%.</p>
 <h3>What can we conclude?</h3>
-<p>For the recorded spill rates in the table, both markets are consistent with no price gap or with a 0.5% discount. A difference of 1% in either direction falls outside both confidence intervals.</p>
-<p>We know less about the cost of <strong>future</strong> spills. Past counts only partly predict them. When we use 2024 spill records to estimate how much that uncertainty matters, even a 1% discount remains plausible. We also cannot tell what buyers and tenants expected to see or smell.</p>
-<p class="call"><b>For the paper</b> &nbsp; Lead with the small price differences after adjusting for timing. The evidence leaves open how much households would pay for cleaner water.</p>
+<p>For recorded spills, both adjusted intervals include zero and a 0.5% discount. Both exclude a 1% discount.</p>
+<p>Past spills only partly predict <strong>future</strong> spills. When we use 2024 records to allow for that uncertainty, a 1% discount remains plausible. We also cannot tell what buyers and tenants expected to see or smell.</p>
+<p class="call"><b>For the paper</b> &nbsp; Report the district and seasonal estimates alongside the quarterly check. These small gaps tell us little about what households would pay for cleaner water.</p>
 <p class="note summary-links">Explore the evidence in the <a href="#time">price comparisons</a>, the <a href="#early">early 2021 analysis</a> and the <a href="#bounds">limits on the size of the effect</a>. See the <a href="#judgment">recommendations for the paper</a>.</p>
 </section>
 <section id="target"><div class="num">02 &nbsp; / &nbsp; Economic object</div><h2>Which price gradient would value cleaner water?</h2>
