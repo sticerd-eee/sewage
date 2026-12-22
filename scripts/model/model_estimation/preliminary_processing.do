@@ -1,17 +1,31 @@
-*DESCRIPTION: this does the preliminary processing to get from the raw data to the data required to begin quantifying our model
+***************************************
+*preliminary_processing.do
+***************************************
 
-*TO-DO:
-    * - improve merge rate: likely due to terminated/new postcodes not being in the lookup file
-    * - find more characteristics to put in the hedonic regression
+*DESCRIPTION: this does the preliminary processing to get from the raw data to the data required to begin quantifying our model
+*it does the following:
+    *extracts from the raw commuting flow data only the relevant pairs
+    *creates a list of the MSOAs we keep
+    *extracts from the data on coordinates of MSOAs only the relevant ones
+    *imputes rental rates from HM Land Registry Price Paid data, following Redding and Sturm (2024), and saves them
+
+*NOTES:
+    * - should try to improve merge rate in the postcode-to-MSOA map: likely due to terminated/new postcodes not being in the lookup file
+    * - should find more characteristics to put in the hedonic regression (maybe EPC?)
     * - we're using house prices to get rental rates - RS24 do this (but call their rental rates the price of residential floorspace), but would it be better to use e.g. rental asking prices from Zoopla?
+        * - e.g. get in EPC data for house prices! But note that RS main specification doesn't use it
     * - maybe add some explicit checks for e.g. no missings in the final exported FEs, no MSOAs with no transactions (though there aren't any for either, but if the sample changes to e.g. LSOAs there might be) 
-    * - decide whether to filter out the MSOAs from islands, or not, and adjust everything appropriately (for now we do)
-    * - get the QWPs in!
+    * - throughout, our sample of MSOAs of interest are the ones on the England mainland
+        * - England because this corresponds to our reduced form analysis
+        * - mainland because we compute travel times by road
+    * - need to get the quasi-workplaces in (i.e. people who work from home)
+        * - the temporary code at the bottom goes through the influence of the QWPs 
+        * - commented out for now but will be included where appropriate when the QWPs are accounted for
     * - RS24-style robustness tests of house price imputation - different periods
-    * - get in EPC data for house prices! But note that RS main specification doesn't use it
     * - get some summary stats for the RS24 estimation, as in RS24 appendix
 
-*TO BE TIDIED!
+
+*please contact j.mcloughlin1@lse.ac.uk with any issues
 
 
 *************************************************************
@@ -20,11 +34,17 @@
 * cd "C:\Users\jpmcl\OneDrive\Documents\Economics\2026 Summer\Balboni RA\Code\BD WP code"
 cd "C:\Users\jpmcl\sewage"
 
+
+
+
 *************************************************************
 
 *first do the proccessing for the MSOA level OD data
+*extract from the raw commuting flow data only the pairs where both MSOAs are in our sample of interest
+*also make a list of all such MSOAs
 
-* import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA.csv", clear
+
+*read in the raw OD data
 import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
 
 *remove Irish SOAs, Welsh MSOAs and Scottish IZs - keep if the origin and destination are both in England
@@ -57,10 +77,9 @@ rename v1 origin
 rename v2 destination
 
 *export as csv
-* export delimited using "data\input\OD_matrix_NSSEC_2011_MSOA_tidy.csv", replace
 export delimited using "data\processed\model_estimation\OD_matrix_NSSEC_2011_MSOA_tidy.csv", replace
 
-*the reshaping will be done in Matlab
+*the necessary reshaping will be done in Matlab
 
 *get the set of unique MSOA names in the OD data, to use as a reference for other data
 tempfile flows
@@ -92,10 +111,14 @@ save "data\processed\model_estimation\places_lookup.csv", replace
 
 
 
-*now pre-process the data on MSOA coordinates, keeping only those in the places vector
+
+
+*************************************************************
+
+*now pre-process the MSOA coordinates data, again keeping only those in the places vector (i.e. in our sample of interest)
+
 
 *load in data
-* import delimited "data\pre-processing\PW_centroids_MSOA_2011.csv", clear
 import delimited "data\raw\model_estimation\PW_centroids_MSOA_2011.csv", clear
 
 *rename msoa11cd to place for the merge, and rename other variables
@@ -110,12 +133,12 @@ merge 1:1 place using `places', keep(3) nogen
 sort place
 
 *export as csv
-* export delimited using "data\input\PW_centroids_MSOA_2011_tidy.csv", replace
 export delimited using "data\processed\model_estimation\PW_centroids_MSOA_2011_tidy.csv", replace
 
 
 
 
+*************************************************************
 
 *now get the rental rates from house prices
 *the approach here is taken from Redding-Sturm (2024) - see appendix G7 of their paper
@@ -215,4 +238,5 @@ keep if substr(v2, 1, 2) == "OD" & substr(v1, 1, 1) == "E"
 *get total of all commutes by each QWP
 bysort v2: egen qwp_total = total(v3)
 keep v2 qwp_total
-duplicates drop */
+duplicates drop 
+*/

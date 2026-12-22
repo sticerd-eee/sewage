@@ -16,18 +16,23 @@ python3 "$report/build_page.py"
 
 The builder writes the gitignored
 `../2026-12-02-001-public-attention-fe-specifications.html`. Numbered
-outlines mark the columns of the two original slide tables.
+outlines mark the slide specifications.
 
-- `did_articles_prior_extensive_trend_2014_full.tex` has five columns per
-  market. The first excludes property characteristics. The second includes
-  them. The third and fourth add MSOA or LSOA effects plus year and calendar
-  quarter effects. The fifth uses LSOA, district × year and calendar quarter.
-- `did_attention_repeat_extensive_trend_only.tex` has two columns per market.
-  Both include property and calendar quarter effects, paired with MSOA × year
-  or LSOA × year effects.
+- Across properties, six columns per market for the presentation slides:
+  no controls, property controls, then property controls with MSOA effects
+  alone, with year effects, with district × year effects and with
+  district × year-quarter effects.
+- Within properties, four columns per market. Property effects alone replace
+  the first three columns above, because they absorb the location effects.
+  The others add year, district × year and district × year-quarter effects.
 
-The numbered outlines use the table's column order with the Near trend
-included. At 250 and 1,000 m they mark the corresponding specifications.
+The numbered outlines appear with the Near trend included. At 250 and
+1,000 m they mark the corresponding specifications.
+
+Across properties, the first row has no property or time controls and the
+second adds property controls only. Every later row keeps property controls.
+Within properties, the first row has property effects only and every later
+row keeps them.
 
 ## Re-estimate
 
@@ -64,8 +69,10 @@ python3 "$report/build_page.py"
   `data/processed/repeated_transactions/repeated_<market>.parquet`.
   Each transaction outside that mapping counts as a separate property.
 - Within properties, use the long-run repeat panel and sample restrictions
-  in `attention_repeat_sample_utils.R` for sales in 1995–2024 and rentals
-  in 2014–2023. Rebuild the panel for each radius, then prune with property,
+  in `attention_repeat_sample_utils.R` for sales in 2014–2024 and rentals
+  in 2014–2023. Sales follow its `sales_recent` sample, which keeps
+  properties sold at least twice from 2014 whether or not earlier sales
+  enter the fit. Rebuild the panel for each radius, then prune with property,
   year-quarter, MSOA × year and property type × year-quarter effects.
   Check the pipeline's original property and observation counts at 500 m.
   Individual fits can lose further singletons.
@@ -86,11 +93,11 @@ each dated period.
 - Across properties, 20 time specifications cross four location columns.
   Area-by-time effects absorb the same or coarser location effects. Show
   the fit in the corresponding area column and omit redundant columns.
-  This gives 61 fits for each combination of property controls and Near
-  trend, or 244 per market and radius.
-- Within properties, six time specifications cross four year or area-by-year
-  columns. All include property effects. The two Near trend settings give
-  48 fits per market and radius.
+  This gives 61 controlled fits plus 4 uncontrolled baseline fits (no time
+  controls) for each Near trend setting, or 130 per market and radius.
+- Within properties, the same 20 time specifications each include property
+  effects, which absorb every location effect. The two Near trend settings
+  give 40 fits per market and radius.
 - All four standard errors use the same fit. Conley uses the project's
   1 km cutoff. The alternatives are MSOA clustering, LSOA clustering and
   heteroskedasticity-robust HC1. Stars use two-sided p-values with each
@@ -105,7 +112,7 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
 - Brackets show the residual sum of squares divided by the corresponding
   baseline, holding market, radius, controls and Near trend fixed. Across
   properties the baseline has no location or time controls. Within properties
-  it has property and year effects only.
+  it has property effects only.
 - Sum squared residuals by property. Effective properties equal the inverse
   sum of squared property shares. The 80% count is the smallest number of
   properties whose combined share reaches 80%, starting with the largest.
@@ -113,3 +120,32 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
   for which every included geographic or area-by-time group contains both
   near and far properties. Pure time and property effects do not enter this
   test. Without geographic effects the share is 100%.
+
+## Surfers Against Sewage
+
+Section 3 reruns the SAS local-attention specification on the across-property
+grid. `sas_fe_grid.R` loads the requested market and processed SAS overflow-link
+tables directly from `data/processed/sas/`. Run it from the repository root.
+Each job takes a few minutes.
+
+```bash
+report=docs/reports/2026-12-02-001-public-attention-fe-specifications
+for radius in 500 250 1000; do
+  for market in rentals sales; do
+    Rscript "$report/sas_fe_grid.R" "$market" "$radius" || exit 1
+  done
+done
+python3 "$report/build_page.py"
+```
+
+- The sample keeps near and far properties with at least one storm
+  overflow within 2 km linked to an SSRS location, as in the SAS script.
+  Sales run from 2021 Q2 to 2024 Q4 and rentals from 2021 Q2 to 2023 Q4.
+  The Near radius changes only the Near band. The 2 km area is fixed.
+- \(A_{it}\) is the log cumulative SAS push notifications from January 2021
+  through the previous quarter at the SSRS locations linked to those
+  overflows. It varies across properties, so time effects never absorb
+  its main effect.
+- Rows, columns, standard errors and diagnostics follow the across-property
+  grid. At 500 m with the Near trend, the numbered cells reproduce the
+  twelve columns of the SAS table.

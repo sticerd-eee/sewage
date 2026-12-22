@@ -1,23 +1,32 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%% This function recovers fundamental productivities A_j that satisfy the  
-%%% income equals expenditure condition, and uses them to compute 
-%%% the tradable goods price index and the amenities index
-
-%%% This is adapted from the solveProductTradeTK function on Gabriel Ahlfeldt's github page (in the MRRH18 repo)
+%% solve_amenities.m
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+%%% DESCRIPTION:
+% - this function recovers fundamental productivities A_j that satisfy the income equals expenditure condition
+% - it then uses them to compute the tradable goods price index and the amenities index
+% - this function is adapted from the solveProductTradeTK function on Gabriel Ahlfeldt's github page (in the MRRH18 repo)
 
-% notes:
+
+%%% NOTES:
+    % since productivities and price indices are group-invariant, the only place we do things separately by group is when we impute amenities at the end
     % should write the amenity calculation in a more elegant way (e.g. using matrix algebra)
-    % the code yields the same result with wildly different initial guesses (the ones commented out above), tentatively suggesting the solution is unique for these parameters
+    % the code yields the same result with wildly different initial guesses (the ones commented out under the initial guess)
+        % this tentatively suggests the solution is unique for these parameters
+        % with very strange initial guesses (e.g. ones + exp(100*randn(J, 1))) that undoes the effect of the power in the update step, it diverges (i.e. we get NaNs) - is this a problem? Or can we just guess sensibly?
     % normalisation of productivities scales the price index arbitrarily and therefore amenities, but amenities get normalised and so this isn't a problem
+        % why do we have to normalise productivities?
     % defence of the square root in the update step: with a few places with high commuting inflows, we get very large differences between imp_emp and emp in these places, and the large correction in these places (when power = 1) skews the following tradeshares, causing further big differences which leads to divergence
-            % if we cut the conPar then convergence becomes very slow
-            % solution - use the power to dampen the correction of large distances relative to smaller ones, protecting from divergence
-    % with very strange initial guesses (e.g. ones + exp(100*randn(J, 1))) that undoes the effect of the power in the update step, it diverges (i.e. we get NaNs) - is this a problem? Or can we just guess sensibly?
+        % if we cut the conPar then convergence becomes very slow
+        % solution - use the power to dampen the correction of large distances relative to smaller ones, protecting from divergence
     % struggles to converge to very high precision - why?
+        % potentially due to non-zero tolerance in the wage function?
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% please contact j.mcloughlin1@lse.ac.uk with any issues
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 
 
@@ -51,6 +60,7 @@ function [productivities, price_index, log_amenity] = solve_amenities(employment
     report_iter = 25;
     % Rounding precision of distance to check if it is almost zero.
     precision = 5;
+        % precision = 5 corresponds to a tolerance of 5*10^-6
     % parameter to compute the convex combination between old and updated productivities
     conPar = 0.1;
 

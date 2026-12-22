@@ -1,45 +1,84 @@
-# How do the upstream and downstream spill exposure coefficients, and their
-# difference, move with the fixed effects?
-report <- here::here("docs", "reports", "2026-12-15-001-upstream-downstream-fe-specifications")
-source(file.path(report, "samples.R"))
+# ==============================================================================
+# Upstream vs. Downstream Fixed-Effects Specification Grid
+# ==============================================================================
+#
+# Purpose: Estimate upstream and downstream spill-exposure regressions (nearest,
+#          inverse-distance weighted, and 250 m distance bins) across the
+#          location FE x time controls grid with four SE types and joint FWL
+#          variation diagnostics.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-12-15
+#
+# Inputs:
+#   - docs/reports/2026-12-15-001-upstream-downstream-fe-specifications/samples.R
+#   - docs/reports/_fe_grid_utils.R
+#   - Underlying property, river-distance, and spill-exposure datasets loaded by samples.R
+#
+# Outputs:
+#   - docs/reports/2026-12-15-001-upstream-downstream-fe-specifications/results/
+#     {nearest,weighted}_{250,500,1000}{,_12m}.json and bins_250{,_12m}.json
+#
+# Usage: Rscript docs/reports/2026-12-15-001-upstream-downstream-fe-specifications/estimate.R [prior|12m]
+#
+# ==============================================================================
 
-time_fe <- c(
-  "None" = "", "Linear trend" = "", "Linear trend + calendar quarter" = "cq",
-  "Year" = "year", "Year-quarter" = "yq", "Year-month" = "ym",
-  "Year + calendar quarter" = "year + cq", "Year + calendar month" = "year + cm",
-  "LAD x year" = "lad^year", "LAD x year-quarter" = "lad^yq", "LAD x year-month" = "lad^ym",
-  "LAD x year + calendar quarter" = "lad^year + cq",
-  "LAD x year + LAD x calendar quarter" = "lad^year + lad^cq",
-  "LAD x year + LAD x calendar month" = "lad^year + lad^cm",
-  "MSOA x year-quarter" = "msoa^yq"
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop("Package `here` is required. Run `rv sync` first.", call. = FALSE)
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "data.table",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "jsonlite",
+  "rio"
 )
-loc_fe <- c("None" = "", "LAD" = "lad", "MSOA" = "msoa", "LSOA" = "lsoa")
+check_required_packages(REQUIRED_PACKAGES)
 
-# Place an area-by-time specification in the first column it absorbs,
-# omitting the redundant location effect from the model.
-skip <- function(ln, tn) {
-  grepl(" x ", tn) && match(ln, names(loc_fe)) < match(sub(" x .*", "", tn), names(loc_fe))
-}
-loc_for <- function(ln, tn) if (startsWith(tn, paste0(ln, " x "))) "" else loc_fe[[ln]]
-fe_str <- function(l, t) {
-  x <- c(l, t)
-  x <- x[x != ""]
-  if (length(x)) paste("|", paste(x, collapse = " + ")) else ""
-}
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(fixest)
+  library(here)
+})
 
-# Each column selects one coefficient or the within-bin difference.
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
+REPORT <- here("docs", "reports", "2026-12-15-001-upstream-downstream-fe-specifications")
+source(here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
+source(file.path(REPORT, "samples.R"), local = TRUE)
+
+
+# ==============================================================================
+# 2. Contrast & FWL Variation Helpers
+# ==============================================================================
+
+# Each column selects one coefficient or the within-bin difference (`terms` alternates up, down).
 contrasts_for <- function(terms) {
   up <- seq(1L, length(terms), by = 2L)
   I <- diag(length(terms))
-  cbind(I[, up, drop = FALSE], I[, up + 1L, drop = FALSE],
-        I[, up, drop = FALSE] - I[, up + 1L, drop = FALSE])
+  cbind(
+    I[, up, drop = FALSE],
+    I[, up + 1L, drop = FALSE],
+    I[, up, drop = FALSE] - I[, up + 1L, drop = FALSE]
+  )
 }
 
 # After absorbing the fixed effects, X includes every remaining regressor.
-# For contrast c, X (X'X)^-1 c divided by c'(X'X)^-1 c is the residualised
-# regressor. For c = (1,-1) this partials total exposure out of (U-D)/2.
-variation <- function(m, d, terms, C) {
-  X <- m$X_demeaned[, names(coef(m)), drop = FALSE]
+# Multi-contrast FWL projection r = X (X'X)^-1 C diag(s) residualises [up, down, up - down]
+# jointly; for c = (1, -1) this partials total exposure out of (U - D)/2.
+variation_contrasts <- function(m, d, terms, C) {
+  X <- as.matrix(m$X_demeaned)[, names(coef(m)), drop = FALSE]
   B <- solve(crossprod(X))[, terms, drop = FALSE] %*% C
   ss <- 1 / colSums(C * B[terms, , drop = FALSE])
   r <- X %*% sweep(B, 2, ss, "*")
@@ -58,29 +97,47 @@ variation <- function(m, d, terms, C) {
     keep <- rep(TRUE, length(x))
     for (group in spatial) {
       n <- max(group)
-      both <- tabulate(group[x > 0], n) > 0 & tabulate(group[other], n) > 0
+      both <- tabulate(group[x > 0], n) > 0L & tabulate(group[other], n) > 0L
       keep <- keep & both[group]
     }
     sum(r[keep, j]^2) / ss[j]
   }, numeric(1))
-  data.frame(ss_resid = ss, properties = nrow(weights),
-             properties_eff = ss^2 / colSums(weights^2),
-             properties_80 = apply(weights, 2, function(w) {
-               which(cumsum(sort(w, decreasing = TRUE)) >= 0.8 * sum(w))[1]
-             }),
-             share_mixed = mixed)
+
+  data.frame(
+    ss_resid = ss,
+    properties = nrow(weights),
+    properties_eff = ss^2 / colSums(weights^2),
+    properties_80 = apply(weights, 2, function(w) {
+      which(cumsum(sort(w, decreasing = TRUE)) >= 0.8 * sum(w))[1]
+    }),
+    share_mixed = mixed
+  )
 }
 
-estimate <- function(d, panel, key, ctl, ln, tn) {
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
+
+estimate_spec <- function(d, panel, key, ctl, ln, tn) {
   bins <- key == "bins_250"
   terms <- if (bins) paste0(c("up", "down"), rep(1:4, each = 2)) else c("up", "down")
-  rhs <- c(terms, if (startsWith(key, "nearest")) c("dist_up", "dist_down"),
-           if (ctl) controls[[panel]], if (startsWith(tn, "Linear trend")) "trend")
-  fs <- fe_str(loc_for(ln, tn), time_fe[[tn]])
-  fml <- as.formula(paste("log_price ~", paste(rhs, collapse = " + "), fs))
+  rhs <- c(
+    terms,
+    if (startsWith(key, "nearest")) c("dist_up", "dist_down"),
+    if (ctl) UPDOWN_CONTROLS[[panel]],
+    if (startsWith(tn, "Linear trend")) "trend"
+  )
+  fs <- fe_grid_fe_str(ln, tn, FE_GRID_LOC_TERMS_LAD, FE_GRID_TIME_TERMS_HEDONIC)
+  fml <- as.formula(paste(
+    "log_price ~", paste(rhs, collapse = " + "),
+    if (nzchar(fs)) paste("|", fs)
+  ))
+  # Capture fixest's finite-sample Conley PSD eigenvalue repair into `conley_adjusted`
+  # and muffle only that warning so batch logs stay readable while surfacing the flag in JSON.
   conley_adjusted <- FALSE
   m <- withCallingHandlers(
-    feols(fml, d, vcov = spatial_vcov(), demeaned = TRUE, notes = FALSE),
+    feols(fml, d, vcov = spatial_vcov(), demeaned = TRUE, mem.clean = TRUE, notes = FALSE),
     warning = function(w) {
       if (grepl("not positive definite and was 'fixed'", conditionMessage(w), fixed = TRUE)) {
         conley_adjusted <<- TRUE
@@ -88,15 +145,22 @@ estimate <- function(d, panel, key, ctl, ln, tn) {
       }
     }
   )
+  fe_grid_check_converged(m)
+  stopifnot(all(terms %in% names(coef(m))), is.null(m$collin.var))
+
   C <- contrasts_for(terms)
   b <- drop(coef(m)[terms] %*% C)
-  out <- data.frame(panel = panel, controls = ctl, location = ln, time = tn,
-                    bin = if (bins) 1:4 else 0L,
-                    term = rep(c("up", "down", "diff"), each = length(terms)/2),
-                    n = nobs(m), coef = b, conley_adjusted = conley_adjusted,
-                    variation(m, d, terms, C))
-  covs <- list(conley = vcov(m), robust = vcov(m, "hetero"),
-               msoa = vcov(m, ~msoa), lsoa = vcov(m, ~lsoa))
+  out <- data.frame(
+    panel = panel, controls = ctl, location = ln, time = tn,
+    bin = if (bins) 1:4 else 0L,
+    term = rep(c("up", "down", "diff"), each = length(terms) / 2),
+    n = nobs(m), coef = b, conley_adjusted = conley_adjusted,
+    variation_contrasts(m, d, terms, C)
+  )
+  covs <- list(
+    conley = vcov(m), robust = vcov(m, "hetero"),
+    msoa = vcov(m, ~msoa), lsoa = vcov(m, ~lsoa)
+  )
   for (method in names(covs)) {
     V <- covs[[method]]
     # Includes the covariance between the two directions.
@@ -107,20 +171,35 @@ estimate <- function(d, panel, key, ctl, ln, tn) {
   out
 }
 
-run_grid <- function(d, panel, key) {
+run_grid <- function(d, panel, key, specs) {
   message(panel, " ", key, " (", nrow(d), " transactions)")
-  rows <- list()
-  for (ctl in c(TRUE, FALSE)) for (ln in names(loc_fe)) for (tn in names(time_fe)) {
-    if (skip(ln, tn)) next
-    rows[[length(rows) + 1L]] <- estimate(d, panel, key, ctl, ln, tn)
+  rows <- vector("list", nrow(specs))
+  for (i in seq_len(nrow(specs))) {
+    s <- specs[i]
+    rows[[i]] <- estimate_spec(d, panel, key, s$controls, s$location, s$time)
   }
   bind_rows(rows)
 }
 
-sales <- samples("Sales")
-rentals <- samples("Rentals")
-for (key in names(sales)) {
-  grid <- bind_rows(run_grid(sales[[key]], "Sales", key),
-                    run_grid(rentals[[key]], "Rentals", key))
-  jsonlite::write_json(grid, file.path(report, "results", paste0(key, ".json")), digits = NA)
+
+# ==============================================================================
+# 4. Execution
+# ==============================================================================
+
+main <- function() {
+  # "12m" measures exposure over the 365 days before transactions from 2022 onward.
+  window <- match.arg(c(commandArgs(trailingOnly = TRUE), "prior")[1], c("prior", "12m"))
+  specs <- fe_grid_specs(FE_GRID_LOC_TERMS_LAD, FE_GRID_TIME_TERMS_HEDONIC)
+  sales <- samples("Sales", window)
+  rentals <- samples("Rentals", window)
+  for (key in names(sales)) {
+    grid <- bind_rows(
+      run_grid(sales[[key]], "Sales", key, specs),
+      run_grid(rentals[[key]], "Rentals", key, specs)
+    )
+    file <- paste0(key, if (window == "12m") "_12m", ".json")
+    jsonlite::write_json(grid, file.path(REPORT, "results", file), digits = NA, na = "null")
+  }
 }
+
+if (sys.nframe() == 0L) main()
