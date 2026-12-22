@@ -257,6 +257,7 @@ build_window_sample <- function(window, builder, article_measures) {
   )]
   keep <- c(
     if (market == "sales") "house_id" else "rental_id",
+    # Keep month_id for downstream scripts that source this sample builder.
     "log_price", "post", "month_id", "qtr_id", "year", "quarter", "event_qtr", "min_distance",
     "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles", "log_articles_4q",
     if (market == "sales") {
@@ -482,7 +483,11 @@ table_row <- function(label, values) {
 format_cell <- function(row, statistic) {
   switch(
     statistic,
-    estimate = sprintf("\\num{%.3f}%s", row$estimate, significance_stars(row$p_value)),
+    estimate = sprintf(
+      "\\num{%s}%s",
+      sub("^-0\\.000$", "0.000", sprintf("%.3f", row$estimate)),
+      significance_stars(row$p_value)
+    ),
     std_error = sprintf("(\\num{%.3f})", row$std_error),
     nobs = sprintf("\\num{%d}", as.integer(row$nobs)),
     adj_r2 = sprintf("\\num{%.3f}", row$adj_r2)
