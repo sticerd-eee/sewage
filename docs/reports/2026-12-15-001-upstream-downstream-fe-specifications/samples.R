@@ -173,7 +173,8 @@ samples <- function(panel, window = "prior") {
 
   # Scan once at <= 1000 m and slice tighter cutoffs in memory.
   if ("radius" %in% names(sites)) {
-    sites <- dplyr::filter(sites, .data$radius == max(UPDOWN_RADII))
+    max_radius <- max(UPDOWN_RADII)
+    sites <- dplyr::filter(sites, .data$radius == max_radius)
   }
   all_prior <- sites |>
     dplyr::select(dplyr::all_of(c(
