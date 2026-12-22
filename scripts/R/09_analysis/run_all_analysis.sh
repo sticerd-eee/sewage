@@ -67,6 +67,9 @@ scripts/R/09_analysis/02_hedonic/hedonic_continuous_full.R
 scripts/R/09_analysis/02_hedonic/hedonic_bins_full.R
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_idw.R
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_window_msoa.R
+scripts/R/09_analysis/02_hedonic/hedonic_spatial_fes.R
+scripts/R/09_analysis/02_hedonic/hedonic_time_series.R
+scripts/R/09_analysis/02_hedonic/hedonic_radius.R
 
 # 03_repeat_sales
 scripts/R/09_analysis/03_repeat_sales/repeat_sales.R
@@ -103,6 +106,7 @@ scripts/R/09_analysis/05_news/es_attention_repeat_variation.R
 scripts/R/09_analysis/05_news/did_attention_cross_trend.R
 scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
 scripts/R/09_analysis/05_news/es_attention_cross_long_window.R
+scripts/R/09_analysis/05_news/public_attention_trends.R
 
 # 06_upstream_downstream
 #scripts/R/09_analysis/06_upstream_downstream/upstream_downstream.R

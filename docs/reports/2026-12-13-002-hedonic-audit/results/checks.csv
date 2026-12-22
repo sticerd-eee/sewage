@@ -1,0 +1,45 @@
+test,n,max_abs,tolerance,pass
+Models,1,0,0,TRUE
+Original slope,14,3.99636920778157e-16,1e-07,TRUE
+Original Conley,14,1.05718350740247e-11,1e-07,TRUE
+Original N,14,0,0,TRUE
+Independent QR slope,14,5.28223298434938e-16,1e-07,TRUE
+Independent QR N,14,0,0,TRUE
+Spherical relative deviation,14,0.000880080355398154,0.001,TRUE
+FWL,14,5.71591385334358e-16,1e-07,TRUE
+Omitted time blocks,14,1.39503755769432e-11,1e-07,TRUE
+Prior variance and covariance shares,42,7.6482870384198e-10,1e-07,TRUE
+Covariance first,14,6.33174068731535e-16,1e-07,TRUE
+Denominator first,14,6.38378239159465e-16,1e-07,TRUE
+Calendar contributions,42,1.3950032101695e-11,1e-07,TRUE
+Index identity,14,6.1929628092372e-16,1e-07,TRUE
+Benchmark population,2,0,0,TRUE
+Strata,80,0,0,TRUE
+Source measures,80,0,0,TRUE
+Grid reference provenance,14,0,0,TRUE
+Recomputed spatial links,6,0,0,TRUE
+Grid reference baseline,18,0,1e-07,TRUE
+Annual rental deduplication,3,0,0,TRUE
+Independent prior counter,10,0,0,TRUE
+Company files,1,0,0,TRUE
+Multiset seconds and site,40,0,0,TRUE
+Return rows,80,0,0,TRUE
+Group crosswalk,16,0,0,TRUE
+Annual clocks,80,0,0,TRUE
+Rainfall extraction,6,0,1e-05,TRUE
+Site set partition,6,2.22044604925031e-16,1e-07,TRUE
+Moving future projection,12,1.37212463613423e-12,1e-06,TRUE
+Moving future independent,2,0.00356890865889953,0.01,TRUE
+All price tails,1,0,0,TRUE
+Reference cap and trim,448,2.27875561302493e-11,1e-07,TRUE
+Attribution,672,2.8497603582478e-12,1e-07,TRUE
+All marginal tail partitions,1120,2.84975428671563e-12,1e-07,TRUE
+Quarter deletion,252,1.39337603954903e-11,1e-07,TRUE
+Simulation grid,1401,0,0,TRUE
+Exact effect loading,140,0,1e-08,TRUE
+Common shock loading,14,2.44249065417534e-15,1e-06,TRUE
+Simulation centering in MC SEs,700,2.16071498811584,5,TRUE
+Clock on real exposure,6,4.37159856925273e-13,1e-06,TRUE
+Baseline two one-sided tests,56,7.1605299467592e-10,1e-06,TRUE
+Composition balance,6,4.37150315946155e-16,1e-10,TRUE
+Residential tail totals,1,0,0,TRUE

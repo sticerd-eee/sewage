@@ -1,0 +1,41 @@
+water_company,year,members,median_value,divisor,unknown,outside
+Anglian Water,2021,1578,1,1,740,0
+Anglian Water,2022,1578,100,100,520,0
+Anglian Water,2023,1578,100,100,146,0
+Anglian Water,2024,1578,100,100,134,0
+Northumbrian Water,2021,1606,0.997856735159817,1,64,0
+Northumbrian Water,2022,1606,0.997866248097412,1,64,0
+Northumbrian Water,2023,1606,99.7345890410959,100,41,0
+Northumbrian Water,2024,1606,99.72,100,47,0
+Severn Trent Water,2021,2805,0.9895455,1,373,0
+Severn Trent Water,2022,2805,0.976591,1,348,0
+Severn Trent Water,2023,2805,98.7,100,379,0
+Severn Trent Water,2024,2805,99.95,100,357,0
+South West Water,2021,1450,100,100,350,0
+South West Water,2022,1450,100,100,117,0
+South West Water,2023,1450,100,100,94,0
+South West Water,2024,1450,100,100,88,0
+Southern Water,2021,1039,1,1,76,1
+Southern Water,2022,1039,0.998972602739726,1,76,0
+Southern Water,2023,1039,0.998,1,63,0
+Southern Water,2024,1039,99.8,100,62,0
+Thames Water,2021,843,97.95,100,378,0
+Thames Water,2022,843,0.9979,1,364,0
+Thames Water,2023,843,98.92,100,224,0
+Thames Water,2024,843,99.89,100,255,0
+United Utilities,2021,2341,1,1,406,0
+United Utilities,2022,2341,0.9999,1,478,0
+United Utilities,2023,2341,99.99,100,86,0
+United Utilities,2024,2341,99.29,100,71,0
+Welsh Water,2021,131,99.81,100,8,0
+Welsh Water,2022,131,99.92,100,5,0
+Welsh Water,2023,131,0.9991,1,4,0
+Welsh Water,2024,131,99.505,100,5,0
+Wessex Water,2021,1323,0.991841704718417,1,274,0
+Wessex Water,2022,1323,0.999888888888889,1,141,0
+Wessex Water,2023,1323,99.9246575342442,100,28,0
+Wessex Water,2024,1323,99.8020072298345,100,28,0
+Yorkshire Water,2021,2314,99.6061643835616,100,153,0
+Yorkshire Water,2022,2314,99.6732305936073,100,136,0
+Yorkshire Water,2023,2314,99.88,100,124,0
+Yorkshire Water,2024,2314,99.94,100,129,0

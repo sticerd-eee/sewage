@@ -1,0 +1,2584 @@
+{
+  "diagnostics": [
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "n": 46045,
+      "properties": 36438,
+      "areas": 2269,
+      "median_homes": 7,
+      "ss": 13735.8629055646,
+      "properties_eff": 1878.29512333052,
+      "properties_80": 3917,
+      "areas_eff": 60.012751220672,
+      "areas_80": 137,
+      "top1_home": 0.00667996225046,
+      "top10_homes": 0.03835697696631,
+      "top1pct_homes": 0.3112848822612,
+      "top1_area": 0.08685492061342,
+      "top10_areas": 0.3083157514646,
+      "share_areas_lt10": 0.584398413398,
+      "weight_lt5": 0.01975630931877,
+      "weight_lt10": 0.07200456367733,
+      "weight_lt20": 0.1754738108196,
+      "weight_different_sets": 0.9698681839931,
+      "same_qtr_different_set": 0.5639917472038,
+      "weight_same_qtr_different_set": 0.8484006006389,
+      "weight_span_one": 0.962505378569,
+      "same_qtr_span_one": 0.2378108372245,
+      "obs_one": 0.4325333912477,
+      "same_qtr_one": 0.2122706048431
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 45361,
+      "properties": 35755,
+      "areas": 3762,
+      "median_homes": 5,
+      "ss": 8477.163198804619,
+      "properties_eff": 1211.78753853961,
+      "properties_80": 2801,
+      "areas_eff": 108.465074855809,
+      "areas_80": 206,
+      "top1_home": 0.008457610354393,
+      "top10_homes": 0.05351072461805,
+      "top1pct_homes": 0.3806174605244,
+      "top1_area": 0.04088118306833,
+      "top10_areas": 0.2352115057215,
+      "share_areas_lt10": 0.7445507708666,
+      "weight_lt5": 0.04897662447482,
+      "weight_lt10": 0.1627819808905,
+      "weight_lt20": 0.3941278640532,
+      "weight_different_sets": 0.8890058293133,
+      "same_qtr_different_set": 0.3157778708582,
+      "weight_same_qtr_different_set": 0.6649137185189,
+      "weight_span_one": 0.9308783896777,
+      "same_qtr_span_one": 0.1035911906704,
+      "obs_one": 0.280152553956,
+      "same_qtr_one": 0.09395736425564
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "n": 166068,
+      "properties": 156860,
+      "areas": 3200,
+      "median_homes": 31,
+      "ss": 56119.118455352,
+      "properties_eff": 7317.61080428954,
+      "properties_80": 18659,
+      "areas_eff": 207.737580362282,
+      "areas_80": 372,
+      "top1_home": 0.002418271476736,
+      "top10_homes": 0.01478347565753,
+      "top1pct_homes": 0.3323327954412,
+      "top1_area": 0.02679472525136,
+      "top10_areas": 0.1556322786278,
+      "share_areas_lt10": 0.19625,
+      "weight_lt5": 0.001332465741773,
+      "weight_lt10": 0.008837333328073,
+      "weight_lt20": 0.04042044976022,
+      "weight_different_sets": 0.9758203790514,
+      "same_qtr_different_set": 0.7040670086952,
+      "weight_same_qtr_different_set": 0.9142283239112,
+      "weight_span_one": 0.9743536709937,
+      "same_qtr_span_one": 0.3061697617843,
+      "obs_one": 0.5520148372956,
+      "same_qtr_one": 0.2723884192018
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 165704,
+      "properties": 156496,
+      "areas": 6769,
+      "median_homes": 15,
+      "ss": 34951.540472306297,
+      "properties_eff": 5524.15910760777,
+      "properties_80": 13176,
+      "areas_eff": 286.799403677005,
+      "areas_80": 573,
+      "top1_home": 0.002936265374095,
+      "top10_homes": 0.01668071606917,
+      "top1pct_homes": 0.3814085254179,
+      "top1_area": 0.02924747759604,
+      "top10_areas": 0.119362295695,
+      "share_areas_lt10": 0.3620918894962,
+      "weight_lt5": 0.007596142695314,
+      "weight_lt10": 0.03663904598253,
+      "weight_lt20": 0.1363264074214,
+      "weight_different_sets": 0.8940941515842,
+      "same_qtr_different_set": 0.3760198908898,
+      "weight_same_qtr_different_set": 0.7289311533201,
+      "weight_span_one": 0.9426373712874,
+      "same_qtr_span_one": 0.1293511321392,
+      "obs_one": 0.3434618355622,
+      "same_qtr_one": 0.1158089122773
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "n": 135077,
+      "properties": 107540,
+      "areas": 3453,
+      "median_homes": 16,
+      "ss": 58903.203773106303,
+      "properties_eff": 3202.99565212131,
+      "properties_80": 10674,
+      "areas_eff": 118.96673436883,
+      "areas_80": 303,
+      "top1_home": 0.009109437238743,
+      "top10_homes": 0.02955685682696,
+      "top1pct_homes": 0.3481703408459,
+      "top1_area": 0.04776601391274,
+      "top10_areas": 0.2250967037136,
+      "share_areas_lt10": 0.3538951636258,
+      "weight_lt5": 0.004900266961784,
+      "weight_lt10": 0.03265069873921,
+      "weight_lt20": 0.09523840407232,
+      "weight_different_sets": 0.9831952874724,
+      "same_qtr_different_set": 0.669203491342,
+      "weight_same_qtr_different_set": 0.9089613746105,
+      "weight_span_one": 0.973625628127,
+      "same_qtr_span_one": 0.2899383314702,
+      "obs_one": 0.501558370411,
+      "same_qtr_one": 0.2593261621149
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 134077,
+      "properties": 106540,
+      "areas": 8034,
+      "median_homes": 7,
+      "ss": 32232.427381027301,
+      "properties_eff": 2377.43235423033,
+      "properties_80": 7680,
+      "areas_eff": 265.042618501313,
+      "areas_80": 584,
+      "top1_home": 0.008455982018918,
+      "top10_homes": 0.03533648959094,
+      "top1pct_homes": 0.4176270441982,
+      "top1_area": 0.02212641174077,
+      "top10_areas": 0.1381439910735,
+      "share_areas_lt10": 0.6183719193428,
+      "weight_lt5": 0.04032459601895,
+      "weight_lt10": 0.1341542341194,
+      "weight_lt20": 0.3286623279634,
+      "weight_different_sets": 0.922633770593,
+      "same_qtr_different_set": 0.3647829232456,
+      "weight_same_qtr_different_set": 0.7038690711844,
+      "weight_span_one": 0.9395075428611,
+      "same_qtr_span_one": 0.1186780730476,
+      "obs_one": 0.3193538041573,
+      "same_qtr_one": 0.106065917346
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "n": 523555,
+      "properties": 494632,
+      "areas": 3993,
+      "median_homes": 90,
+      "ss": 261264.45913839299,
+      "properties_eff": 19083.506387008401,
+      "properties_80": 57489,
+      "areas_eff": 303.058529544751,
+      "areas_80": 556,
+      "top1_home": 0.001560036972775,
+      "top10_homes": 0.009746154027428,
+      "top1pct_homes": 0.3289590098226,
+      "top1_area": 0.02477454978021,
+      "top10_areas": 0.1233684852703,
+      "share_areas_lt10": 0.08364638116704,
+      "weight_lt5": 0.0002095908701368,
+      "weight_lt10": 0.001168994414145,
+      "weight_lt20": 0.007051216848543,
+      "weight_different_sets": 0.9865771501114,
+      "same_qtr_different_set": 0.7975761858831,
+      "weight_same_qtr_different_set": 0.9636132702805,
+      "weight_span_one": 0.9859808626183,
+      "same_qtr_span_one": 0.4253058417931,
+      "obs_one": 0.6588992560476,
+      "same_qtr_one": 0.3802465834535
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 523191,
+      "properties": 494268,
+      "areas": 11209,
+      "median_homes": 31,
+      "ss": 153223.93129179601,
+      "properties_eff": 14923.371423558299,
+      "properties_80": 43374,
+      "areas_eff": 689.062367815891,
+      "areas_80": 1214,
+      "top1_home": 0.001508124499727,
+      "top10_homes": 0.01017598315755,
+      "top1pct_homes": 0.3859247478778,
+      "top1_area": 0.01310804317012,
+      "top10_areas": 0.07112234303158,
+      "share_areas_lt10": 0.1949326434115,
+      "weight_lt5": 0.003145699663487,
+      "weight_lt10": 0.01198730635335,
+      "weight_lt20": 0.04667213195333,
+      "weight_different_sets": 0.9260637065589,
+      "same_qtr_different_set": 0.4809620196066,
+      "weight_same_qtr_different_set": 0.8298700568262,
+      "weight_span_one": 0.9608567597068,
+      "same_qtr_span_one": 0.1933118115564,
+      "obs_one": 0.4382109019459,
+      "same_qtr_one": 0.1762855247892
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 269971,
+      "properties": 214309,
+      "areas": 4391,
+      "median_homes": 26,
+      "ss": 156203.31756324801,
+      "properties_eff": 9886.93126382716,
+      "properties_80": 22106,
+      "areas_eff": 398.493647213279,
+      "areas_80": 578,
+      "top1_home": 0.002638647796232,
+      "top10_homes": 0.0119981483338,
+      "top1pct_homes": 0.3248963290944,
+      "top1_area": 0.01260885521291,
+      "top10_areas": 0.0966008712929,
+      "share_areas_lt10": 0.2197677066727,
+      "weight_lt5": 0.002495652099836,
+      "weight_lt10": 0.01324275949574,
+      "weight_lt20": 0.06001222170458,
+      "weight_different_sets": 0.9846879413301,
+      "same_qtr_different_set": 0.7410129236103,
+      "weight_same_qtr_different_set": 0.9175640233763,
+      "weight_span_one": 0.9822797948275,
+      "same_qtr_span_one": 0.368095091695,
+      "obs_one": 0.5957862140748,
+      "same_qtr_one": 0.3324245937527
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 268851,
+      "properties": 213189,
+      "areas": 13177,
+      "median_homes": 9,
+      "ss": 85826.2205337091,
+      "properties_eff": 6316.79031559476,
+      "properties_80": 17750,
+      "areas_eff": 665.953200884633,
+      "areas_80": 1414,
+      "top1_home": 0.003223084016696,
+      "top10_homes": 0.01798552811185,
+      "top1pct_homes": 0.3865195531115,
+      "top1_area": 0.01443058355025,
+      "top10_areas": 0.07684191044892,
+      "share_areas_lt10": 0.5263717082796,
+      "weight_lt5": 0.02785015561534,
+      "weight_lt10": 0.1316527193713,
+      "weight_lt20": 0.3569741212379,
+      "weight_different_sets": 0.9064388825937,
+      "same_qtr_different_set": 0.4116183313434,
+      "weight_same_qtr_different_set": 0.6610064297284,
+      "weight_span_one": 0.9453698565042,
+      "same_qtr_span_one": 0.1379648950534,
+      "obs_one": 0.3927863389015,
+      "same_qtr_one": 0.1243811628002
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 1109227,
+      "properties": 1049308,
+      "areas": 4730,
+      "median_homes": 179,
+      "ss": 876085.67421655904,
+      "properties_eff": 52460.1631515482,
+      "properties_80": 124508,
+      "areas_eff": 633.047496565043,
+      "areas_80": 793,
+      "top1_home": 0.0008342773923672,
+      "top10_homes": 0.004768578684449,
+      "top1pct_homes": 0.3045136439302,
+      "top1_area": 0.007701925990164,
+      "top10_areas": 0.06362477439052,
+      "share_areas_lt10": 0.04947145877378,
+      "weight_lt5": 3.672262013326e-05,
+      "weight_lt10": 0.0004771571097734,
+      "weight_lt20": 0.001351199505436,
+      "weight_different_sets": 0.988305304277,
+      "same_qtr_different_set": 0.8498548989522,
+      "weight_same_qtr_different_set": 0.9762534029227,
+      "weight_span_one": 0.9909360732983,
+      "same_qtr_span_one": 0.530889529375,
+      "obs_one": 0.7425919131071,
+      "same_qtr_one": 0.481629999991
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 1108909,
+      "properties": 1048990,
+      "areas": 16114,
+      "median_homes": 54,
+      "ss": 489427.90095792298,
+      "properties_eff": 34079.582175052303,
+      "properties_80": 97989,
+      "areas_eff": 1662.70094999348,
+      "areas_80": 2400,
+      "top1_home": 0.001155141013616,
+      "top10_homes": 0.006241190200046,
+      "top1pct_homes": 0.3701227517081,
+      "top1_area": 0.00383021019074,
+      "top10_areas": 0.03104732322464,
+      "share_areas_lt10": 0.1157378676927,
+      "weight_lt5": 0.0009930800036763,
+      "weight_lt10": 0.00485527081001,
+      "weight_lt20": 0.02299323944014,
+      "weight_different_sets": 0.9317964884651,
+      "same_qtr_different_set": 0.5650039813907,
+      "weight_same_qtr_different_set": 0.8552334506592,
+      "weight_span_one": 0.9695224003543,
+      "same_qtr_span_one": 0.2491322552166,
+      "obs_one": 0.5474642193363,
+      "same_qtr_one": 0.2264523058249
+    }
+  ],
+  "refits": [
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 46045,
+      "beta": 0.0003594363248547,
+      "se_conley": 0.003564640547409,
+      "p_conley": 0.919682849723
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top10",
+      "n": 46031,
+      "beta": 0.0004628053357788,
+      "se_conley": 0.003748542053753,
+      "p_conley": 0.9017412425963
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top001",
+      "n": 45992,
+      "beta": 0.0008965910225445,
+      "se_conley": 0.003740684207773,
+      "p_conley": 0.8105745471876
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top01",
+      "n": 45480,
+      "beta": -0.0002585990438231,
+      "se_conley": 0.004385512667378,
+      "p_conley": 0.9529789397556
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 42955,
+      "beta": -0.0005727537003434,
+      "se_conley": 0.003617774640432,
+      "p_conley": 0.8742081479049
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "score10",
+      "n": 46027,
+      "beta": 0.001363611924641
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min5",
+      "n": 43589,
+      "beta": 0.0001653495105327,
+      "se_conley": 0.003592419233986,
+      "p_conley": 0.9632886794922
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min10",
+      "n": 38912,
+      "beta": 0.000502847739078,
+      "se_conley": 0.003739559868797,
+      "p_conley": 0.893033958241
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min20",
+      "n": 31113,
+      "beta": 0.0006379599687962,
+      "se_conley": 0.004103882832505,
+      "p_conley": 0.8764654233835
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common",
+      "n": 45361,
+      "beta": 0.0008815209333933,
+      "se_conley": 0.003655479167795,
+      "p_conley": 0.8094395783897
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common_quarter",
+      "n": 45361,
+      "beta": 0.0007269552299807,
+      "se_conley": 0.003681399917876,
+      "p_conley": 0.8434630027599
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common_no_time",
+      "n": 45361,
+      "beta": -0.01851038019254
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "different_set_same_quarter",
+      "n": 25969,
+      "beta": 0.001561190995524,
+      "se_conley": 0.004114383784949,
+      "p_conley": 0.7043591804263
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "area_by_quarter",
+      "n": 39220,
+      "beta": 0.0004983531712542,
+      "se_conley": 0.005030280225852,
+      "p_conley": 0.9210828087044
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 46044,
+      "beta": 0.000668526083678
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 46044,
+      "beta": 0.0007000316001804
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 46042,
+      "beta": 9.960712978983e-05
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 46043,
+      "beta": 0.0005960024659465
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 46044,
+      "beta": 0.0005748718442362
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 45361,
+      "beta": -0.003039697842651,
+      "se_conley": 0.003324109088964,
+      "p_conley": 0.3604911761774
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 45348,
+      "beta": -0.003193433568687,
+      "se_conley": 0.00353076006906,
+      "p_conley": 0.3657565354423
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 45305,
+      "beta": -0.002873546297304,
+      "se_conley": 0.003791298586911,
+      "p_conley": 0.4484961158019
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 44830,
+      "beta": -0.003633529978383,
+      "se_conley": 0.00506590214397,
+      "p_conley": 0.4732225967093
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 44627,
+      "beta": -0.003080426759933,
+      "se_conley": 0.004088399543397,
+      "p_conley": 0.4511807269324
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 45346,
+      "beta": -0.001908886175074
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 39556,
+      "beta": -0.00297652034468,
+      "se_conley": 0.003339686553141,
+      "p_conley": 0.3727969202785
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 31771,
+      "beta": -0.00161241213282,
+      "se_conley": 0.003634656346237,
+      "p_conley": 0.6573193552625
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 22333,
+      "beta": -0.004225759413787,
+      "se_conley": 0.0049309563728,
+      "p_conley": 0.3914622807481
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common",
+      "n": 45361,
+      "beta": -0.003039697842651,
+      "se_conley": 0.003324109088964,
+      "p_conley": 0.3604911761774
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common_quarter",
+      "n": 45361,
+      "beta": -0.003385789469242,
+      "se_conley": 0.003388239440827,
+      "p_conley": 0.3176664971379
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common_no_time",
+      "n": 45361,
+      "beta": -0.02971379476874
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "different_set_same_quarter",
+      "n": 14324,
+      "beta": -0.002229372532761,
+      "se_conley": 0.004543319022205,
+      "p_conley": 0.6236522271384
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "area_by_quarter",
+      "n": 33958,
+      "beta": -0.004127650812043,
+      "se_conley": 0.006247954440879,
+      "p_conley": 0.5088490287831
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 45360,
+      "beta": -0.002563414796055
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 45359,
+      "beta": -0.002657435148474
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 45359,
+      "beta": -0.002673735065462
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 45360,
+      "beta": -0.00268827305413
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 45359,
+      "beta": -0.003366105323739
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 166068,
+      "beta": -0.001764686970472,
+      "se_conley": 0.004649221281595,
+      "p_conley": 0.7042679987739
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top10",
+      "n": 166058,
+      "beta": -0.00224500992321,
+      "se_conley": 0.004657188958156,
+      "p_conley": 0.6297692520617
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top001",
+      "n": 165894,
+      "beta": -0.003432321266325,
+      "se_conley": 0.004825641504831,
+      "p_conley": 0.4769196047062
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top01",
+      "n": 164292,
+      "beta": -0.00591275404448,
+      "se_conley": 0.005905456561697,
+      "p_conley": 0.3167143771613
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 162584,
+      "beta": -0.0009478756502193,
+      "se_conley": 0.004825180227744,
+      "p_conley": 0.8442632456723
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "score10",
+      "n": 166057,
+      "beta": -0.002321620378841
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min5",
+      "n": 165166,
+      "beta": -0.001984397379694,
+      "se_conley": 0.004651213167211,
+      "p_conley": 0.6696415344814
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min10",
+      "n": 162678,
+      "beta": -0.002288975772227,
+      "se_conley": 0.004675936014379,
+      "p_conley": 0.6244725222536
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "min20",
+      "n": 154657,
+      "beta": -0.002478949752786,
+      "se_conley": 0.004795440456326,
+      "p_conley": 0.6051995607117
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common",
+      "n": 165704,
+      "beta": -0.002414682145376,
+      "se_conley": 0.004671539552268,
+      "p_conley": 0.6052321531255
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common_quarter",
+      "n": 165704,
+      "beta": -0.002343885355985,
+      "se_conley": 0.00465944607359,
+      "p_conley": 0.6149371981192
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "common_no_time",
+      "n": 165704,
+      "beta": -0.009798994179149
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "different_set_same_quarter",
+      "n": 116923,
+      "beta": -0.004210875965334,
+      "se_conley": 0.004893628562719,
+      "p_conley": 0.389525584589
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "area_by_quarter",
+      "n": 156360,
+      "beta": -0.000980169629036,
+      "se_conley": 0.005637050338344,
+      "p_conley": 0.8619601396053
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 166067,
+      "beta": -0.002055542981933
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 166067,
+      "beta": -0.002040812887606
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 166067,
+      "beta": -0.001490300084529
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 166066,
+      "beta": -0.002005996808446
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "test": "single_high_score",
+      "n": 166067,
+      "beta": -0.001994400282682
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 165704,
+      "beta": 0.0002186441944373,
+      "se_conley": 0.004528333440865,
+      "p_conley": 0.9614902938575
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 165692,
+      "beta": 0.0003660943447388,
+      "se_conley": 0.004548032132365,
+      "p_conley": 0.9358435877627
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 165531,
+      "beta": -0.002022238626119,
+      "se_conley": 0.004771082951885,
+      "p_conley": 0.6716734785181
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 163949,
+      "beta": -0.002734502228722,
+      "se_conley": 0.006339783566894,
+      "p_conley": 0.666233235077
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 164132,
+      "beta": -0.001704595368052,
+      "se_conley": 0.00481006552357,
+      "p_conley": 0.7230539221663
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 165694,
+      "beta": 0.0003869658991859
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 162126,
+      "beta": -0.0002920349271566,
+      "se_conley": 0.004535445311632,
+      "p_conley": 0.9486601959143
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 152886,
+      "beta": -0.0003406128033222,
+      "se_conley": 0.004676742956361,
+      "p_conley": 0.9419405413957
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 128338,
+      "beta": -0.00236280083254,
+      "se_conley": 0.005080292769318,
+      "p_conley": 0.6418667672572
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common",
+      "n": 165704,
+      "beta": 0.0002186441944373,
+      "se_conley": 0.004528333440865,
+      "p_conley": 0.9614902938575
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common_quarter",
+      "n": 165704,
+      "beta": 0.0004217144169088,
+      "se_conley": 0.004602188524522,
+      "p_conley": 0.9269893895269
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "common_no_time",
+      "n": 165704,
+      "beta": -0.01073708487519
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "different_set_same_quarter",
+      "n": 62308,
+      "beta": -0.002055743479641,
+      "se_conley": 0.005728247996949,
+      "p_conley": 0.7196874676902
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "area_by_quarter",
+      "n": 139624,
+      "beta": -0.001053430013474,
+      "se_conley": 0.006901238025469,
+      "p_conley": 0.8786796153039
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 165703,
+      "beta": 0.0006955966099269
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 165703,
+      "beta": -0.0001290358551912
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 165703,
+      "beta": -0.000129654745592
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 165703,
+      "beta": 0.0005404131817995
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "test": "single_high_score",
+      "n": 165703,
+      "beta": 0.0005102822230177
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 135077,
+      "beta": 0.001059609391205,
+      "se_conley": 0.001708052669806,
+      "p_conley": 0.5350211746877
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top10",
+      "n": 135063,
+      "beta": 0.0007783792735425
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top001",
+      "n": 134925,
+      "beta": 0.0008877844232972
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top01",
+      "n": 133448,
+      "beta": 0.003587790718164
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 131737,
+      "beta": 0.0009969197381738
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "score10",
+      "n": 135060,
+      "beta": 0.0005223477293781
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min5",
+      "n": 132997,
+      "beta": 0.0009863963100546
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min10",
+      "n": 127954,
+      "beta": 0.0009826758496486
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min20",
+      "n": 115419,
+      "beta": 0.0009689459279508
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 134077,
+      "beta": -0.002297885914337,
+      "se_conley": 0.001873301741326,
+      "p_conley": 0.2199564092804
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 134062,
+      "beta": -0.002290506704298
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 133928,
+      "beta": -0.001949261396389
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 132525,
+      "beta": -0.001953816931047
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 133029,
+      "beta": -0.001579617574335
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 134062,
+      "beta": -0.002691203978767
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 124490,
+      "beta": -0.002323084741569
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 108272,
+      "beta": -0.002808962872472
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 80809,
+      "beta": -0.00291128135572
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 523555,
+      "beta": 0.0005947392062288,
+      "se_conley": 0.00280132286533,
+      "p_conley": 0.8318679655439
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top10",
+      "n": 523545,
+      "beta": 0.0003059364302328
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top001",
+      "n": 522961,
+      "beta": -0.0008815903717772
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top01",
+      "n": 517862,
+      "beta": -0.002145654013853
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 518528,
+      "beta": 0.001863140311663
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "score10",
+      "n": 523542,
+      "beta": 8.627928414927e-05
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min5",
+      "n": 523046,
+      "beta": 0.0006299181722275
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min10",
+      "n": 521838,
+      "beta": 0.0005966047665404
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "test": "min20",
+      "n": 517678,
+      "beta": 0.0004615672043973
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 523191,
+      "beta": -0.0001767755926455,
+      "se_conley": 0.002848114577012,
+      "p_conley": 0.9505090351867
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 523181,
+      "beta": -0.0003146594751565
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 522616,
+      "beta": -0.001608424487163
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 517553,
+      "beta": -0.003352769656913
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 519479,
+      "beta": -0.0009599602378464
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 523178,
+      "beta": -0.0007119636889829
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 520154,
+      "beta": -0.0002109021718022
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 511432,
+      "beta": -0.0001025700592398
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 484134,
+      "beta": 0.000186856603543
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 269971,
+      "beta": -0.001642368192296,
+      "se_conley": 0.001229526112517,
+      "p_conley": 0.1816245208152
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top10",
+      "n": 269960,
+      "beta": -0.001685492013615
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top001",
+      "n": 269648,
+      "beta": -0.001555082286578
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top01",
+      "n": 266844,
+      "beta": -0.001960429342373
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 264658,
+      "beta": -0.00172140240214
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "score10",
+      "n": 269957,
+      "beta": -0.001720644286395
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min5",
+      "n": 268480,
+      "beta": -0.001637758859426
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min10",
+      "n": 264153,
+      "beta": -0.00170157318016
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min20",
+      "n": 250745,
+      "beta": -0.00184835173985
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 268851,
+      "beta": -0.001094545468263,
+      "se_conley": 0.001363884503893,
+      "p_conley": 0.4222526013303
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 268841,
+      "beta": -0.001110093543486
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 268553,
+      "beta": -0.001037113634169
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 265761,
+      "beta": -0.001031413271006
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 266360,
+      "beta": -0.0003595522320173
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 268839,
+      "beta": -0.001066607999139
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 257186,
+      "beta": -0.001162691884625
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 229549,
+      "beta": -0.001423575767452
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 176689,
+      "beta": -0.00197097704211
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "baseline",
+      "n": 1109227,
+      "beta": -0.004423522522762,
+      "se_conley": 0.001780694920261,
+      "p_conley": 0.01298606748064
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top10",
+      "n": 1109217,
+      "beta": -0.004606354322146
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top001",
+      "n": 1107953,
+      "beta": -0.004867805549282
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top01",
+      "n": 1097095,
+      "beta": -0.005911837222332
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "top10_areas",
+      "n": 1102714,
+      "beta": -0.003634986585608
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "score10",
+      "n": 1109216,
+      "beta": -0.004556295831139
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min5",
+      "n": 1108911,
+      "beta": -0.004425803968253
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min10",
+      "n": 1108006,
+      "beta": -0.004439328094311
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "test": "min20",
+      "n": 1105067,
+      "beta": -0.004470519398508
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "baseline",
+      "n": 1108909,
+      "beta": -0.003190129026599,
+      "se_conley": 0.001588223260258,
+      "p_conley": 0.04457822761512
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top10",
+      "n": 1108898,
+      "beta": -0.003444660870971
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top001",
+      "n": 1107677,
+      "beta": -0.004547477394003
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top01",
+      "n": 1097003,
+      "beta": -0.0042629382784
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "top10_areas",
+      "n": 1107005,
+      "beta": -0.003536198145341
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "score10",
+      "n": 1108898,
+      "beta": -0.00334773064888
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min5",
+      "n": 1106471,
+      "beta": -0.003232480914712
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min10",
+      "n": 1098699,
+      "beta": -0.00339076621482
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "test": "min20",
+      "n": 1073660,
+      "beta": -0.003509613824302
+    }
+  ],
+  "overlap": [
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.1,
+      "n": 46045,
+      "share_obs": 0.8385492453035,
+      "share_ss": 0.9958036238638
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.25,
+      "n": 46045,
+      "share_obs": 0.729916386144,
+      "share_ss": 0.9914775341188
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.5,
+      "n": 46045,
+      "share_obs": 0.6031925290477,
+      "share_ss": 0.982203671518
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 1,
+      "n": 46045,
+      "share_obs": 0.4314474970138,
+      "share_ss": 0.9496956620627
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.1,
+      "n": 46045,
+      "share_obs": 0.5149961993702,
+      "share_ss": 0.8695324746954
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.25,
+      "n": 46045,
+      "share_obs": 0.4274079704637,
+      "share_ss": 0.8557327446021
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.5,
+      "n": 46045,
+      "share_obs": 0.3344554240417,
+      "share_ss": 0.8349410677792
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 1,
+      "n": 46045,
+      "share_obs": 0.2122706048431,
+      "share_ss": 0.7748479601723
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.1,
+      "n": 46045,
+      "share_obs": 0.3845803018786,
+      "share_ss": 0.7147329246946
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.25,
+      "n": 46045,
+      "share_obs": 0.3170376805299,
+      "share_ss": 0.6968395430692
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.5,
+      "n": 46045,
+      "share_obs": 0.2482571397546,
+      "share_ss": 0.6693800731445
+    },
+    {
+      "market": "Rentals",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 1,
+      "n": 46045,
+      "share_obs": 0.1598870669997,
+      "share_ss": 0.6197357107025
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.1,
+      "n": 45361,
+      "share_obs": 0.7221401644585,
+      "share_ss": 0.9884848528727
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.25,
+      "n": 45361,
+      "share_obs": 0.5842904697868,
+      "share_ss": 0.9806723833558
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.5,
+      "n": 45361,
+      "share_obs": 0.4477634972774,
+      "share_ss": 0.9633835608405
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 1,
+      "n": 45361,
+      "share_obs": 0.2785652873614,
+      "share_ss": 0.916794075673
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.1,
+      "n": 45361,
+      "share_obs": 0.3090540332003,
+      "share_ss": 0.7447038246192
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.25,
+      "n": 45361,
+      "share_obs": 0.232622737594,
+      "share_ss": 0.7129591051157
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.5,
+      "n": 45361,
+      "share_obs": 0.1635545953572,
+      "share_ss": 0.6759067684669
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 1,
+      "n": 45361,
+      "share_obs": 0.09395736425564,
+      "share_ss": 0.5995449224249
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.1,
+      "n": 45361,
+      "share_obs": 0.2399858909636,
+      "share_ss": 0.5863353782455
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.25,
+      "n": 45361,
+      "share_obs": 0.1785013557902,
+      "share_ss": 0.5510835169997
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.5,
+      "n": 45361,
+      "share_obs": 0.1238949758603,
+      "share_ss": 0.5179176875778
+    },
+    {
+      "market": "Rentals",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 1,
+      "n": 45361,
+      "share_obs": 0.07114040695752,
+      "share_ss": 0.4538124490017
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.1,
+      "n": 166068,
+      "share_obs": 0.9118132331334,
+      "share_ss": 0.9973534583906
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.25,
+      "n": 166068,
+      "share_obs": 0.8204711323072,
+      "share_ss": 0.9945361753956
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 0.5,
+      "n": 166068,
+      "share_obs": 0.7139665679119,
+      "share_ss": 0.9876701706357
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area",
+      "threshold": 1,
+      "n": 166068,
+      "share_obs": 0.5519004263314,
+      "share_ss": 0.9596333563367
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.1,
+      "n": 166068,
+      "share_obs": 0.6456150492569,
+      "share_ss": 0.9321729540815
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.25,
+      "n": 166068,
+      "share_obs": 0.5548570465111,
+      "share_ss": 0.9179665797531
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.5,
+      "n": 166068,
+      "share_obs": 0.4411325481128,
+      "share_ss": 0.8950598592578
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id",
+      "threshold": 1,
+      "n": 166068,
+      "share_obs": 0.2723823975721,
+      "share_ss": 0.8258946443323
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.1,
+      "n": 166068,
+      "share_obs": 0.427439362189,
+      "share_ss": 0.707850570087
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.25,
+      "n": 166068,
+      "share_obs": 0.3540597827396,
+      "share_ss": 0.6792213654979
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.5,
+      "n": 166068,
+      "share_obs": 0.271400871932,
+      "share_ss": 0.6462978857533
+    },
+    {
+      "market": "Sales",
+      "place": "msoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 1,
+      "n": 166068,
+      "share_obs": 0.1600488956331,
+      "share_ss": 0.5751144946136
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.1,
+      "n": 165704,
+      "share_obs": 0.8128107951528,
+      "share_ss": 0.9925769394786
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.25,
+      "n": 165704,
+      "share_obs": 0.6622954183363,
+      "share_ss": 0.984921052869
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 0.5,
+      "n": 165704,
+      "share_obs": 0.521357360112,
+      "share_ss": 0.9707674580655
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area",
+      "threshold": 1,
+      "n": 165704,
+      "share_obs": 0.3432264761261,
+      "share_ss": 0.9249060787775
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.1,
+      "n": 165704,
+      "share_obs": 0.3591403949211,
+      "share_ss": 0.7941957754849
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.25,
+      "n": 165704,
+      "share_obs": 0.2804760295467,
+      "share_ss": 0.763704518383
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 0.5,
+      "n": 165704,
+      "share_obs": 0.2048532322696,
+      "share_ss": 0.7287213405237
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id",
+      "threshold": 1,
+      "n": 165704,
+      "share_obs": 0.11580287742,
+      "share_ss": 0.646573028482
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.1,
+      "n": 165704,
+      "share_obs": 0.216391879496,
+      "share_ss": 0.5213259699952
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.25,
+      "n": 165704,
+      "share_obs": 0.1615772703133,
+      "share_ss": 0.4882903834334
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 0.5,
+      "n": 165704,
+      "share_obs": 0.1151873219717,
+      "share_ss": 0.4520637145825
+    },
+    {
+      "market": "Sales",
+      "place": "lsoa",
+      "matched": "area+qtr_id+property_type",
+      "threshold": 1,
+      "n": 165704,
+      "share_obs": 0.06200815912712,
+      "share_ss": 0.3843801342192
+    }
+  ],
+  "geography": [
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "district",
+      "n": 162709,
+      "mask": 1,
+      "beta": 0.008905095721749,
+      "se_conley": 0.005754702849865
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "n": 162604,
+      "mask": 1,
+      "beta": -0.001897628268792,
+      "se_conley": 0.004726423088663
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 162249,
+      "mask": 1,
+      "beta": -0.0003880796237938,
+      "se_conley": 0.004522097847963
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "district",
+      "n": 46352,
+      "mask": 1,
+      "beta": 0.004159068871519,
+      "se_conley": 0.004430328212718
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "n": 46009,
+      "mask": 1,
+      "beta": 0.000410011510452,
+      "se_conley": 0.003565767597024
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 45323,
+      "mask": 1,
+      "beta": -0.002836815714309,
+      "se_conley": 0.003324668091733
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "district",
+      "n": 510987,
+      "mask": 1,
+      "beta": 0.002468034597937,
+      "se_conley": 0.004647838173546
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "n": 510921,
+      "mask": 1,
+      "beta": 0.0003838265250285,
+      "se_conley": 0.002830155016171
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 510559,
+      "mask": 1,
+      "beta": 7.512550218892e-05,
+      "se_conley": 0.002863525255223
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "district",
+      "n": 135128,
+      "mask": 1,
+      "beta": 0.006447518034586,
+      "se_conley": 0.003786200306639
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "n": 134892,
+      "mask": 1,
+      "beta": 0.001054709808936,
+      "se_conley": 0.00171208940375
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 133895,
+      "mask": 1,
+      "beta": -0.0021406414865,
+      "se_conley": 0.001850914202822
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "district",
+      "n": 1084586,
+      "mask": 1,
+      "beta": -0.006937013280686,
+      "se_conley": 0.003032212264268
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 1084528,
+      "mask": 1,
+      "beta": -0.004494621091204,
+      "se_conley": 0.001792195421048
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 1084210,
+      "mask": 1,
+      "beta": -0.003178300438021,
+      "se_conley": 0.001591681639181
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "district",
+      "n": 269633,
+      "mask": 1,
+      "beta": -0.001058266995333,
+      "se_conley": 0.002231663792448
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 269490,
+      "mask": 1,
+      "beta": -0.001600789227508,
+      "se_conley": 0.001219046904421
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 268369,
+      "mask": 1,
+      "beta": -0.001069996888473,
+      "se_conley": 0.00133987011662
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "district",
+      "n": 162709,
+      "mask": 249,
+      "beta": -0.002042530900399,
+      "se_conley": 0.005386006383588
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "n": 162604,
+      "mask": 249,
+      "beta": -0.005183223849933,
+      "se_conley": 0.004539456367615
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 162249,
+      "mask": 249,
+      "beta": -0.003495803085499,
+      "se_conley": 0.004570462584183
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "district",
+      "n": 46352,
+      "mask": 249,
+      "beta": -0.002745006630099,
+      "se_conley": 0.003978001534699
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "n": 46009,
+      "mask": 249,
+      "beta": -0.004055270381123,
+      "se_conley": 0.003575890113528
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 45323,
+      "mask": 249,
+      "beta": -0.005569303364168,
+      "se_conley": 0.003328569999373
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "district",
+      "n": 510987,
+      "mask": 249,
+      "beta": -0.006819683946862,
+      "se_conley": 0.004272193629478
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "n": 510921,
+      "mask": 249,
+      "beta": -0.003466177327952,
+      "se_conley": 0.002797575667206
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 510559,
+      "mask": 249,
+      "beta": -0.005264364209757,
+      "se_conley": 0.002866838108883
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "district",
+      "n": 135128,
+      "mask": 249,
+      "beta": 0.0001715017503654,
+      "se_conley": 0.003002814815148
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "n": 134892,
+      "mask": 249,
+      "beta": -0.002559246465038,
+      "se_conley": 0.001693178519264
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 133895,
+      "mask": 249,
+      "beta": -0.004791987229475,
+      "se_conley": 0.001799969845976
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "district",
+      "n": 1084586,
+      "mask": 249,
+      "beta": -0.009522943646381,
+      "se_conley": 0.00284860309409
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 1084528,
+      "mask": 249,
+      "beta": -0.005246538008518,
+      "se_conley": 0.001781416499497
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 1084210,
+      "mask": 249,
+      "beta": -0.004779850335152,
+      "se_conley": 0.001576945861973
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "district",
+      "n": 269633,
+      "mask": 249,
+      "beta": -0.003306812454732,
+      "se_conley": 0.002039730009743
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 269490,
+      "mask": 249,
+      "beta": -0.00236987332548,
+      "se_conley": 0.0011319691337
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 268369,
+      "mask": 249,
+      "beta": -0.001598229152964,
+      "se_conley": 0.001275163705061
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "district",
+      "n": 162709,
+      "mask": 255,
+      "beta": -0.0004933542450537,
+      "se_conley": 0.005630808995308
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "msoa",
+      "n": 162604,
+      "mask": 255,
+      "beta": -0.0005065555604922,
+      "se_conley": 0.005023449795422
+    },
+    {
+      "market": "Sales",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 162249,
+      "mask": 255,
+      "beta": 0.001788325882981,
+      "se_conley": 0.004869682037482
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "district",
+      "n": 46352,
+      "mask": 255,
+      "beta": -0.004217578020655,
+      "se_conley": 0.004456509523965
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "msoa",
+      "n": 46009,
+      "mask": 255,
+      "beta": -0.002428974329086,
+      "se_conley": 0.003848933600196
+    },
+    {
+      "market": "Rentals",
+      "radius": 250,
+      "place": "lsoa",
+      "n": 45323,
+      "mask": 255,
+      "beta": -0.000530564674416,
+      "se_conley": 0.00336929580006
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "district",
+      "n": 510987,
+      "mask": 255,
+      "beta": -0.009412666439835,
+      "se_conley": 0.004894433590656
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "msoa",
+      "n": 510921,
+      "mask": 255,
+      "beta": -0.002481052904951,
+      "se_conley": 0.002981158054106
+    },
+    {
+      "market": "Sales",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 510559,
+      "mask": 255,
+      "beta": -0.003833070756653,
+      "se_conley": 0.003061430759953
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "district",
+      "n": 135128,
+      "mask": 255,
+      "beta": -0.00563027611378,
+      "se_conley": 0.003159635679129
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "msoa",
+      "n": 134892,
+      "mask": 255,
+      "beta": -0.003796420327112,
+      "se_conley": 0.001678267981035
+    },
+    {
+      "market": "Rentals",
+      "radius": 500,
+      "place": "lsoa",
+      "n": 133895,
+      "mask": 255,
+      "beta": -0.004344836452654,
+      "se_conley": 0.002208528218688
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "district",
+      "n": 1084586,
+      "mask": 255,
+      "beta": -0.008854627954838,
+      "se_conley": 0.003339403225048
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 1084528,
+      "mask": 255,
+      "beta": -0.003024015276586,
+      "se_conley": 0.001811172568596
+    },
+    {
+      "market": "Sales",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 1084210,
+      "mask": 255,
+      "beta": -0.003178201047721,
+      "se_conley": 0.001691389890952
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "district",
+      "n": 269633,
+      "mask": 255,
+      "beta": -0.004492652943124,
+      "se_conley": 0.00226137187015
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "msoa",
+      "n": 269490,
+      "mask": 255,
+      "beta": -0.002375125406254,
+      "se_conley": 0.001258226730767
+    },
+    {
+      "market": "Rentals",
+      "radius": 1000,
+      "place": "lsoa",
+      "n": 268369,
+      "mask": 255,
+      "beta": -0.001495501506081,
+      "se_conley": 0.001378187783158
+    }
+  ]
+}

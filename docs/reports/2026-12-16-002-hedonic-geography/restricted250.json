@@ -1,0 +1,242 @@
+[
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "district",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.01208251558514,
+    "se": 0.007027125108974
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "district",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.01256002346605,
+    "se": 0.007080480675931
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.00127779845241,
+    "se": 0.005031563964391
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.002563854606861,
+    "se": 0.005392835168996
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.001210669453759,
+    "se": 0.005176389339158
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 10886,
+    "coef": -0.003725655727417,
+    "se": 0.005443518896767
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "district",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.01410645439946,
+    "se": 0.007476835335294
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "district",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.0152483594893,
+    "se": 0.007362584468358
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.001791142421026,
+    "se": 0.005386242921082
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.004189582533344,
+    "se": 0.005671658847702
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.001731093961756,
+    "se": 0.005468056498584
+  },
+  {
+    "market": "Rentals",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 8097,
+    "coef": -0.005247596758809,
+    "se": 0.005641808107567
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "district",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.007348370033364,
+    "se": 0.007555281688681
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "district",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.007239849427046,
+    "se": 0.007444196491217
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.01191262062194,
+    "se": 0.006675864437872
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.01119464445478,
+    "se": 0.006735199940449
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "YQ",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.005122141337941,
+    "se": 0.006193679576007
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "DY",
+    "gap": 0.1,
+    "n": 35857,
+    "coef": -0.004538516932337,
+    "se": 0.006507886076944
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "district",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.008595950475612,
+    "se": 0.007491987025355
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "district",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.007992231321275,
+    "se": 0.007405619087484
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.01039428498535,
+    "se": 0.005863988247903
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "msoa",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.009086040694073,
+    "se": 0.005917033643724
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "YQ",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.005850301909776,
+    "se": 0.006417756445049
+  },
+  {
+    "market": "Sales",
+    "radius": 250,
+    "place": "lsoa",
+    "clock": "DY",
+    "gap": 0.25,
+    "n": 26774,
+    "coef": -0.005057054501777,
+    "se": 0.006699505696659
+  }
+]

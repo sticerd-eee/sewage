@@ -2,10 +2,11 @@
 # Repeat-Property Attention Samples
 # ==============================================================================
 #
-# Purpose: Build the pruned repeat-property samples (0-500m vs 1000-2000m) for
-#          the annual event studies, placebo-date tests and repeat-property
-#          trend tables, from the long-run repeat panel of
-#          did_attention_repeat_extensive.R.
+# Purpose: Build the pruned repeat-property samples (default 0-500m vs
+#          1000-2000m; load_attention_repeat_panel() also accepts custom or
+#          adjacent distance bands) for the annual event studies, placebo-date
+#          tests and repeat-property trend tables, from the long-run repeat
+#          panel of did_attention_repeat_extensive.R.
 #            - sales_full: sales 1995-2024.
 #            - sales_recent: 2014-2024 sales of a common property set that
 #              does not depend on whether pre-2014 sales enter the fit.
@@ -60,15 +61,23 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- list(
 
 # Adds type_fixed, constant within a rental property and "Unknown" when no
 # type is observed. Set allow_adjacent = TRUE to permit a zero-donut
-# near_max == far_min band (e.g. 1,000 m).
-load_attention_repeat_panel <- function(market,
-                                        comparison = attention_repeat_panel_env$CONFIG$comparison,
-                                        allow_adjacent = FALSE) {
-  env <- attention_repeat_panel_env
-  comparison <- env$validate_comparison_config(comparison, allow_adjacent = allow_adjacent)
-  panel <- env$prepare_analysis_data(
-    market, env$load_attention(), env$load_long_run_lookup(env$CONFIG$lookup), comparison
+# near_max == far_min band (e.g. 1,000 m). Accepts optional preloaded
+# attention/lookup tables to avoid repeated disk reads across markets.
+load_attention_repeat_panel <- function(
+  market,
+  comparison = attention_repeat_panel_env$CONFIG$comparison,
+  allow_adjacent = FALSE,
+  attention = attention_repeat_panel_env$load_attention(),
+  lookup = attention_repeat_panel_env$load_long_run_lookup(
+    attention_repeat_panel_env$CONFIG$lookup
   )
+) {
+  env <- attention_repeat_panel_env
+  comparison <- env$validate_comparison_config(
+    comparison,
+    allow_adjacent = allow_adjacent
+  )
+  panel <- env$prepare_analysis_data(market, attention, lookup, comparison)
   panel[, c("easting", "northing") := NULL]
   panel[, type_fixed := as.character(property_type)]
   if (market == "sales") {
@@ -101,6 +110,7 @@ prune_attention_repeat_sample <- function(data) {
 # alternately until both keep the same properties and recent rows.
 build_recent_sales_sample <- function(panel) {
   panel[, row_id := .I]
+  on.exit(panel[, row_id := NULL], add = TRUE)
   recent_ids <- unique(panel[year >= ATTENTION_REPEAT_RECENT_START, .(repeat_id, date)])[
     , .N, by = repeat_id][N >= 2L, repeat_id]
   history <- prune_attention_repeat_sample(panel[data.table::`%chin%`(repeat_id, recent_ids)])
@@ -122,7 +132,6 @@ build_recent_sales_sample <- function(panel) {
       stop("Common-property recent sales sample did not converge.", call. = FALSE)
     }
   }
-  panel[, row_id := NULL]
   recent[, row_id := NULL]
   recent
 }
@@ -143,10 +152,13 @@ check_attention_repeat_sample <- function(data, sample) {
 
 build_attention_repeat_samples <- function(samples = names(ATTENTION_REPEAT_SAMPLES)) {
   stopifnot(all(samples %in% names(ATTENTION_REPEAT_SAMPLES)))
+  env <- attention_repeat_panel_env
+  attention <- env$load_attention()
+  lookup <- env$load_long_run_lookup(env$CONFIG$lookup)
   out <- list()
   sales_samples <- intersect(samples, c("sales_full", "sales_recent"))
   if (length(sales_samples) > 0L) {
-    panel <- load_attention_repeat_panel("sales")
+    panel <- load_attention_repeat_panel("sales", attention = attention, lookup = lookup)
     if ("sales_full" %in% sales_samples) {
       out$sales_full <- check_attention_repeat_sample(
         prune_attention_repeat_sample(panel), "sales_full"
@@ -162,7 +174,10 @@ build_attention_repeat_samples <- function(samples = names(ATTENTION_REPEAT_SAMP
   }
   if ("rentals" %in% samples) {
     out$rentals <- check_attention_repeat_sample(
-      prune_attention_repeat_sample(load_attention_repeat_panel("rentals")), "rentals"
+      prune_attention_repeat_sample(
+        load_attention_repeat_panel("rentals", attention = attention, lookup = lookup)
+      ),
+      "rentals"
     )
   }
   out[samples]

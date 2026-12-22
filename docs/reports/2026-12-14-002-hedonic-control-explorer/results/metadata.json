@@ -1,0 +1,2877 @@
+{
+  "n": 239616,
+  "radii": [250, 500, 1000],
+  "markets": ["Sales", "Rentals"],
+  "weights": ["x", "expw", "idw"],
+  "locations": ["None", "LAD", "MSOA", "LSOA"],
+  "times": ["None", "Linear trend", "Linear trend + calendar quarter", "Year", "Year-quarter", "Year-month", "Year + calendar quarter", "Year + calendar month", "LAD x year", "LAD x year-quarter", "LAD x year-month", "LAD x year + calendar quarter", "LAD x year + LAD x calendar quarter", "LAD x year + LAD x calendar month", "MSOA x year-quarter"],
+  "cells": [
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 162729,
+      "properties": 153598
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 162728,
+      "properties": 153597
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 162709,
+      "properties": 153579
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 162543,
+      "properties": 153424
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 161376,
+      "properties": 152359
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 162709,
+      "properties": 153579
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 162680,
+      "properties": 153551
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 162593,
+      "properties": 153471
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 162623,
+      "properties": 153492
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 162604,
+      "properties": 153474
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 162435,
+      "properties": 153316
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 161256,
+      "properties": 152240
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 162604,
+      "properties": 153474
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 162575,
+      "properties": 153446
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 162480,
+      "properties": 153358
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 152855,
+      "properties": 144661
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 162268,
+      "properties": 153137
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 162249,
+      "properties": 153119
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 162080,
+      "properties": 152961
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 160888,
+      "properties": 151875
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 162249,
+      "properties": 153119
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 162217,
+      "properties": 153088
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 162123,
+      "properties": 153001
+    },
+    {
+      "radius": 250,
+      "market": "Sales",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 152353,
+      "properties": 144168
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 46385,
+      "properties": 36774
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 46381,
+      "properties": 36770
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 46352,
+      "properties": 36752
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 46036,
+      "properties": 36527
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 44495,
+      "properties": 35464
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 46352,
+      "properties": 36752
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 46291,
+      "properties": 36697
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 45996,
+      "properties": 36499
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 46044,
+      "properties": 36433
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 46009,
+      "properties": 36410
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 45657,
+      "properties": 36161
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 44072,
+      "properties": 35058
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 46009,
+      "properties": 36410
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 45943,
+      "properties": 36351
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 45625,
+      "properties": 36135
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 39181,
+      "properties": 31411
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 45360,
+      "properties": 35749
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 45323,
+      "properties": 35725
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 44936,
+      "properties": 35453
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 43311,
+      "properties": 34330
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 45323,
+      "properties": 35725
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 45256,
+      "properties": 35666
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 44925,
+      "properties": 35442
+    },
+    {
+      "radius": 250,
+      "market": "Rentals",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 38350,
+      "properties": 30628
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 510992,
+      "properties": 482263
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 510987,
+      "properties": 482258
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 510928,
+      "properties": 482206
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 510542,
+      "properties": 481843
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 510987,
+      "properties": 482258
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 510978,
+      "properties": 482249
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 510943,
+      "properties": 482215
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 510925,
+      "properties": 482196
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 510921,
+      "properties": 482192
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 510860,
+      "properties": 482138
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 510473,
+      "properties": 481774
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 510921,
+      "properties": 482192
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 510912,
+      "properties": 482183
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 510874,
+      "properties": 482146
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 504551,
+      "properties": 476362
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 510563,
+      "properties": 481834
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 510559,
+      "properties": 481830
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 510495,
+      "properties": 481773
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 510111,
+      "properties": 481412
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 510559,
+      "properties": 481830
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 510550,
+      "properties": 481821
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 510512,
+      "properties": 481784
+    },
+    {
+      "radius": 500,
+      "market": "Sales",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 504120,
+      "properties": 475936
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 135140,
+      "properties": 107624
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 135138,
+      "properties": 107622
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 135128,
+      "properties": 107614
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 135014,
+      "properties": 107533
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 134189,
+      "properties": 106955
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 135128,
+      "properties": 107614
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 135116,
+      "properties": 107605
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 135004,
+      "properties": 107522
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 134902,
+      "properties": 107386
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 134892,
+      "properties": 107378
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 134769,
+      "properties": 107290
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 133935,
+      "properties": 106707
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 134892,
+      "properties": 107378
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 134873,
+      "properties": 107363
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 134755,
+      "properties": 107274
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 126086,
+      "properties": 101043
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 133904,
+      "properties": 106388
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 133895,
+      "properties": 106381
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 133758,
+      "properties": 106283
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 132869,
+      "properties": 105657
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 133895,
+      "properties": 106381
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 133877,
+      "properties": 106367
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 133745,
+      "properties": 106267
+    },
+    {
+      "radius": 500,
+      "market": "Rentals",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 124689,
+      "properties": 99711
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 1084572,
+      "properties": 1025043
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 1084399,
+      "properties": 1024878
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 1084586,
+      "properties": 1025056
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 1084582,
+      "properties": 1025052
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 1084514,
+      "properties": 1024985
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 1084341,
+      "properties": 1024820
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 1084528,
+      "properties": 1024998
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 1084524,
+      "properties": 1024994
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 1079980,
+      "properties": 1020794
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 1084196,
+      "properties": 1024667
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 1084022,
+      "properties": 1024501
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 1084210,
+      "properties": 1024680
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 1084206,
+      "properties": 1024676
+    },
+    {
+      "radius": 1000,
+      "market": "Sales",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 1079620,
+      "properties": 1020435
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 1,
+      "li": 1,
+      "ti": 1,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 2,
+      "li": 1,
+      "ti": 2,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 3,
+      "li": 1,
+      "ti": 3,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 4,
+      "li": 1,
+      "ti": 4,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 5,
+      "li": 1,
+      "ti": 5,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 6,
+      "li": 1,
+      "ti": 6,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 7,
+      "li": 1,
+      "ti": 7,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 8,
+      "li": 1,
+      "ti": 8,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 9,
+      "li": 2,
+      "ti": 1,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 10,
+      "li": 2,
+      "ti": 2,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 11,
+      "li": 2,
+      "ti": 3,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 12,
+      "li": 2,
+      "ti": 4,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 13,
+      "li": 2,
+      "ti": 5,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 14,
+      "li": 2,
+      "ti": 6,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 15,
+      "li": 2,
+      "ti": 7,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 16,
+      "li": 2,
+      "ti": 8,
+      "n": 269635,
+      "properties": 214024
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 17,
+      "li": 2,
+      "ti": 9,
+      "n": 269633,
+      "properties": 214023
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 18,
+      "li": 2,
+      "ti": 10,
+      "n": 269590,
+      "properties": 213999
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 19,
+      "li": 2,
+      "ti": 11,
+      "n": 269132,
+      "properties": 213680
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 20,
+      "li": 2,
+      "ti": 12,
+      "n": 269633,
+      "properties": 214023
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 21,
+      "li": 2,
+      "ti": 13,
+      "n": 269630,
+      "properties": 214021
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 22,
+      "li": 2,
+      "ti": 14,
+      "n": 269584,
+      "properties": 213993
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 23,
+      "li": 3,
+      "ti": 1,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 24,
+      "li": 3,
+      "ti": 2,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 25,
+      "li": 3,
+      "ti": 3,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 26,
+      "li": 3,
+      "ti": 4,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 27,
+      "li": 3,
+      "ti": 5,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 28,
+      "li": 3,
+      "ti": 6,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 29,
+      "li": 3,
+      "ti": 7,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 30,
+      "li": 3,
+      "ti": 8,
+      "n": 269492,
+      "properties": 213881
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 31,
+      "li": 3,
+      "ti": 9,
+      "n": 269490,
+      "properties": 213880
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 32,
+      "li": 3,
+      "ti": 10,
+      "n": 269444,
+      "properties": 213853
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 33,
+      "li": 3,
+      "ti": 11,
+      "n": 268983,
+      "properties": 213533
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 34,
+      "li": 3,
+      "ti": 12,
+      "n": 269490,
+      "properties": 213880
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 35,
+      "li": 3,
+      "ti": 13,
+      "n": 269487,
+      "properties": 213878
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 36,
+      "li": 3,
+      "ti": 14,
+      "n": 269439,
+      "properties": 213848
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 37,
+      "li": 3,
+      "ti": 15,
+      "n": 260607,
+      "properties": 207505
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 38,
+      "li": 4,
+      "ti": 1,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 39,
+      "li": 4,
+      "ti": 2,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 40,
+      "li": 4,
+      "ti": 3,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 41,
+      "li": 4,
+      "ti": 4,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 42,
+      "li": 4,
+      "ti": 5,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 43,
+      "li": 4,
+      "ti": 6,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 44,
+      "li": 4,
+      "ti": 7,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 45,
+      "li": 4,
+      "ti": 8,
+      "n": 268371,
+      "properties": 212760
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 46,
+      "li": 4,
+      "ti": 9,
+      "n": 268369,
+      "properties": 212759
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 47,
+      "li": 4,
+      "ti": 10,
+      "n": 268317,
+      "properties": 212726
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 48,
+      "li": 4,
+      "ti": 11,
+      "n": 267826,
+      "properties": 212382
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 49,
+      "li": 4,
+      "ti": 12,
+      "n": 268369,
+      "properties": 212759
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 50,
+      "li": 4,
+      "ti": 13,
+      "n": 268366,
+      "properties": 212757
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 51,
+      "li": 4,
+      "ti": 14,
+      "n": 268313,
+      "properties": 212723
+    },
+    {
+      "radius": 1000,
+      "market": "Rentals",
+      "cell": 52,
+      "li": 4,
+      "ti": 15,
+      "n": 259015,
+      "properties": 205997
+    }
+  ],
+  "validation": [
+    {
+      "radius": 250,
+      "original": false,
+      "models": 136,
+      "beta": 2.28277119429521e-12,
+      "conley": 3.61183305486179e-13,
+      "msoa": 2.98688157540639e-13,
+      "lsoa": 2.56704379975048e-13,
+      "robust": 6.82006534580282e-15,
+      "ss": 5.6399329650958e-13,
+      "mixed": 4.23993867793016e-09,
+      "eff": 2.85808177125091e-08,
+      "top": 0
+    },
+    {
+      "radius": 250,
+      "original": true,
+      "models": 208,
+      "beta": 1.30194466319011e-13,
+      "conley": 7.97519810608049e-11,
+      "msoa": 4.53669306982318e-11,
+      "lsoa": 3.44194586027191e-11,
+      "robust": 2.01963836279906e-12,
+      "ss": 7.0832228971085e-14,
+      "mixed": 1.15268894429477e-09,
+      "eff": 4.19516088534522e-09,
+      "top": 0
+    },
+    {
+      "radius": 500,
+      "original": false,
+      "models": 12,
+      "beta": 1.249629566491e-11,
+      "conley": 6.22644297232355e-14,
+      "msoa": 5.40140848714898e-14,
+      "lsoa": 9.41868111281607e-14,
+      "robust": 2.16697319810333e-14,
+      "ss": 2.56794585595799e-13,
+      "mixed": 6.80641987216291e-10,
+      "eff": 8.43659919702588e-10,
+      "top": 0
+    },
+    {
+      "radius": 1000,
+      "original": false,
+      "models": 12,
+      "beta": 9.97396609747625e-13,
+      "conley": 5.99780641818981e-15,
+      "msoa": 4.38624830900736e-15,
+      "lsoa": 2.54006884969904e-15,
+      "robust": 7.58182579219113e-16,
+      "ss": 1.69786407155925e-12,
+      "mixed": 2.77755096700361e-09,
+      "eff": 1.22808277991382e-08,
+      "top": 0
+    }
+  ],
+  "spatial_checks": 630
+}
