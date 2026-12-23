@@ -4,7 +4,7 @@
 #
 # Purpose: Estimate the effect of sewage spills on property values using
 #          repeat sales/rentals methodology following Palmquist (1982).
-#          Sample: Repeat sales/rentals within 250m of canonical Site Groups.
+#          Sample: Repeat sales/rentals within 1km of canonical Site Groups.
 #
 # Reference: Palmquist, R.B. (1982). "Measuring Environmental Effects on
 #            Property Values without Hedonic Regressions." Journal of Urban
@@ -33,12 +33,12 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-RAD <- 250L
+RAD <- 1000L
 BASE_YEAR <- 2021
 SPILL_WINDOW <- 4L  # Number of quarters for rolling spill window (set to 2 or 4)
 WARMUP_QUARTERS <- SPILL_WINDOW  # Quarters to drop due to rolling window
+WINDOW_WEEKS <- 13 * SPILL_WINDOW
 DEPRECIATION_RATE <- 0.01  # 1% annual depreciation rate (UK literature)
-CONLEY_CUTOFF <- 0.5  # Conley SE cutoff in km (500m)
 
 
 # ==============================================================================
@@ -131,7 +131,7 @@ repeat_rentals <- repeat_rental_ids |>
 cat(sprintf("  Found %d transactions from %d repeat-rental properties\n",
             nrow(repeat_rentals), n_distinct(repeat_rentals$repeat_id)))
 
-# 4.3 Link to nearby canonical Site Groups (250m) ------------------------------
+# 4.3 Link to nearby canonical Site Groups (1km) -------------------------------
 cat("Loading spill-house lookup...\n")
 
 spill_lookup <- import(
@@ -237,7 +237,7 @@ cat(sprintf("  Computed rolling exposure for %d Site Group-quarter observations\
 # 1.4 Join and aggregate to house-transaction level ----------------------------
 cat("Building panel dataset...\n")
 
-# First, filter repeat_sales to properties within 250m of any site
+# First, filter repeat_sales to properties within 1km of any site
 houses_near_sites <- repeat_sales |>
   semi_join(spill_lookup, by = "house_id")
 
@@ -266,7 +266,7 @@ cat(sprintf("  Final panel: %d transactions from %d properties\n",
 # 4.5 Build rental panel -------------------------------------------------------
 cat("Building rental panel dataset...\n")
 
-# Filter repeat_rentals to rentals within 250m of any site
+# Filter repeat_rentals to rentals within 1km of any site
 rentals_near_sites <- repeat_rentals |>
   semi_join(spill_rental_lookup, by = "rental_id")
 
@@ -339,8 +339,8 @@ repeat_pairs <- repeat_pairs |>
 
 repeat_pairs <- repeat_pairs |>
   mutate(
-    delta_spill_count = spill_count_roll - lag_spill_count_roll,
-    delta_spill_hrs = spill_hrs_roll - lag_spill_hrs_roll
+    delta_spill_count = (spill_count_roll - lag_spill_count_roll) / WINDOW_WEEKS,
+    delta_spill_hrs = (spill_hrs_roll - lag_spill_hrs_roll) / WINDOW_WEEKS
   ) |>
   filter(
     !is.na(r),
@@ -354,7 +354,7 @@ repeat_pairs <- repeat_pairs |>
 
 # Summary statistics
 cat("\nSummary of treatment variables (changes in spill exposure):\n")
-cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%d, max=%d\n",
+cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%.2f, max=%.2f\n",
             mean(repeat_pairs$delta_spill_count, na.rm = TRUE),
             sd(repeat_pairs$delta_spill_count, na.rm = TRUE),
             min(repeat_pairs$delta_spill_count, na.rm = TRUE),
@@ -406,8 +406,8 @@ repeat_rental_pairs <- repeat_rental_pairs |>
 # Compute first-differenced treatment
 repeat_rental_pairs <- repeat_rental_pairs |>
   mutate(
-    delta_spill_count = spill_count_roll - lag_spill_count_roll,
-    delta_spill_hrs = spill_hrs_roll - lag_spill_hrs_roll
+    delta_spill_count = (spill_count_roll - lag_spill_count_roll) / WINDOW_WEEKS,
+    delta_spill_hrs = (spill_hrs_roll - lag_spill_hrs_roll) / WINDOW_WEEKS
   ) |>
   filter(
     !is.na(r),
@@ -421,7 +421,7 @@ repeat_rental_pairs <- repeat_rental_pairs |>
 
 # Summary statistics for rentals
 cat("\nSummary of rental treatment variables (changes in spill exposure):\n")
-cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%d, max=%d\n",
+cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%.2f, max=%.2f\n",
             mean(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
             sd(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
             min(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
@@ -478,18 +478,17 @@ time_formula <- paste(time_vars, collapse = " + ")
 model_count <- fixest::feols(
   as.formula(paste("r ~ delta_spill_count +", time_formula)),
   data = repeat_pairs,
-  vcov = conley(cutoff = CONLEY_CUTOFF)
+  vcov = spatial_vcov()
 )
 
 # Model 2: Spill hours with BMN time dummies
 model_hrs <- fixest::feols(
   as.formula(paste("r ~ delta_spill_hrs +", time_formula)),
   data = repeat_pairs,
-  vcov = conley(cutoff = CONLEY_CUTOFF)
+  vcov = spatial_vcov()
 )
 
 cat("  Sales models estimated successfully\n")
-cat(sprintf("  Using Conley SEs with %.0fm cutoff\n", CONLEY_CUTOFF * 1000))
 
 # ==============================================================================
 # Construct BMN Time Dummies for Rentals
@@ -527,14 +526,14 @@ time_formula_rental <- paste(time_vars_rental, collapse = " + ")
 model_rent_count <- fixest::feols(
   as.formula(paste("r ~ delta_spill_count +", time_formula_rental)),
   data = repeat_rental_pairs,
-  vcov = conley(cutoff = CONLEY_CUTOFF)
+  vcov = spatial_vcov()
 )
 
 # Model 4: Rental spill hours with BMN time dummies
 model_rent_hrs <- fixest::feols(
   as.formula(paste("r ~ delta_spill_hrs +", time_formula_rental)),
   data = repeat_rental_pairs,
-  vcov = conley(cutoff = CONLEY_CUTOFF)
+  vcov = spatial_vcov()
 )
 
 cat("  Rental models estimated successfully\n")
@@ -546,8 +545,8 @@ cat("\nExporting regression table...\n")
 
 # Coefficient labels (dynamic based on SPILL_WINDOW)
 coef_labels <- c(
-  "delta_spill_count" = sprintf("$\\Delta$ Spill count (%dQ)", SPILL_WINDOW),
-  "delta_spill_hrs" = sprintf("$\\Delta$ Spill hours (%dQ)", SPILL_WINDOW)
+  "delta_spill_count" = sprintf("$\\Delta$ Spills per week (%dQ avg.)", SPILL_WINDOW),
+  "delta_spill_hrs" = sprintf("$\\Delta$ Spill hours per week (%dQ avg.)", SPILL_WINDOW)
 )
 
 # Goodness of fit map
@@ -569,7 +568,7 @@ attr(add_rows, "position") <- "coef_end"
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 250m of a storm overflow in England that have at least two transactions during 2021--2024 (sales) / 2021--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in total spill count (12/24 count) or the change in total spill hours recorded across all canonical Site Groups within 250m during the four quarters preceding each transaction. Site Group-quarters with incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remain missing and are excluded from the differenced samples. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. No additional covariates are included. Conley spatially robust standard errors with a 500m cutoff are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all canonical Site Groups within 1km during the four quarters preceding each transaction. Site Group-quarters with incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remain missing and are excluded from the differenced samples. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Structure models into panels (like hedonic_daily_avg.R)

@@ -33,6 +33,7 @@
 YEAR_START <- 2021L
 YEAR_END_SALES <- 2024L
 YEAR_END_RENTALS <- 2023L
+WEEKS_PER_YEAR <- 52
 
 
 # ==============================================================================
@@ -101,7 +102,9 @@ dat_sales_start <- dat_sales_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions
+    n_transactions_start = n_transactions,
+    latitude,
+    longitude
   )
 
 dat_sales_end <- dat_sales_grid |>
@@ -119,8 +122,8 @@ dat_sales_diff <- dat_sales_start |>
   dplyr::inner_join(dat_sales_end, by = "grid_cell_id") |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
-    delta_spill_count = mean_spill_count_end - mean_spill_count_start,
-    delta_spill_hrs = mean_spill_hrs_end - mean_spill_hrs_start,
+    delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
     total_transactions = n_transactions_start + n_transactions_end
   ) |>
   # Keep only cells with valid price observations in both years
@@ -149,7 +152,9 @@ dat_rental_start <- dat_rental_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions
+    n_transactions_start = n_transactions,
+    latitude,
+    longitude
   )
 
 dat_rental_end <- dat_rental_grid |>
@@ -167,8 +172,8 @@ dat_rental_diff <- dat_rental_start |>
   dplyr::inner_join(dat_rental_end, by = "grid_cell_id") |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
-    delta_spill_count = mean_spill_count_end - mean_spill_count_start,
-    delta_spill_hrs = mean_spill_hrs_end - mean_spill_hrs_start,
+    delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
     total_transactions = n_transactions_start + n_transactions_end
   ) |>
   # Keep only cells with valid price observations in both years
@@ -266,26 +271,26 @@ cat("=" |> rep(60) |> paste(collapse = ""), "\n")
 model_sales_count <- fixest::feols(
   delta_log_price ~ delta_spill_count,
   data = dat_sales_diff,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 model_sales_hrs <- fixest::feols(
   delta_log_price ~ delta_spill_hrs,
   data = dat_sales_diff,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 # Rental Models
 model_rental_count <- fixest::feols(
   delta_log_price ~ delta_spill_count,
   data = dat_rental_diff,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 model_rental_hrs <- fixest::feols(
   delta_log_price ~ delta_spill_hrs,
   data = dat_rental_diff,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 cat("  Models estimated successfully.\n")
@@ -299,8 +304,8 @@ cat("\nExporting LaTeX table...\n")
 # Coefficient labels
 coef_labels <- c(
   "(Intercept)" = "Constant",
-  "delta_spill_count" = "$\\Delta$ Spill count",
-  "delta_spill_hrs" = "$\\Delta$ Spill hours"
+  "delta_spill_count" = "$\\Delta$ Spills per week (avg.)",
+  "delta_spill_hrs" = "$\\Delta$ Spill hours per week (avg.)"
 )
 
 # Goodness of fit map
@@ -324,7 +329,7 @@ panels <- list(
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) contain at least one property located within 250m of a storm overflow in either endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 250m of each transacted property, averaging these property-level totals within the grid cell, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. Heteroskedasticity-robust standard errors are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) contain at least one property located within 1km of a storm overflow in either endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table

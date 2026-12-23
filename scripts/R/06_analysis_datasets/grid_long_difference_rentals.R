@@ -25,7 +25,8 @@ initialise_environment <- function() {
     "here",
     "logger",
     "glue",
-    "lubridate"
+    "lubridate",
+    "sf"
   )
 
   invisible(sapply(required_packages, function(pkg) {
@@ -77,7 +78,7 @@ CONFIG <- list(
 
   # Parameters
   grid_size = 250L,
-  spill_radius = 250L,
+  spill_radius = 1000L,
   years = 2021L:2023L,
 
   # England bounding box (CRS 27700)
@@ -389,6 +390,11 @@ finalize_dataset <- function(cell_year) {
   # Add fixed centroids (SW corner + half grid size)
   cell_year[, centroid_easting := cell_easting + CONFIG$grid_size / 2]
   cell_year[, centroid_northing := cell_northing + CONFIG$grid_size / 2]
+  centroids <- sf::sf_project(
+    from = "EPSG:27700", to = "EPSG:4326",
+    pts = as.matrix(cell_year[, .(centroid_easting, centroid_northing)])
+  )
+  cell_year[, `:=`(longitude = centroids[, 1], latitude = centroids[, 2])]
 
   # Handle NaN from mean() when all values are NA
   cell_year[is.nan(mean_spill_count), mean_spill_count := NA_real_]
@@ -397,7 +403,7 @@ finalize_dataset <- function(cell_year) {
   # Reorder columns
   setcolorder(cell_year, c(
     "grid_cell_id", "year",
-    "centroid_easting", "centroid_northing",
+    "centroid_easting", "centroid_northing", "longitude", "latitude",
     "mean_log_price", "median_log_price", "sd_log_price",
     "mean_spill_count", "mean_spill_hrs",
     "n_transactions", "n_exposed_transactions",

@@ -102,7 +102,9 @@ dat_sales_start <- dat_sales_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions
+    n_transactions_start = n_transactions,
+    latitude,
+    longitude
   )
 
 dat_sales_end <- dat_sales_grid |>
@@ -152,7 +154,9 @@ dat_rental_start <- dat_rental_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions
+    n_transactions_start = n_transactions,
+    latitude,
+    longitude
   )
 
 dat_rental_end <- dat_rental_grid |>
@@ -264,14 +268,14 @@ model_sales_count <- fixest::feols(
   delta_log_price ~ delta_spill_count,
   data = dat_sales_diff,
   weights = ~total_transactions,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 model_sales_hrs <- fixest::feols(
   delta_log_price ~ delta_spill_hrs,
   data = dat_sales_diff,
   weights = ~total_transactions,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 # Rental Models (Weighted)
@@ -279,14 +283,14 @@ model_rental_count <- fixest::feols(
   delta_log_price ~ delta_spill_count,
   data = dat_rental_diff,
   weights = ~total_transactions,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 model_rental_hrs <- fixest::feols(
   delta_log_price ~ delta_spill_hrs,
   data = dat_rental_diff,
   weights = ~total_transactions,
-  vcov = "hetero"
+  vcov = spatial_vcov()
 )
 
 cat("  Models estimated successfully.\n")
@@ -325,7 +329,7 @@ panels <- list(
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England between 2021 and 2023. The dependent variable is the change in mean log transaction price (columns 1--2) or mean log weekly asking rent (columns 3--4) at the grid-cell level. Observations are aggregated to 250m $\\\\times$ 250m grid cells; for each cell, spill exposure is calculated by first summing annual spill counts or hours across all storm overflows within 250m of each transacted property, then averaging these property-level totals within the cell. $\\\\Delta$ Spill count measures the change in the number of spill events; $\\\\Delta$ Spill hours measures the change in total spill duration. The sample includes only grid cells within 250m of at least one storm overflow in either 2021 or 2023 that also have property transactions in both years. Regressions are weighted by the total number of transactions in each grid cell (2021 + 2023). Heteroskedasticity robust standard errors are reported in parentheses. *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England between 2021 and 2023. The dependent variable is the change in mean log transaction price (columns 1--2) or mean log weekly asking rent (columns 3--4) at the grid-cell level. Observations are aggregated to 250m $\\\\times$ 250m grid cells; for each cell, spill exposure is calculated by first summing annual spill counts or hours across all storm overflows within 1km of each transacted property, then averaging these property-level totals within the cell. $\\\\Delta$ Spill count measures the change in the number of spill events; $\\\\Delta$ Spill hours measures the change in total spill duration. The sample includes only grid cells within 1km of at least one storm overflow in either 2021 or 2023 that also have property transactions in both years. Regressions are weighted by the total number of transactions in each grid cell (2021 + 2023). ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
