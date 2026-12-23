@@ -89,10 +89,10 @@ load_repeat <- function(market, radius, env) {
   panel <- env$attention_repeat_panel_env
   comparison <- list(near_min = 0L, near_max = radius, far_min = 1000L, far_max = 2000L)
   # Prune after selecting bands; allow_adjacent permits the zero-donut 0-1,000 m vs. 1,000-2,000 m
-  # comparison alongside 250 m and 500 m. Published sample counts apply only at 500 m.
+  # comparison alongside 250 m and 500 m. Published sample counts apply only at 1,000 m.
   d <- env$load_attention_repeat_panel(market, comparison, allow_adjacent = TRUE)
   d <- if (market == "sales") env$build_recent_sales_sample(d) else env$prune_attention_repeat_sample(d)
-  if (radius == 500L) {
+  if (radius == 1000L) {
     env$check_attention_repeat_sample(d, if (market == "sales") "sales_recent" else "rentals")
   }
   peak <- panel$date_year_quarter(env$CONFIG$peak_month)

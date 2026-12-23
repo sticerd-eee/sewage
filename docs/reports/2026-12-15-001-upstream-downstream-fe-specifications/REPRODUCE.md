@@ -8,11 +8,11 @@ runs with and without property characteristics. The seven grids contain
 per specification.
 
 The tables show the first row without property or time controls and every
-other row with property controls. Blue outlines and numbers mark the six
+other row with property controls. Blue outlines and numbers mark the five
 specifications for the presentation slides, in slide order: no controls,
-property controls, then property controls with MSOA effects alone, with year
-effects, with district × year effects and with district × year-quarter
-effects. The exposure window switch replaces exposure since January 2021
+property controls, then property controls and MSOA effects with a linear
+trend, with a linear trend and calendar-quarter effects, and with year
+effects. Shading marks the last, the headline specification. The exposure window switch replaces exposure since January 2021
 with exposure over the 365 days before transactions from 2022 onward.
 
 ## Rebuild
@@ -84,7 +84,7 @@ empty directions and bins.
 The difference is upstream minus downstream from the same model. Each variance
 uses the full covariance matrix, including the cross term. Tests use the
 method-specific t degrees of freedom. The default is Conley with a fixed 1 km
-cutoff in every section. Select HC1 to match the weighted slide. Daggers flag
+cutoff in every section, as on the slides. Daggers flag
 the 48 models where fixest adjusted a non-positive-definite Conley matrix on
 the reference run. They appear only when Conley is selected.
 
@@ -104,5 +104,5 @@ count towards neither sign. Without spatial effects this share is 100%.
 
 ## Validation
 
-The reference run matched the 12 slide columns and their difference tables
+The reference run matched the 12 columns of the slide tables at the time and their difference tables
 for nearest at all three distances, weighted at 1000 m and all four bins.

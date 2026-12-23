@@ -95,10 +95,9 @@ load_sample <- function(market, rad, panel, spec, controls) {
     col_select = dplyr::all_of(cols)
   )
   articles <- panel$load_quarterly_articles_data(
-    panel$CONFIG$articles, origin = as.Date("2021-01-01"), end = as.Date("2024-12-01")
+    panel$CONFIG$articles, origin = as.Date("1989-03-01"), end = as.Date("2024-12-01")
   )
-  # One-quarter lag from the Jan 2021 origin leaves 15 quarters (2021 Q2 - 2024 Q4).
-  stopifnot(identical(as.integer(articles$qtr_id), 2:16))
+  stopifnot(all(1:16 %in% articles$qtr_id))
 
   last_month <- if (sales) 48L else 36L
   d <- exposure |>

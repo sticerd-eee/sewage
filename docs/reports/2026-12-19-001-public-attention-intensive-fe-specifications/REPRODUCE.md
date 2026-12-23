@@ -51,9 +51,9 @@ transactions. The loop runs them sequentially to limit peak memory.
   unknown exposure, including incomplete annual reporting. Changing radius
   changes both the sample and the overflows contributing to exposure.
 - Use the quarterly article helper on `lexis_nexis/monthly_search_hits.parquet`.
-  Sum UK articles from January 2021 through the previous quarter, treating
-  absent months as zero, then take the natural log. The first usable
-  transaction quarter is 2021 Q2. Sales end in 2024 Q4 and rentals in 2023 Q4.
+  Sum UK articles from March 1989 through the previous quarter, treating
+  absent months as zero, then take the natural log. Transactions start in
+  2021 Q1. Sales end in 2024 Q4 and rentals in 2023 Q4.
 - Link transactions via `repeated_transactions/repeated_<market>.parquet`.
   Each unmapped transaction counts as a separate property across properties.
   For the within-property analysis, require a mapped group with consistent
@@ -80,8 +80,11 @@ removal are shown below. Repeat counts follow eligibility and pruning.
 ## Reading the grids
 
 The page starts at 1,000 m with Conley standard errors. Numbered outlines
-mark the original table’s five
-columns per market. The checkbox exposes the additional time specifications
+mark the five specifications per market for the presentation slides. Across
+properties these are no controls, property controls, then property controls and
+MSOA effects with a linear trend, with a linear trend and calendar-quarter
+effects, and with year effects. Shading marks the last, the headline
+specification. The checkbox exposes the additional time specifications
 without property controls. Controls stay synchronized across sections.
 
 - Both designs include the spill level, which can vary within a property.

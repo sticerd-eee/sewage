@@ -141,7 +141,7 @@ All exposure datasets publish these averages under the same column names: `spill
 Average Daily Spill Exposure multiplied by seven, used as the principal reporting scale in the project's analyses.
 
 ### Fixed-Window Spill Exposure
-An Average Weekly Spill Exposure measured over a window of fixed length that ends on the transaction date, twelve months in the hedonic robustness check. It contrasts with the prior-to-transaction exposure, whose window opens in January 2021 and so lengthens with the transaction date. The window is at most twelve months long. Transactions in 2021 have a shorter one, because spill records start in January 2021, so their exposure covers the time since then.
+An Average Weekly Spill Exposure measured over a window of fixed length that ends on the transaction date, twelve months in the hedonic robustness check. It contrasts with the prior-to-transaction exposure, whose window opens in January 2021 and so lengthens with the transaction date. The sample starts with transactions in 2022, because spill records start in January 2021, so every transaction has a full twelve-month window.
 
 ### Inverse-Distance-Weighted Spill Exposure
 The sum, over the overflows within a property's Near-Overflow Radius, of each overflow's Average Weekly Spill Exposure divided by its straight-line distance to the property in units of 100 m. The sum is unnormalised rather than a weighted mean, so two overflows at a given distance contribute twice the exposure of one. Directional Spill Exposure's inverse-river-distance-weighted variant is the along-river analogue of this measure.
@@ -171,9 +171,15 @@ The effect of sewage-spill *intensity* — a continuous exposure measure such as
 The effect of *proximity itself* — being near versus far from an overflow — on property values, and how the near-versus-far price gap responds to public attention. Contrasts with the Intensive Margin, which varies realized spill intensity rather than proximity.
 
 ### Property-Level Inference
-The single standard-error convention for every estimate on individual transactions with coordinates: the hedonic cross-sections (continuous, bins, inverse-distance-weighted, salience, radius robustness), upstream/downstream, long differences, repeat sales, and the public-attention difference-in-differences, event-study, windowed-article, lagged-attention and salience tables, together with the confidence bands in their coefficient plots. So far only the hedonic and public-attention estimates use it; upstream/downstream, long differences and repeat sales still report their earlier standard errors until they are switched. It is Conley spatial standard errors with a 1 km distance cutoff and fixest's uniform kernel, under which every pair of transactions within 1 km gets full weight and pairs farther apart are treated as independent. It allows correlation among properties that share overflows and local shocks, which fades with distance rather than stopping at an administrative boundary. Because the dependence comes from geography, not from the regressor, the same convention applies regardless of how exposure is measured. The public-attention regressions are estimated on the same transactions as the hedonic cross-sections, so the house-to-overflow dependence is the same; adding an interaction with a time-varying attention measure does not change the estimator, and time fixed effects absorb shocks common to all properties.
+The single standard-error convention for every estimate on individual transactions with coordinates: the hedonic cross-sections (continuous, bins, inverse-distance-weighted, salience, radius robustness), upstream/downstream, long differences, repeat sales, and the public-attention difference-in-differences, event-study, windowed-article, lagged-attention, and salience tables, together with the confidence bands in their coefficient plots. It is Conley spatial standard errors with a 1 km distance cutoff and fixest's uniform kernel, under which every pair of transactions within 1 km gets full weight and pairs farther apart are treated as independent. It allows correlation among properties that share overflows and local shocks, which fades with distance rather than stopping at an administrative boundary. Because the dependence comes from geography, not from the regressor, the same convention applies regardless of how exposure is measured. The public-attention regressions are estimated on the same transactions as the hedonic cross-sections, so the house-to-overflow dependence is the same; adding an interaction with a time-varying attention measure does not change the estimator, and time fixed effects absorb shocks common to all properties.
 
 Exceptions: the dry-spill logit is a site-day model, not a transaction model, and clusters by overflow site (`site_id`). LSOA clustering, the earlier convention for the difference-in-differences tables, is now a comparison estimator only, not a primary one.
+
+### Main-Table Columns
+The five columns shared by the reduced-form regression tables: no controls; property controls; property controls with MSOA effects and a Common Linear Trend; the same with Calendar Quarter effects added; and property controls with MSOA and year effects. The fifth column is the headline specification quoted in the text. Each main results table has two companions. The LSOA click-through repeats the five columns with LSOA in place of MSOA effects. The district-by-year click-through sets the headline column beside district-by-year and Calendar Quarter effects. Within-property tables drop the columns that property fixed effects absorb.
+
+### Common Linear Trend
+One slope in transaction time shared by every property, measured in years and moving by quarter. It stands in for year effects in the third and fourth Main-Table Columns. Contrasts with the Near–Far Trend.
 
 ## Repeat-Transactions Area
 
@@ -237,6 +243,9 @@ The natural log of the cumulative UK Media Article Count for LexisNexis search 1
 
 ### Attention Event Indicators
 Two indicators marking year-quarters after discrete public-attention events, used in the long-run repeat-property regression: one switches on from 2021 Q1, the year-quarter containing March 2021, and the other from 2022 Q3, the year-quarter containing August 2022. Each enters its own regression as an alternative to the Cumulative Article Stock, dating the shift in Public Attention to a single event rather than tracing it continuously.
+
+### Near–Far Trend
+A separate slope in transaction time for properties in the near band, written Near × trend in the tables. It lets the near–far price gap drift linearly, so that the interaction of Near with Public Attention does not pick up a gap that was widening anyway. Contrasts with the Common Linear Trend, which every property shares.
 
 ### Year-Quarter
 A dated quarter, such as 2022 Q3. A year-quarter fixed effect is one effect for each dated quarter.
