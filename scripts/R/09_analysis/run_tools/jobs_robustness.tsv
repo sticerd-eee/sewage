@@ -1,0 +1,7 @@
+# name	script	mode	phase	mem_gb
+# mem_gb is the highest peak memory measured up to 2026-12-23 plus 15 per cent. run_parallel.py prints each job's peak, so update it when a script changes.
+# The long-difference scripts have not been measured and carry a generous weight.
+# mode: toplevel runs the script as it is sourced.
+repeat_sales	scripts/R/09_analysis/03_repeat_sales/repeat_sales.R	toplevel	1	26
+longdiff_unweighted_all	scripts/R/09_analysis/04_long_difference/longdiff_unweighted_all.R	toplevel	1	8
+longdiff_unweighted_exposed	scripts/R/09_analysis/04_long_difference/longdiff_unweighted_exposed.R	toplevel	1	8

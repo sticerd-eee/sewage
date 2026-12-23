@@ -30,7 +30,6 @@ scripts/R/09_analysis/01_descriptive/edm_commission_cumulative.R,active_canonica
 scripts/R/09_analysis/01_descriptive/edm_commission_timeline.R,active_canonical,U6,Commission figure counts Canonical Spill Sites
 scripts/R/09_analysis/01_descriptive/population_exposure.R,active_site_group,U5,Exposure buffers use one point per Site Group
 scripts/R/09_analysis/01_descriptive/spill_map_support_stats.R,active_site_group,U5,Map support uses one point per Site Group
-scripts/R/09_analysis/01_descriptive/spill_maps.R,active_site_group,U5,Map joins group aggregates to Site Group points
 scripts/R/09_analysis/01_descriptive/spill_maps_inset.R,active_site_group,U5,Inset map joins group aggregates to Site Group points
 scripts/R/09_analysis/07_dry_spills/dry_spill_method_figure.R,active_site_group,U5,Target Site Group resolves to one representative point
 scripts/R/testing/annual_return_treatment_asset_by_site_year.qmd,active_canonical,U5,Notebook reports Canonical Spill Site counts
