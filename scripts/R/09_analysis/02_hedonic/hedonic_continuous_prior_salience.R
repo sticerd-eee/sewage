@@ -2,7 +2,7 @@
 # Baseline Hedonic by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal
+# Purpose: Estimate the selected paper specification for All Bathing, All Coastal,
 #          and All Inland, separately for sales and rentals. These groups overlap.
 #
 # Inputs:
@@ -30,6 +30,7 @@ source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 
@@ -38,6 +39,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 # ==============================================================================
 
 CONFIG <- list(
+  radius = 1000L,
   coast_rule_m = 2000L,
   output_prefix = "hedonic_count_continuous_prior_salience_groups",
   title = "Baseline Hedonic by Salience Group",
@@ -72,10 +74,12 @@ prepare_salience_hedonic <- function(transactions, exposure, market = c("sales",
     c("property_type", "bedrooms", "bathrooms")
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "lsoa", "latitude", "longitude", controls))) |>
+    dplyr::select(dplyr::all_of(c(
+      id_col, price_col, "region", "month_id", "lsoa", "msoa", "latitude", "longitude", controls
+    ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   exposure |>
-    dplyr::filter(.data$radius == 250L, .data$n_spill_sites > 0L) |>
+    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
     dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg", "spill_hrs_weekly_avg"))) |>
     dplyr::collect() |>
     dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
@@ -87,8 +91,10 @@ prepare_salience_hedonic <- function(transactions, exposure, market = c("sales",
       dplyr::all_of(c("spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", controls)),
       ~ !is.na(.x)
     )) |>
+    add_district_year() |>
     dplyr::mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
+      trend = .data$year + (.data$quarter - 1) / 4,
+      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
       dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
     )
 }
@@ -114,9 +120,9 @@ prepare_analysis_data <- function(market, characteristics) {
 
 fit_salience_hedonic <- function(data, market = c("sales", "rentals")) {
   market <- match.arg(market)
-  formula <- if (market == "sales") {
-    log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa
-  } else log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa
+  controls <- if (market == "sales") "property_type + old_new + duration" else
+    "property_type + bedrooms + bathrooms"
+  formula <- spec_formulas("log_price", "spill_count_weekly_avg", controls)[[HEADLINE_COLUMN]]
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   term <- "spill_count_weekly_avg"
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
@@ -155,7 +161,7 @@ export_table <- function(result) {
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between sewage spill exposure ",
     "and property values, estimated separately within each salience group. The sample ",
-    "includes all properties within 250m of a storm overflow in England, excluding Greater ",
+    "includes all properties within ", CONFIG$radius, "m of a storm overflow in England, excluding Greater ",
     "London, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are ",
     "available). Properties are excluded where any overflow within the radius has an ",
     "incomplete spill record over the exposure window, since measured spill exposure would ",
@@ -164,7 +170,7 @@ export_table <- function(result) {
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
-    "recorded across all overflows within 250m from January 2021 to the transaction date. ",
+    "recorded across all overflows within ", CONFIG$radius, "m from January 2021 to the transaction date. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",
