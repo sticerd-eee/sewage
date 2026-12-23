@@ -6,11 +6,10 @@
 #          continuous weekly average measures (spill count and hours) summed by
 #          direction and along-river distance bin (0-50m, 50-100m, 100-150m,
 #          150-250m), with all eight terms in one regression. Panel A: Sales
-#          (log house prices), Panel B: Rentals (log rental prices). Each panel
-#          includes OLS, Controls, MSOA FE, MSOA FE + Controls, LSOA FE, and
-#          LSOA FE + Controls. For each coefficient table, a second table
-#          reports t-tests that the upstream and downstream coefficients are
-#          equal in each bin, with a joint F-test across the four bins.
+#          (log house prices), Panel B: Rentals (log rental prices). For each
+#          main coefficient table, a second table reports t-tests that the
+#          upstream and downstream coefficients are equal in each bin, with a
+#          joint F-test across the four bins.
 #
 # Author: Alina Zeltikova
 # Date: 2026-10-06
@@ -25,6 +24,8 @@
 #
 # Outputs:
 #   - output/tables/ud_full_bins_count_250m.tex
+#   - output/tables/ud_full_bins_count_250m_lsoa.tex
+#   - output/tables/ud_full_bins_count_250m_district_year.tex
 #   - output/tables/ud_full_bins_count_250m_ttest.tex
 #   - output/tables/ud_full_bins_hrs_250m.tex
 #   - output/tables/ud_full_bins_hrs_250m_ttest.tex
@@ -40,6 +41,14 @@ LATERAL_DIST <- 250L
 RIVER_DIST   <- 250L
 BIN_BREAKS   <- c(0, 50, 100, 150, RIVER_DIST)
 BIN_LABELS   <- c("b0_50", "b50_100", "b100_150", "b150_250")
+
+# Layouts of the spill-count tables, with the file-name and title suffix of each
+COUNT_LAYOUT_FILES  <- c(main = "", lsoa = "_lsoa", district_year = "_district_year")
+COUNT_LAYOUT_TITLES <- c(
+  main = "",
+  lsoa = ": LSOA Fixed Effects",
+  district_year = ": District-by-Year Fixed Effects"
+)
 
 
 # ==============================================================================
@@ -70,6 +79,7 @@ install_if_missing(required_packages)
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 # Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
@@ -88,6 +98,35 @@ make_longtblr <- function(latex_str) {
   latex_str <- sub("\\\\begin\\{table\\}(\\[H\\])?\\n\\\\centering\\n", "", latex_str)
   latex_str <- sub("\\n\\\\end\\{table\\}", "", latex_str)
   gsub("talltblr", "longtblr", latex_str)
+}
+
+# Model and Table Helpers ------------------------------------------------------
+# Sales and rental models for one exposure, one per column of the layout
+estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
+  sales_models <- purrr::map(
+    spec_formulas("log_price", rhs, "property_type + old_new + duration", layout),
+    function(fml) fixest::feols(fml, data = dat_sales, vcov = spatial_vcov())
+  )
+  rental_models <- purrr::map(
+    spec_formulas("log_price", rhs, "property_type + bedrooms + bathrooms", layout),
+    function(fml) fixest::feols(fml, data = dat_rentals, vcov = spatial_vcov())
+  )
+  column_labels <- paste0("(", seq_len(2 * length(sales_models)), ")")
+  list(
+    "House Sales" = purrr::set_names(sales_models, head(column_labels, length(sales_models))),
+    "House Rentals" = purrr::set_names(rental_models, tail(column_labels, length(rental_models)))
+  )
+}
+
+# Footer rows: the cells of each row in `rows`, a single value filling every
+# column, above the rows naming each column's specification
+footer_rows <- function(rows, layout = "main") {
+  spec_rows <- spec_add_rows(layout)
+  cells <- do.call(rbind, lapply(rows, rep_len, length.out = ncol(spec_rows) - 1L))
+  colnames(cells) <- names(spec_rows)[-1]
+  tibble::as_tibble(cells) |>
+    tibble::add_column(term = names(rows), .before = 1L) |>
+    dplyr::bind_rows(spec_rows)
 }
 
 
@@ -237,7 +276,9 @@ dat_sales_clean <- dat_sales_pairs |>
     !is.na(old_new),
     !is.na(duration)
   ) |>
+  add_district_year() |>
   mutate(
+    trend = year + (quarter - 1) / 4,
     lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
     msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type),
@@ -331,7 +372,9 @@ dat_rental_clean <- dat_rental_pairs |>
     !is.na(bedrooms),
     !is.na(bathrooms)
   ) |>
+  add_district_year() |>
   mutate(
+    trend = year + (quarter - 1) / 4,
     lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
     msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type)
@@ -345,78 +388,14 @@ cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 # ==============================================================================
 cat("Estimating spill count models...\n")
 
-# Sales Models
-model_sales_count_1 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_1b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + old_new + duration,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_2 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_2b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_3 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + old_new + duration | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_3b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + old_new + duration | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-# Rental Models
-model_rentals_count_1 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_count_1b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + bedrooms + bathrooms,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_count_2 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_count_2b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_count_3 <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + bedrooms + bathrooms | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_count_3b <- fixest::feols(
-  log_price ~ up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250 + property_type + bedrooms + bathrooms | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
+models_count <- purrr::map(
+  purrr::set_names(names(COUNT_LAYOUT_FILES)),
+  function(layout) {
+    estimate_panels(
+      "up_count_0_50 + up_count_50_100 + up_count_100_150 + up_count_150_250 + down_count_0_50 + down_count_50_100 + down_count_100_150 + down_count_150_250",
+      dat_sales_clean, dat_rental_clean, layout
+    )
+  }
 )
 
 
@@ -425,85 +404,16 @@ model_rentals_count_3b <- fixest::feols(
 # ==============================================================================
 cat("Estimating spill hrs models...\n")
 
-# Sales Models
-model_sales_hrs_1 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_1b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + old_new + duration,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_2 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_2b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_3 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + old_new + duration | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_3b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + old_new + duration | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-# Rental Models
-model_rentals_hrs_1 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_hrs_1b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + bedrooms + bathrooms,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_hrs_2 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_hrs_2b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_hrs_3 <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + bedrooms + bathrooms | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rentals_hrs_3b <- fixest::feols(
-  log_price ~ up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250 + property_type + bedrooms + bathrooms | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
+models_hrs <- estimate_panels(
+  "up_hrs_0_50 + up_hrs_50_100 + up_hrs_100_150 + up_hrs_150_250 + down_hrs_0_50 + down_hrs_50_100 + down_hrs_100_150 + down_hrs_150_250",
+  dat_sales_clean, dat_rental_clean
 )
 
 
 # ==============================================================================
 # Export Tables: Spill Count Weekly Average
 # ==============================================================================
-cat("Exporting spill count table...\n")
+cat("Exporting spill count tables...\n")
 
 # Coefficient labels
 coef_labels <- c(
@@ -525,67 +435,49 @@ gof_map <- tibble::tribble(
   "adj.r.squared", "Adj. R-squared",    3
 )
 
-# Combined models for joint table
-panels <- list(
-  "House Sales" = list(
-    "(1)" = model_sales_count_1,
-    "(2)" = model_sales_count_1b,
-    "(3)" = model_sales_count_2b,
-    "(4)" = model_sales_count_3b,
-    "(5)" = model_sales_count_2,
-    "(6)" = model_sales_count_3
-  ),
-  "House Rentals" = list(
-    "(7)" = model_rentals_count_1,
-    "(8)" = model_rentals_count_1b,
-    "(9)" = model_rentals_count_2b,
-    "(10)" = model_rentals_count_3b,
-    "(11)" = model_rentals_count_2,
-    "(12)" = model_rentals_count_3
+for (layout in names(COUNT_LAYOUT_FILES)) {
+  panels <- models_count[[layout]]
+  n_columns <- length(panels[[1]])
+
+  # Add rows for fixed effects and controls; the district-year columns report no
+  # constant
+  add_rows <- footer_rows(list("Spills per week (avg.)" = ""), layout)
+  heading_row <- if (layout == "district_year") 1 else 3
+  attr(add_rows, "position") <- c(heading_row, heading_row + 16 + seq_len(nrow(add_rows) - 1))
+
+  # Notes
+  custom_notes <- paste0(
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available), with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
-)
 
-# Add rows for fixed effects and controls
-add_rows <- tibble::tribble(
-  ~term                         , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)` , ~`(11)` , ~`(12)`,
-  "Spills per week (avg.)"      , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""    ,
-  "Property controls"           , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes" ,
-  "Location FE"                 , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA"
-)
-attr(add_rows, "position") <- c(3, 20, 21)
+  # Export table
+  table_latex <- modelsummary::modelsummary(
+    panels,
+    shape = "cbind",
+    output = "latex",
+    estimate = "{estimate}{stars}",
+    statistic = "({std.error})",
+    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
+    fmt = fmt_table,
+    coef_map = coef_labels,
+    gof_map = gof_map,
+    add_rows = add_rows,
+    notes = " ",
+    escape = FALSE,
+    title = paste0("Effect of Sewage Spills (Count) on Property Values by Direction and River Distance Bin", COUNT_LAYOUT_TITLES[[layout]])
+  )
 
-# Notes
-custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available), with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
-)
+  table_latex <- fit_tblr_latex(
+    table_latex,
+    label = paste0("tbl:ud-full-bins-count-", RAD, "m", gsub("_", "-", COUNT_LAYOUT_FILES[[layout]])),
+    notes = custom_notes
+  )
+  table_latex <- make_longtblr(table_latex)
 
-# Export table
-table_latex <- modelsummary::modelsummary(
-  panels,
-  shape = "cbind",
-  output = "latex",
-  estimate = "{estimate}{stars}",
-  statistic = "({std.error})",
-  stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-  fmt = fmt_table,
-  coef_map = coef_labels,
-  gof_map = gof_map,
-  add_rows = add_rows,
-  notes = " ",
-  escape = FALSE,
-  title = "Effect of Sewage Spills (Count) on Property Values by Direction and River Distance Bin"
-)
-
-table_latex <- fit_tblr_latex(
-  table_latex,
-  label = paste0("tbl:ud-full-bins-count-", RAD, "m"),
-  notes = custom_notes
-)
-table_latex <- make_longtblr(table_latex)
-
-output_path <- file.path(output_dir, paste0("ud_full_bins_count_", RAD, "m.tex"))
-writeLines(table_latex, output_path)
-record_export(output_path)
+  output_path <- file.path(output_dir, paste0("ud_full_bins_count_", RAD, "m", COUNT_LAYOUT_FILES[[layout]], ".tex"))
+  writeLines(table_latex, output_path)
+  record_export(output_path)
+}
 
 
 # ==============================================================================
@@ -602,23 +494,9 @@ null_hypotheses <- c(
 )
 
 # Combined t-tests for joint table
-panels <- list(
-  "House Sales" = list(
-    "(1)" = marginaleffects::hypotheses(model_sales_count_1, hypothesis = null_hypotheses),
-    "(2)" = marginaleffects::hypotheses(model_sales_count_1b, hypothesis = null_hypotheses),
-    "(3)" = marginaleffects::hypotheses(model_sales_count_2b, hypothesis = null_hypotheses),
-    "(4)" = marginaleffects::hypotheses(model_sales_count_3b, hypothesis = null_hypotheses),
-    "(5)" = marginaleffects::hypotheses(model_sales_count_2, hypothesis = null_hypotheses),
-    "(6)" = marginaleffects::hypotheses(model_sales_count_3, hypothesis = null_hypotheses)
-  ),
-  "House Rentals" = list(
-    "(7)" = marginaleffects::hypotheses(model_rentals_count_1, hypothesis = null_hypotheses),
-    "(8)" = marginaleffects::hypotheses(model_rentals_count_1b, hypothesis = null_hypotheses),
-    "(9)" = marginaleffects::hypotheses(model_rentals_count_2b, hypothesis = null_hypotheses),
-    "(10)" = marginaleffects::hypotheses(model_rentals_count_3b, hypothesis = null_hypotheses),
-    "(11)" = marginaleffects::hypotheses(model_rentals_count_2, hypothesis = null_hypotheses),
-    "(12)" = marginaleffects::hypotheses(model_rentals_count_3, hypothesis = null_hypotheses)
-  )
+panels <- purrr::map_depth(
+  models_count$main, 2,
+  function(model) marginaleffects::hypotheses(model, hypothesis = null_hypotheses)
 )
 
 # Joint F-test that all four differences are zero; below 0.001 shown as <0.001
@@ -646,19 +524,16 @@ gof_map_ttest <- tibble::tribble(
   "nobs" , "Observations" ,    0
 )
 
-# Add rows for the joint test, fixed effects and controls
-add_rows <- tibble::tribble(
-  ~term                                             , ~`(1)`           , ~`(2)`           , ~`(3)`           , ~`(4)`           , ~`(5)`           , ~`(6)`           , ~`(7)`           , ~`(8)`           , ~`(9)`           , ~`(10)`           , ~`(11)`           , ~`(12)`          ,
-  "Upstream $-$ downstream, spills per week (avg.)" , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""                , ""                , ""               ,
-  "Joint test, all four bins ($p$-value)"           , joint_p_cells[1] , joint_p_cells[2] , joint_p_cells[3] , joint_p_cells[4] , joint_p_cells[5] , joint_p_cells[6] , joint_p_cells[7] , joint_p_cells[8] , joint_p_cells[9] , joint_p_cells[10] , joint_p_cells[11] , joint_p_cells[12],
-  "Property controls"                               , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"             , "No"              , "Yes"            ,
-  "Location FE"                                     , "No"             , "No"             , "MSOA"           , "MSOA"           , "LSOA"           , "LSOA"           , "No"             , "No"             , "MSOA"           , "MSOA"            , "LSOA"            , "LSOA"
-)
-attr(add_rows, "position") <- c(1, 10, 11, 12)
+# Add rows for the joint test, fixed effects, and controls
+add_rows <- footer_rows(list(
+  "Upstream $-$ downstream, spills per week (avg.)" = "",
+  "Joint test, all four bins ($p$-value)" = joint_p_cells
+))
+attr(add_rows, "position") <- c(1, 9 + seq_len(nrow(add_rows) - 1))
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table, with the same sample, controls and fixed effects. ", na_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table, with the same sample, controls, and fixed effects. ", na_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -708,37 +583,15 @@ coef_labels <- c(
 )
 
 # Combined models for joint table
-panels <- list(
-  "House Sales" = list(
-    "(1)" = model_sales_hrs_1,
-    "(2)" = model_sales_hrs_1b,
-    "(3)" = model_sales_hrs_2b,
-    "(4)" = model_sales_hrs_3b,
-    "(5)" = model_sales_hrs_2,
-    "(6)" = model_sales_hrs_3
-  ),
-  "House Rentals" = list(
-    "(7)" = model_rentals_hrs_1,
-    "(8)" = model_rentals_hrs_1b,
-    "(9)" = model_rentals_hrs_2b,
-    "(10)" = model_rentals_hrs_3b,
-    "(11)" = model_rentals_hrs_2,
-    "(12)" = model_rentals_hrs_3
-  )
-)
+panels <- models_hrs
 
 # Add rows for fixed effects and controls
-add_rows <- tibble::tribble(
-  ~term                         , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)` , ~`(11)` , ~`(12)`,
-  "Spill hours per week (avg.)" , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""     , ""    ,
-  "Property controls"           , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes"  , "No"   , "Yes" ,
-  "Location FE"                 , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "MSOA" , "LSOA" , "LSOA"
-)
-attr(add_rows, "position") <- c(3, 20, 21)
+add_rows <- footer_rows(list("Spill hours per week (avg.)" = ""))
+attr(add_rows, "position") <- c(3, 19 + seq_len(nrow(add_rows) - 1))
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available), with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available), with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -784,23 +637,9 @@ null_hypotheses <- c(
 )
 
 # Combined t-tests for joint table
-panels <- list(
-  "House Sales" = list(
-    "(1)" = marginaleffects::hypotheses(model_sales_hrs_1, hypothesis = null_hypotheses),
-    "(2)" = marginaleffects::hypotheses(model_sales_hrs_1b, hypothesis = null_hypotheses),
-    "(3)" = marginaleffects::hypotheses(model_sales_hrs_2b, hypothesis = null_hypotheses),
-    "(4)" = marginaleffects::hypotheses(model_sales_hrs_3b, hypothesis = null_hypotheses),
-    "(5)" = marginaleffects::hypotheses(model_sales_hrs_2, hypothesis = null_hypotheses),
-    "(6)" = marginaleffects::hypotheses(model_sales_hrs_3, hypothesis = null_hypotheses)
-  ),
-  "House Rentals" = list(
-    "(7)" = marginaleffects::hypotheses(model_rentals_hrs_1, hypothesis = null_hypotheses),
-    "(8)" = marginaleffects::hypotheses(model_rentals_hrs_1b, hypothesis = null_hypotheses),
-    "(9)" = marginaleffects::hypotheses(model_rentals_hrs_2b, hypothesis = null_hypotheses),
-    "(10)" = marginaleffects::hypotheses(model_rentals_hrs_3b, hypothesis = null_hypotheses),
-    "(11)" = marginaleffects::hypotheses(model_rentals_hrs_2, hypothesis = null_hypotheses),
-    "(12)" = marginaleffects::hypotheses(model_rentals_hrs_3, hypothesis = null_hypotheses)
-  )
+panels <- purrr::map_depth(
+  models_hrs, 2,
+  function(model) marginaleffects::hypotheses(model, hypothesis = null_hypotheses)
 )
 
 # Joint F-test that all four differences are zero; below 0.001 shown as <0.001
@@ -822,19 +661,16 @@ coef_labels <- c(
   "up_hrs_150_250-down_hrs_150_250=0" = "\\quad 150--250m"
 )
 
-# Add rows for the joint test, fixed effects and controls
-add_rows <- tibble::tribble(
-  ~term                                                  , ~`(1)`           , ~`(2)`           , ~`(3)`           , ~`(4)`           , ~`(5)`           , ~`(6)`           , ~`(7)`           , ~`(8)`           , ~`(9)`           , ~`(10)`           , ~`(11)`           , ~`(12)`          ,
-  "Upstream $-$ downstream, spill hours per week (avg.)" , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""               , ""                , ""                , ""               ,
-  "Joint test, all four bins ($p$-value)"                , joint_p_cells[1] , joint_p_cells[2] , joint_p_cells[3] , joint_p_cells[4] , joint_p_cells[5] , joint_p_cells[6] , joint_p_cells[7] , joint_p_cells[8] , joint_p_cells[9] , joint_p_cells[10] , joint_p_cells[11] , joint_p_cells[12],
-  "Property controls"                                    , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"            , "No"             , "Yes"             , "No"              , "Yes"            ,
-  "Location FE"                                          , "No"             , "No"             , "MSOA"           , "MSOA"           , "LSOA"           , "LSOA"           , "No"             , "No"             , "MSOA"           , "MSOA"            , "LSOA"            , "LSOA"
-)
-attr(add_rows, "position") <- c(1, 10, 11, 12)
+# Add rows for the joint test, fixed effects, and controls
+add_rows <- footer_rows(list(
+  "Upstream $-$ downstream, spill hours per week (avg.)" = "",
+  "Joint test, all four bins ($p$-value)" = joint_p_cells
+))
+attr(add_rows, "position") <- c(1, 9 + seq_len(nrow(add_rows) - 1))
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table, with the same sample, controls and fixed effects. ", na_note, "Spill exposure is the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table, with the same sample, controls, and fixed effects. ", na_note, "Spill exposure is the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date, summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
