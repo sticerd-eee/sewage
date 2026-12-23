@@ -1,9 +1,10 @@
 # ==============================================================================
-# Twelve-Month Prior-to-Sale Radius Exposure Builder
+# Twelve-Month Prior-to-Sale Exposure Builder
 # ==============================================================================
 #
 # Purpose: Build and publish the twelve-month Fixed-Window Spill Exposure
-#          before each sale, for sales with a Site Group within 250m.
+#          before each sale, by radius and by Site Group, for sales with a
+#          Site Group within 250m, 500m, or 1km.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-11-19
@@ -16,6 +17,7 @@
 #
 # Outputs:
 #   - data/processed/cross_section/sales/prior_12m_to_sale/
+#   - data/processed/cross_section/sales/prior_12m_to_sale_house_site/
 #   - output/log/cross_section_prior_12m_to_sale.log
 #
 # ==============================================================================
@@ -72,7 +74,11 @@ CONFIG <- list(
   output_path = here::here(
     "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
   ),
-  radius_thresholds = 250,
+  site_output_path = here::here(
+    "data", "processed", "cross_section", "sales",
+    "prior_12m_to_sale_house_site"
+  ),
+  radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   window_days = 365L,

@@ -117,6 +117,7 @@ uncapped_build <- function(spec) {
   config <- builder_env$CONFIG
   config$window_days <- Inf
   config$output_path <- file.path(tempfile("uncapped-"), basename(spec$fixed))
+  config$site_output_path <- paste0(config$output_path, "_site")
   dir.create(dirname(config$output_path), recursive = TRUE)
   logger::log_threshold(logger::WARN)
   suppressMessages(builder_env$build_fixed_window_exposure(config))

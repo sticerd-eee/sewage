@@ -47,8 +47,7 @@ Rscript "$report/estimate.R" 12m
 
 The scripts read the price, rental, repeated-transaction and prior-to-transaction
 site files under `data/processed`. They also need `spill_house_signed.csv`
-and `spill_rental_signed.csv` in the `upstream_downstream/output` directory
-beside the resolved data directory.
+and `spill_rental_signed.csv` in `data/processed/upstream_downstream`.
 No Overleaf files or downloaded HTML are needed to estimate or render.
 
 ## Sample definitions

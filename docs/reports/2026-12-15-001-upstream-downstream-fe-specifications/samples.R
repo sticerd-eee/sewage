@@ -13,7 +13,7 @@
 # Inputs:
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - upstream_downstream/output/spill_{house,rental}_signed.csv
+#   - data/processed/upstream_downstream/spill_{house,rental}_signed.csv
 #   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}_{house,rental}_site
 #     (or docs/reports/2026-11-16-001-hedonic-fe-specifications/cache/prior_12m_to_{sale,rental}_site.parquet)
 #   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
@@ -51,22 +51,6 @@ prep_updown <- function(d) {
       cq = .data$quarter,
       cm = (.data$month_id - 1L) %% 12L + 1L
     )
-}
-
-#' Locate signed river-distance CSV, preferring repo root with Dropbox-sibling fallback.
-resolve_river_path <- function(unit) {
-  filename <- paste0("spill_", unit, "_signed.csv")
-  candidates <- unique(c(
-    here::here("upstream_downstream", "output", filename),
-    file.path(dirname(normalizePath(here::here("data"), mustWork = FALSE)),
-              "upstream_downstream", "output", filename)
-  ))
-  found <- candidates[file.exists(candidates)]
-  if (!length(found)) {
-    stop("Could not find ", filename, ". Checked: ",
-         paste(candidates, collapse = ", "), call. = FALSE)
-  }
-  found[1]
 }
 
 #' Select paired nearest upstream and downstream overflows per transaction.
@@ -144,7 +128,9 @@ samples <- function(panel, window = "prior") {
     ) |>
     dplyr::rename(id = dplyr::all_of(id_col))
 
-  river <- rio::import(resolve_river_path(unit)) |>
+  river <- rio::import(here::here(
+    "data", "processed", "upstream_downstream", paste0("spill_", unit, "_signed.csv")
+  )) |>
     dplyr::filter(
       .data$spill_lateral_m <= UPDOWN_LATERAL_MAX_M,
       .data[[paste0(unit, "_lateral_m")]] <= UPDOWN_LATERAL_MAX_M,

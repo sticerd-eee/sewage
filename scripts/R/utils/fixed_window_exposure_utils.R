@@ -173,20 +173,21 @@ fixed_window_pair_measures <- function(pairs, events) {
   result
 }
 
-#' Build one chunk of the fixed-window radius dataset.
+#' Measure one chunk of transaction-Site Group pairs.
 #'
 #' @param transaction_ids Transaction identifiers in this chunk.
 #' @param data Output of `fixed_window_prepare()`.
-#' @return The chunk's public rows, cast to the fixed-window schema.
-fixed_window_radius_chunk <- function(transaction_ids, data) {
-  contract <- data$contract
+#' @return One row per pair with its window, the three atomic flags, and
+#'   unmasked `spill_hrs` and `spill_count`.
+fixed_window_pairs <- function(transaction_ids, data) {
   ids <- data.table::data.table(transaction_id = transaction_ids)
   ledger <- data$transaction_dt[ids, on = "transaction_id", nomatch = 0L]
   lookup_pairs <- data$internal_lookup_dt[ids, on = "transaction_id", nomatch = 0L][
     , .(transaction_id, site_id, distance_m)
   ]
   pairs <- ledger[, .(
-    transaction_id, transaction_endpoint, window_start, start_year, cutoff_year
+    transaction_id, transaction_value, n_days_in_window, transaction_endpoint,
+    window_start, start_year, cutoff_year
   )][lookup_pairs, on = "transaction_id", nomatch = 0L]
   assert_left_row_count(lookup_pairs, pairs, "Fixed-window ledger attachment")
 
@@ -194,7 +195,46 @@ fixed_window_radius_chunk <- function(transaction_ids, data) {
   measures <- fixed_window_pair_measures(pairs, data$raw_events_dt)
   pairs <- measures[pairs, on = .(transaction_id, site_id)]
   assert_left_row_count(measures, pairs, "Fixed-window pair measures")
+  pairs
+}
 
+#' Build one chunk of the fixed-window site dataset.
+#'
+#' @param pairs Output of `fixed_window_pairs()`.
+#' @param data Output of `fixed_window_prepare()`.
+#' @return One row per pair and radius containing it, cast to the prior site
+#'   schema.
+fixed_window_site_chunk <- function(pairs, data) {
+  contract <- data$contract
+  result <- prior_exposure_reduce_site(pairs, data$config$radius_thresholds)
+  result[
+    annual_returns_absent | annual_returns_na |
+      reported_positive_without_matched_events,
+    `:=`(spill_hrs = NA_real_, spill_count = NA_real_)
+  ]
+  result[, site_missing := annual_returns_absent]
+  prior_exposure_attach_rates(result)
+  data.table::setnames(
+    result, c("transaction_id", "transaction_value"),
+    c(contract$id, contract$value)
+  )
+  prior_exposure_cast_to_schema(
+    result[, data$site_schema$names, with = FALSE], data$site_schema,
+    identifier_label = "transaction identifiers"
+  )
+}
+
+#' Build one chunk of the fixed-window radius dataset.
+#'
+#' Each radius keeps only transactions with at least one Site Group within it.
+#'
+#' @param transaction_ids Transaction identifiers in this chunk.
+#' @param data Output of `fixed_window_prepare()`.
+#' @param pairs Output of `fixed_window_pairs()` for the same transactions.
+#' @return The chunk's public rows, cast to the fixed-window schema.
+fixed_window_radius_chunk <- function(transaction_ids, data,
+                                      pairs = fixed_window_pairs(transaction_ids, data)) {
+  contract <- data$contract
   site_metrics <- pairs[, .(
     transaction_id, site_id, distance_m,
     site_missing = annual_returns_absent,
@@ -203,12 +243,12 @@ fixed_window_radius_chunk <- function(transaction_ids, data) {
     spill_hrs, spill_count
   )]
   metrics <- prior_exposure_reduce_radius(
-    site_metrics, ledger$transaction_id, data$config$radius_thresholds
-  )
+    site_metrics, transaction_ids, data$config$radius_thresholds
+  )[n_spill_sites > 0L]
   metrics[has_unknown_evidence == TRUE, `:=`(
     spill_hrs = NA_real_, spill_count = NA_real_
   )]
-  result <- ledger[, .(transaction_id, transaction_value, n_days_in_window)][
+  result <- prior_exposure_metadata(data$transaction_dt)[
     metrics, on = "transaction_id"
   ]
   prior_exposure_attach_rates(result)
@@ -231,7 +271,7 @@ fixed_window_radius_chunk <- function(transaction_ids, data) {
 #' @param crosswalk Site Group crosswalk.
 #' @param config Builder configuration with `window_start`, `window_days`,
 #'   `base_year`, and `radius_thresholds`.
-#' @return A list of the inputs `fixed_window_radius_chunk()` reads.
+#' @return A list of the inputs the chunk builders read.
 fixed_window_prepare <- function(data, crosswalk, config) {
   ledger <- fixed_window_transactions(
     data$transaction_dt, config$window_start, config$window_days
@@ -246,6 +286,7 @@ fixed_window_prepare <- function(data, crosswalk, config) {
     site_year_flags = fixed_window_site_year_flags(crosswalk, years),
     contract = data$contract,
     schema = fixed_window_public_schema(data$contract$market),
+    site_schema = prior_exposure_public_schema(data$contract$market, "site"),
     config = config
   )
 }
@@ -266,14 +307,20 @@ fixed_window_validate_stage <- function(path, schema, radii, expected_rows,
   invisible(TRUE)
 }
 
-#' Build and publish one market's fixed-window exposure dataset.
+#' Build and publish one market's fixed-window exposure datasets.
 #'
-#' @param config Builder configuration. `output_path` must not exist yet.
+#' The radius dataset has one row per transaction and radius, the site dataset
+#' one row per transaction, Site Group, and radius.
+#'
+#' @param config Builder configuration. `output_path` (radius dataset) and
+#'   `site_output_path` (site dataset) must not exist yet.
 #' @return `config$output_path`, invisibly.
 build_fixed_window_exposure <- function(config) {
-  output_path <- config$output_path
-  if (dir.exists(output_path) || dir.exists(paste0(output_path, ".prev"))) {
-    stop("Fixed-window output already exists: ", output_path, call. = FALSE)
+  output_paths <- c(radius = config$output_path, site = config$site_output_path)
+  for (output_path in output_paths) {
+    if (dir.exists(output_path) || dir.exists(paste0(output_path, ".prev"))) {
+      stop("Fixed-window output already exists: ", output_path, call. = FALSE)
+    }
   }
   loaded <- prior_exposure_load_data(config, config$market, "radius")
   crosswalk <- arrow::read_parquet(
@@ -291,13 +338,11 @@ build_fixed_window_exposure <- function(config) {
     "Fixed-window ledger: {length(transaction_ids)} transactions within {max(radii)}m, window_days={config$window_days}"
   )
 
-  stage_path <- prior_exposure_create_stage(output_path)
-  on.exit({
-    if (dir.exists(stage_path)) unlink(stage_path, recursive = TRUE)
-  }, add = TRUE)
+  stage_paths <- vapply(output_paths, prior_exposure_create_stage, character(1))
+  on.exit(unlink(stage_paths, recursive = TRUE), add = TRUE)
 
   starts <- seq.int(1L, length(transaction_ids), by = as.integer(config$chunk_size))
-  written_rows <- 0
+  written_rows <- c(radius = 0, site = 0)
   for (chunk_index in seq_along(starts)) {
     started_at <- proc.time()[["elapsed"]]
     end <- min(
@@ -305,9 +350,11 @@ build_fixed_window_exposure <- function(config) {
       length(transaction_ids)
     )
     chunk_ids <- transaction_ids[starts[[chunk_index]]:end]
-    chunk <- fixed_window_radius_chunk(chunk_ids, data)
+    pairs <- fixed_window_pairs(chunk_ids, data)
+    chunk <- fixed_window_radius_chunk(chunk_ids, data, pairs)
+    site_chunk <- fixed_window_site_chunk(pairs, data)
     key <- c(data$contract$id, "radius")
-    if (nrow(chunk) != length(chunk_ids) * length(radii) ||
+    if (nrow(chunk) != data.table::uniqueN(site_chunk, by = key) ||
         anyDuplicated(chunk[, ..key])) {
       stop(
         "Fixed-window chunk ", chunk_index, " does not have one row per ",
@@ -315,28 +362,28 @@ build_fixed_window_exposure <- function(config) {
         call. = FALSE
       )
     }
-    prior_exposure_write_chunk(chunk, stage_path, chunk_index)
-    written_rows <- written_rows + nrow(chunk)
+    prior_exposure_write_chunk(chunk, stage_paths[["radius"]], chunk_index)
+    prior_exposure_write_chunk(site_chunk, stage_paths[["site"]], chunk_index)
+    written_rows <- written_rows + c(nrow(chunk), nrow(site_chunk))
     logger::log_info(
-      "Fixed-window chunk {chunk_index}/{length(starts)}: transactions={length(chunk_ids)}, output_rows={nrow(chunk)}, elapsed_seconds={round(proc.time()[['elapsed']] - started_at, 3)}"
+      "Fixed-window chunk {chunk_index}/{length(starts)}: transactions={length(chunk_ids)}, radius_rows={nrow(chunk)}, site_rows={nrow(site_chunk)}, elapsed_seconds={round(proc.time()[['elapsed']] - started_at, 3)}"
     )
-    rm(chunk)
+    rm(pairs, chunk, site_chunk)
     gc(verbose = FALSE)
   }
 
-  expected_rows <- length(transaction_ids) * length(radii)
-  if (!identical(as.numeric(written_rows), as.numeric(expected_rows))) {
-    stop("Fixed-window stage row total differs from the ledger.", call. = FALSE)
+  schemas <- list(radius = data$schema, site = data$site_schema)
+  for (grain in names(output_paths)) {
+    publish_validated_dataset(
+      stage_path = stage_paths[[grain]],
+      output_path = output_paths[[grain]],
+      validate = function(path) {
+        fixed_window_validate_stage(
+          path, schemas[[grain]], radii, written_rows[[grain]], config$window_days
+        )
+      }
+    )
+    logger::log_info("Published {written_rows[[grain]]} rows to {output_paths[[grain]]}")
   }
-  publish_validated_dataset(
-    stage_path = stage_path,
-    output_path = output_path,
-    validate = function(path) {
-      fixed_window_validate_stage(
-        path, data$schema, radii, expected_rows, config$window_days
-      )
-    }
-  )
-  logger::log_info("Published {expected_rows} rows to {output_path}")
-  invisible(output_path)
+  invisible(config$output_path)
 }

@@ -241,6 +241,7 @@ fixture_config <- function(window_days, output_path = NULL) {
     market = "sale",
     processed_dir = fixture_root,
     output_path = output_path,
+    site_output_path = if (!is.null(output_path)) paste0(output_path, "_house_site"),
     radius_thresholds = c(250, 500),
     base_year = 2021,
     window_start = data_start,
@@ -384,6 +385,36 @@ p500 <- published[radius == 500L]
 assert_true(
   is.na(p500[house_id == "005"]$spill_count),
   "A reported_positive year with no matched events inside the window masks it."
+)
+
+published_sites <- arrow::open_dataset(paste0(output_path, "_house_site")) |>
+  collect() |>
+  as.data.frame() |>
+  as.data.table()
+assert_identical(
+  sort(names(published_sites)), sort(prior_exposure_public_schema("sale", "site")$names),
+  "The published site dataset carries exactly the prior site schema."
+)
+site_totals <- published_sites[, .(
+  spill_count = sum(spill_count), spill_hrs = sum(spill_hrs), n_spill_sites = .N
+), keyby = .(house_id, radius)]
+assert_true(
+  isTRUE(all.equal(
+    as.data.frame(site_totals),
+    as.data.frame(published[, .(house_id, radius, spill_count, spill_hrs, n_spill_sites)]),
+    tolerance = 1e-12, check.attributes = FALSE
+  )),
+  "Site rows sum to the radius dataset, with one masked site masking the total."
+)
+
+narrow_data <- uncapped_data
+narrow_data$config$radius_thresholds <- c(50, 250)
+narrow_chunk <- fixed_window_radius_chunk(
+  narrow_data$transaction_dt$transaction_id, narrow_data
+)
+assert_identical(
+  narrow_chunk$radius, rep(250L, 5),
+  "Each radius keeps only transactions with a Site Group within it."
 )
 assert_true(
   tryCatch({
