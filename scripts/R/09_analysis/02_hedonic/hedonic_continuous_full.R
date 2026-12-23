@@ -1,20 +1,16 @@
 # ==============================================================================
-# Cross-Sectional Regression Analysis: Daily Average (Full Period)
+# Cross-Sectional Regression Analysis: Weekly Average (Full Period)
 # ==============================================================================
 #
 # Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures calculated over the entire
-#          study window (2021-2024 for sales, 2021-2023 for rentals; not
-#          just prior to transaction date).
+#          continuous weekly average measures (spill count and hours) over
+#          the entire study window.
 #          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). Each panel includes OLS, Controls, and Controls with MSOA
-#          FE, LSOA FE, LSOA FE + district x year FE, and LSOA FE + district
-#          x year FE + calendar-quarter FE.
+#          prices).
 #
 # Author: Jacopo Olivieri
 # Date: 2025-01-15
-# Date Modified: 2026-08-20 (migrated from general_panel to the study-period
-#          cross-sections; asymmetric sales/rentals windows)
+# Date Modified: 2026-12-23
 #
 # Inputs:
 #   - data/processed/house_price.parquet - House sales transactions
@@ -32,9 +28,7 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-RAD <- 250L
-N_DAYS_SALES <- 1461L    # 2021-2024 (incl. leap year 2024)
-N_DAYS_RENTALS <- 1095L  # 2021-2023 (no 2024 rental data)
+RAD <- 1000L
 
 
 # ==============================================================================
@@ -71,25 +65,21 @@ source(here::here("scripts", "R", "utils", "district_utils.R"))
 # 3. Setup
 # ==============================================================================
 
-# 3.1 Output Directory ---------------------------------------------------------
+# Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
 # ==============================================================================
-# 4. Panel A: Sales
+# Panel A: Sales
 # ==============================================================================
 
-# 4.1 Load Sales Data ----------------------------------------------------------
+# Load Sales Data --------------------------------------------------------------
 cat("Loading sales data...\n")
 
-# House Prices
 path_sales <- here::here("data", "processed", "house_price.parquet")
 
-# Study-period exposure: full-window spill totals per property. Exposure is
-# NA when any overflow within the radius has unreported annual data for part
-# of the window, so continuous measures are complete-window sums.
 path_cross_section_sales <- here::here(
   "data",
   "processed",
@@ -118,28 +108,28 @@ sales <- import(path_sales, trust = TRUE) |>
     duration = forcats::as_factor(duration)
   )
 
-# 4.2 Prepare Sales Data -------------------------------------------------------
+# Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
 
+# Study-period exposure: full-window weekly averages per transaction. Exposure is
+# NA when any overflow within the radius has unreported annual data for part of
+# the window (has_missing_site), so weekly averages cover the complete window.
 spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   filter(radius == RAD) |>
-  select(house_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible) |>
+  select(
+    house_id, spill_count_weekly_avg, spill_hrs_weekly_avg, n_spill_sites,
+    spatially_eligible
+  ) |>
   collect() |>
   filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(house_id, spill_count, spill_hrs)
+  select(house_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
 
 dat_sales_clean <- sales |>
   left_join(spill_sales_collapsed, by = join_by(house_id)) |>
-  mutate(
-    spill_count_weekly_avg = spill_count / N_DAYS_SALES,
-    spill_hrs_weekly_avg = spill_hrs / N_DAYS_SALES,
-    spill_count_weekly_avg = spill_count_weekly_avg * 7,
-    spill_hrs_weekly_avg = spill_hrs_weekly_avg * 7,
-    log_price = log(price)
-  ) |>
+  mutate(log_price = log(price)) |>
   filter(
-    !is.na(spill_count),
-    !is.na(spill_hrs),
+    !is.na(spill_count_weekly_avg),
+    !is.na(spill_hrs_weekly_avg),
     !is.na(lsoa),
     !is.na(property_type),
     !is.na(old_new),
@@ -147,6 +137,7 @@ dat_sales_clean <- sales |>
   ) |>
   add_district_year() |>
   mutate(
+    trend = year + (quarter - 1) / 4,
     lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
     msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type),
@@ -156,18 +147,16 @@ dat_sales_clean <- sales |>
 
 cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
+
 # ==============================================================================
-# 5. Panel B: Rentals
+# Panel B: Rentals
 # ==============================================================================
 
-# 5.1 Load Rental Data ---------------------------------------------------------
+# Load Rental Data -------------------------------------------------------------
 cat("Loading rental data...\n")
 
-# Rental Prices
 path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
 
-# Study-period exposure for rentals (2021--2023 window; see
-# scripts/R/06_analysis_datasets/cross_section_rental.R).
 path_cross_section_rental <- here::here(
   "data",
   "processed",
@@ -191,30 +180,27 @@ rentals <- import(path_rent, trust = TRUE) |>
     property_type = forcats::as_factor(property_type)
   )
 
-# 5.2 Prepare Rental Data ------------------------------------------------------
+# Prepare Rental Data ----------------------------------------------------------
 cat("Preparing rental data...\n")
 
+# Study-period exposure for rentals (2021--2023 window; see
+# scripts/R/06_analysis_datasets/cross_section_rental.R).
 spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
   filter(radius == RAD) |>
   select(
-    rental_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible
+    rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg, n_spill_sites,
+    spatially_eligible
   ) |>
   collect() |>
   filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(rental_id, spill_count, spill_hrs)
+  select(rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
 
 dat_rental_clean <- rentals |>
   left_join(spill_rental_collapsed, by = join_by(rental_id)) |>
-  mutate(
-    spill_count_weekly_avg = spill_count / N_DAYS_RENTALS,
-    spill_hrs_weekly_avg = spill_hrs / N_DAYS_RENTALS,
-    spill_count_weekly_avg = spill_count_weekly_avg * 7,
-    spill_hrs_weekly_avg = spill_hrs_weekly_avg * 7,
-    log_price = log(listing_price)
-  ) |>
+  mutate(log_price = log(listing_price)) |>
   filter(
-    !is.na(spill_count),
-    !is.na(spill_hrs),
+    !is.na(spill_count_weekly_avg),
+    !is.na(spill_hrs_weekly_avg),
     !is.na(lsoa),
     !is.na(property_type),
     !is.na(bedrooms),
@@ -222,6 +208,7 @@ dat_rental_clean <- rentals |>
   ) |>
   add_district_year() |>
   mutate(
+    trend = year + (quarter - 1) / 4,
     lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
     msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type)
@@ -229,166 +216,37 @@ dat_rental_clean <- rentals |>
 
 cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 
+
 # ==============================================================================
-# 6. Estimate Models: Spill Count Daily Average
+# Estimate Models
 # ==============================================================================
+
+# One model per main-table column, numbered across the two panels
+estimate_panels <- function(exposure) {
+  estimate <- function(data, controls) {
+    purrr::map(
+      spec_formulas("log_price", exposure, controls),
+      \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov())
+    )
+  }
+  sales <- estimate(dat_sales_clean, "property_type + old_new + duration")
+  rentals <- estimate(dat_rental_clean, "property_type + bedrooms + bathrooms")
+  columns <- paste0("(", seq_len(2L * length(sales)), ")")
+  list(
+    "House Sales" = purrr::set_names(sales, head(columns, length(sales))),
+    "House Rentals" = purrr::set_names(rentals, tail(columns, length(rentals)))
+  )
+}
+
 cat("Estimating spill count models...\n")
+panels_count <- estimate_panels("spill_count_weekly_avg")
 
-# Sales Models
-model_sales_count_1 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_1b <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + old_new + duration,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_3 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_5 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + old_new + duration | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_6 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa + lad^year,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_count_7 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa + lad^year + quarter,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-# Rental Models
-model_rental_count_1 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_count_1b <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_count_3 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_count_5 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_count_6 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_count_7 <- fixest::feols(
-  log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-# ==============================================================================
-# 7. Estimate Models: Spill Hours Daily Average
-# ==============================================================================
 cat("Estimating spill hours models...\n")
+panels_hrs <- estimate_panels("spill_hrs_weekly_avg")
 
-# Sales Models
-model_sales_hrs_1 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_1b <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_3 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_5 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | msoa,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_6 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa + lad^year,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-model_sales_hrs_7 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + old_new + duration | lsoa + lad^year + quarter,
-  data = dat_sales_clean,
-  vcov = spatial_vcov()
-)
-
-# Rental Models
-model_rental_hrs_1 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_hrs_1b <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_hrs_3 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_hrs_5 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | msoa,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_hrs_6 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
-
-model_rental_hrs_7 <- fixest::feols(
-  log_price ~ spill_hrs_weekly_avg + property_type + bedrooms + bathrooms | lsoa + lad^year + quarter,
-  data = dat_rental_clean,
-  vcov = spatial_vcov()
-)
 
 # ==============================================================================
-# 8. Export Tables: Spill Count Daily Average
+# Export Tables: Spill Count
 # ==============================================================================
 cat("Exporting spill count table...\n")
 
@@ -405,39 +263,9 @@ gof_map <- tibble::tribble(
   "adj.r.squared", "Adj. R-squared",    3
 )
 
-# Combined models for joint table
-panels_count <- list(
-  "House Sales" = list(
-    "(1)" = model_sales_count_1,
-    "(2)" = model_sales_count_1b,
-    "(3)" = model_sales_count_5,
-    "(4)" = model_sales_count_3,
-    "(5)" = model_sales_count_6,
-    "(6)" = model_sales_count_7
-  ),
-  "House Rentals" = list(
-    "(7)" = model_rental_count_1,
-    "(8)" = model_rental_count_1b,
-    "(9)" = model_rental_count_5,
-    "(10)" = model_rental_count_3,
-    "(11)" = model_rental_count_6,
-    "(12)" = model_rental_count_7
-  )
-)
-
-# Add rows for fixed effects and controls
-add_rows <- tibble::tribble(
-  ~term                , ~`(1)` , ~`(2)` , ~`(3)` , ~`(4)` , ~`(5)` , ~`(6)` , ~`(7)` , ~`(8)` , ~`(9)` , ~`(10)`, ~`(11)`, ~`(12)`,
-  "Property controls"        , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "No"   , "Yes"  , "Yes"  , "Yes"  , "Yes"  , "Yes"  ,
-  "Location FE"              , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" , "No"   , "No"   , "MSOA" , "LSOA" , "LSOA" , "LSOA" ,
-  "Time FE"                  , "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter", "No"   , "No"   , "No"   , "No"   , "No"   , "Calendar quarter",
-  "District $\\times$ year FE", "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"  , "No"   , "No"   , "No"   , "No"   , "Yes"  , "Yes"
-)
-attr(add_rows, "position") <- "coef_end"
-
 # Notes
 custom_notes_count <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 250m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within 250m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 250m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure is always a complete-window average. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 1km of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within 1km over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 1km lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -452,7 +280,7 @@ table_latex_count <- modelsummary::modelsummary(
   fmt = fmt_table,
   coef_map = coef_labels_count,
   gof_map = gof_map,
-  add_rows = add_rows,
+  add_rows = spec_add_rows(),
   notes = " ",
   title = "Effect of Sewage Spills (Count) on Property Values: Full Period"
 )
@@ -466,40 +294,21 @@ table_latex_count <- fit_tblr_latex(
 output_path_count <- file.path(output_dir, "hedonic_count_continuous_full.tex")
 writeLines(table_latex_count, output_path_count)
 
+
 # ==============================================================================
-# 9. Export Tables: Spill Hours Daily Average
+# Export Tables: Spill Hours
 # ==============================================================================
 cat("Exporting spill hours table...\n")
 
-# Coefficient labels (including controls)
+# Coefficient labels
 coef_labels_hrs <- c(
   "(Intercept)" = "Constant",
   "spill_hrs_weekly_avg" = "Spill hours per week (avg.)"
 )
 
-# Combined models for joint table
-panels_hrs <- list(
-  "House Sales" = list(
-    "(1)" = model_sales_hrs_1,
-    "(2)" = model_sales_hrs_1b,
-    "(3)" = model_sales_hrs_5,
-    "(4)" = model_sales_hrs_3,
-    "(5)" = model_sales_hrs_6,
-    "(6)" = model_sales_hrs_7
-  ),
-  "House Rentals" = list(
-    "(7)" = model_rental_hrs_1,
-    "(8)" = model_rental_hrs_1b,
-    "(9)" = model_rental_hrs_5,
-    "(10)" = model_rental_hrs_3,
-    "(11)" = model_rental_hrs_6,
-    "(12)" = model_rental_hrs_7
-  )
-)
-
 # Notes
 custom_notes_hrs <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 250m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within 250m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 250m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure is always a complete-window average. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 1km of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within 1km over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 1km lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -514,7 +323,7 @@ table_latex_hrs <- modelsummary::modelsummary(
   fmt = fmt_table,
   coef_map = coef_labels_hrs,
   gof_map = gof_map,
-  add_rows = add_rows,
+  add_rows = spec_add_rows(),
   notes = " ",
   title = "Effect of Sewage Spills (Hours) on Property Values: Full Period"
 )
@@ -528,8 +337,9 @@ table_latex_hrs <- fit_tblr_latex(
 output_path_hrs <- file.path(output_dir, "hedonic_hrs_continuous_full.tex")
 writeLines(table_latex_hrs, output_path_hrs)
 
+
 # ==============================================================================
-# 10. Summary
+# Summary
 # ==============================================================================
 cat("\nLaTeX tables exported to:", output_dir, "\n")
 cat("  - hedonic_count_continuous_full.tex\n")
