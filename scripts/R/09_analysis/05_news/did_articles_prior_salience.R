@@ -2,16 +2,17 @@
 # Intensive-Margin Cumulative Articles by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal
+# Purpose: Estimate the selected paper specification for All Bathing, All Coastal,
 #          and All Inland, separately for sales and rentals. These groups overlap.
 #
 # Inputs:
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
-#   - data/processed/cross_section/{sales,rentals}/prior_characteristics/
+#   - data/processed/site_characteristics/site_group_characteristics.parquet
+#   - data/processed/spill_house_lookup.parquet
+#   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_prior_salience_groups.tex
@@ -41,12 +42,12 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 # ==============================================================================
 
 CONFIG <- list(
+  radius = 1000L,
   coast_rule_m = 2000L,
   output_prefix = "did_articles_prior_salience_groups",
   title = "Intensive-Margin Cumulative Articles by Salience Group",
   attention = "log_cumulative_articles",
   articles_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
-  radius = 250L,
   groups = c("bathing", "coastal", "inland")
 )
 
@@ -54,14 +55,14 @@ MARKETS <- list(
   sales = list(
     id = "house_id",
     transactions = here::here("data", "processed", "house_price.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale"),
-    companion = here::here("data", "processed", "cross_section", "sales", "prior_characteristics")
+    lookup = here::here("data", "processed", "spill_house_lookup.parquet"),
+    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ),
   rentals = list(
     id = "rental_id",
     transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental"),
-    companion = here::here("data", "processed", "cross_section", "rentals", "prior_characteristics")
+    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
+    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
   )
 )
 
@@ -71,7 +72,9 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  load_quarterly_articles_data(CONFIG$articles_path) |>
+  load_quarterly_articles_data(
+    CONFIG$articles_path, origin = as.Date("1989-03-01")
+  ) |>
     dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
@@ -88,14 +91,14 @@ prepare_salience_intensive <- function(
     c("property_type", "bedrooms", "bathrooms")
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "month_id", "qtr_id", "lsoa",
-                                  "latitude", "longitude", controls))) |>
+    dplyr::select(dplyr::all_of(c(
+      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa", "latitude", "longitude", controls
+    ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   exposure |>
-    dplyr::filter(.data$radius == 250L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg", "n_spill_sites"))) |>
+    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
+    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg"))) |>
     dplyr::collect() |>
-    dplyr::filter(.data$n_spill_sites > 0L) |>
     dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
     dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
@@ -108,21 +111,24 @@ prepare_salience_intensive <- function(
     ) |>
     add_calendar_quarter() |>
     dplyr::mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
+      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
       dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
     )
 }
 
-prepare_analysis_data <- function(market, attention_data) {
+prepare_analysis_data <- function(market, attention_data, characteristics) {
   spec <- MARKETS[[market]]
   data <- prepare_salience_intensive(
     arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure),
     attention_data, market, CONFIG$attention
   )
-  join_salience_group_companion(
-    data, arrow::open_dataset(spec$companion), spec$id,
-    radius = CONFIG$radius, coast_rule_m = CONFIG$coast_rule_m
+  nearest <- nearest_salience_sites(
+    arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
+  data |>
+    dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
+                     relationship = "many-to-one") |>
+    classify_salience_groups(CONFIG$coast_rule_m)
 }
 
 
@@ -139,10 +145,9 @@ fit_salience_intensive <- function(
   controls <- if (market == "sales") "property_type + old_new + duration" else
     "property_type + bedrooms + bathrooms"
   terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", attention))
-  formula <- stats::as.formula(paste(
-    "log_price ~", paste(terms, collapse = " + "), "+", attention, "+", controls,
-    "| lsoa +", time_fe()
-  ))
+  formula <- spec_formulas(
+    "log_price", paste(c(terms, attention), collapse = " + "), controls
+  )[[HEADLINE_COLUMN]]
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   if (any(!is.finite(stats::coef(model)[terms])) || any(!is.finite(fixest::se(model)[terms]))) {
     stop("Unidentified spill/attention effect: ", market, " / ", attention, call. = FALSE)
@@ -185,16 +190,18 @@ export_table <- function(result) {
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between sewage spill exposure, ",
     "public attention, and property values, estimated separately within each salience group. ",
-    "The sample includes all properties within 250m of a storm overflow in England, excluding ",
-    "Greater London, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 ",
-    "rental data are available). ",
-    salience_group_notes("radius", CONFIG$coast_rule_m),
+    "The sample includes all properties within ", CONFIG$radius, "m of a storm overflow in England, excluding ",
+    "Greater London, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are ",
+    "available). Properties are excluded where any overflow within the radius has an ",
+    "incomplete spill record over the exposure window, since measured spill exposure would ",
+    "otherwise be understated. ",
+    salience_group_notes("nearest", CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
-    "recorded across all overflows within 250m from January 2021 to the transaction date. ",
+    "recorded across all overflows within ", CONFIG$radius, "m from January 2021 to the transaction date. ",
     "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
-    "of sewage spills from LexisNexis from January 2021 through the end of the quarter ",
+    "of sewage spills from LexisNexis from March 1989 through the end of the quarter ",
     "before the transaction quarter. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
@@ -231,8 +238,11 @@ export_results <- function(result) {
 
 main <- function() {
   attention_data <- load_attention()
+  characteristics <- arrow::read_parquet(here::here(
+    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+  ))
   output <- lapply(names(MARKETS), function(market) {
-    data <- prepare_analysis_data(market, attention_data)
+    data <- prepare_analysis_data(market, attention_data, characteristics)
     estimate_groups(data, market)
   })
   names(output) <- names(MARKETS)

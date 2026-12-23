@@ -44,8 +44,7 @@ REQUIRED_PACKAGES <- c(
   "modelsummary",
   "purrr",
   "rio",
-  "tibble",
-  "tinytable"
+  "tibble"
 )
 
 check_required_packages(REQUIRED_PACKAGES)
@@ -109,34 +108,15 @@ initialise_environment <- function() {
 
 
 # ==============================================================================
-# 3. Shared Formatting Helpers
+# 3. Helpers
 # ==============================================================================
 interaction_term <- function(salience_col) {
   paste0("spill_count_weekly_avg:", salience_col)
 }
 
-make_formula <- function(rhs, fixed_effects = NULL) {
-  stats::as.formula(paste0(
-    "log_price ~ ",
-    rhs,
-    if (!is.null(fixed_effects)) paste0(" | ", fixed_effects) else ""
-  ))
-}
-
 format_estimate <- function(model, term, fmt = 3L) {
-  coef_table <- fixest::coeftable(model)
-
-  if (!term %in% rownames(coef_table)) {
-    stop("Required comparison coefficient is missing: ", term, call. = FALSE)
-  }
-
-  estimate <- coef_table[term, "Estimate"]
-  std_error <- coef_table[term, "Std. Error"]
-  p_value <- coef_table[term, "Pr(>|t|)"]
-
-  if (!all(is.finite(c(estimate, std_error, p_value)))) {
-    stop("Required comparison coefficient is non-finite: ", term, call. = FALSE)
-  }
+  coef_stats <- extract_fixest_term(model, term)
+  p_value <- coef_stats[["p_value"]]
 
   stars <- dplyr::case_when(
     p_value < 0.01 ~ "***",
@@ -146,32 +126,12 @@ format_estimate <- function(model, term, fmt = 3L) {
   )
 
   paste0(
-    formatC(estimate, format = "f", digits = fmt),
+    formatC(coef_stats[["estimate"]], format = "f", digits = fmt),
     stars,
     " (",
-    formatC(std_error, format = "f", digits = fmt),
+    formatC(coef_stats[["std_error"]], format = "f", digits = fmt),
     ")"
   )
-}
-
-extract_estimate <- function(model, term) {
-  coef_table <- fixest::coeftable(model)
-
-  if (!term %in% rownames(coef_table)) {
-    stop("Required comparison coefficient is missing: ", term, call. = FALSE)
-  }
-
-  out <- c(
-    estimate = coef_table[term, "Estimate"],
-    std_error = coef_table[term, "Std. Error"],
-    p_value = coef_table[term, "Pr(>|t|)"]
-  )
-
-  if (!all(is.finite(out))) {
-    stop("Required comparison coefficient is non-finite: ", term, call. = FALSE)
-  }
-
-  out
 }
 
 
@@ -199,7 +159,10 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     dplyr::inner_join(sales, by = "house_id") |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$price.y)) |>
+    dplyr::mutate(
+      log_price = log(.data$price.y),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -243,7 +206,10 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     dplyr::inner_join(rentals, by = "rental_id") |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$listing_price.y)) |>
+    dplyr::mutate(
+      log_price = log(.data$listing_price.y),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -277,73 +243,23 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
 estimate_models <- function(dat, dat_rental, salience_col) {
   cat("\nEstimating regression models...\n")
 
-  interaction <- interaction_term(salience_col)
-
-  base_terms <- paste0("spill_count_weekly_avg + ", salience_col, " + ", interaction)
-  sales_controls <- paste0(base_terms, " + property_type + old_new + duration")
-  rental_controls <- paste0(base_terms, " + property_type + bedrooms + bathrooms")
+  rhs <- paste0(
+    "spill_count_weekly_avg + ", salience_col, " + ", interaction_term(salience_col)
+  )
+  sales_controls <- "property_type + old_new + duration"
+  rental_controls <- "property_type + bedrooms + bathrooms"
+  fit <- function(data, controls, layout = "main", columns = 1:5) {
+    formulas <- spec_formulas("log_price", rhs, controls, layout)[columns]
+    lapply(formulas, function(formula) {
+      fixest::feols(formula, data = data, vcov = spatial_vcov())
+    })
+  }
 
   models <- list(
-    model_sale_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_1b = fixest::feols(
-      make_formula(sales_controls),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_3 = fixest::feols(
-      make_formula(sales_controls, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_5 = fixest::feols(
-      make_formula(sales_controls, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1b = fixest::feols(
-      make_formula(rental_controls),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_3 = fixest::feols(
-      make_formula(rental_controls, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_5 = fixest::feols(
-      make_formula(rental_controls, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    )
+    sales = fit(dat, sales_controls),
+    rentals = fit(dat_rental, rental_controls),
+    sales_lsoa = fit(dat, sales_controls, "lsoa", HEADLINE_COLUMN)[[1]],
+    rentals_lsoa = fit(dat_rental, rental_controls, "lsoa", HEADLINE_COLUMN)[[1]]
   )
 
   cat("  Model battery estimated; using Conley 1 km SEs\n")
@@ -353,10 +269,10 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$model_sale_3,
-    sale_lsoa = models$model_sale_5,
-    rent_msoa = models$model_rent_3,
-    rent_lsoa = models$model_rent_5
+    sale_msoa = models$sales[[HEADLINE_COLUMN]],
+    sale_lsoa = models$sales_lsoa,
+    rent_msoa = models$rentals[[HEADLINE_COLUMN]],
+    rent_lsoa = models$rentals_lsoa
   )
 }
 
@@ -412,27 +328,19 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     "adj.r.squared", "Adj. R-squared", 3
   )
 
-  add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
-    ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls", "No", "Yes", "No", "Yes", "No", "Yes",
-    "No", "Yes", "No", "Yes", "No", "Yes",
-    "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label(),
-    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label()
-  )
-  attr(add_rows, "position") <- "coef_end"
+  add_rows <- spec_add_rows()
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ",
     rad,
-    "m of a storm overflow in England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or the log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
+    "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or the log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
     rad,
-    "m from January 2021 to the transaction date. ",
-    salience_label,
+    "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ",
+    rad,
+    "m (including overflows that stopped reporting and left the register) are excluded. ",
+    gsub("\\", "\\\\", salience_label, fixed = TRUE),
     if (cumulative) {
-      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 through the end of the quarter before the transaction quarter. "
+      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from March 1989 through the end of the quarter before the transaction quarter. "
     } else {
       paste0(
         " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
@@ -440,26 +348,12 @@ export_measure_table <- function(models, measure, rad, salience_col) {
         "-quarter window ending with the quarter before the transaction quarter. "
       )
     },
-    "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   panels <- list(
-    "House Sales" = list(
-      "(1)" = models$model_sale_1,
-      "(2)" = models$model_sale_1b,
-      "(3)" = models$model_sale_2,
-      "(4)" = models$model_sale_3,
-      "(5)" = models$model_sale_4,
-      "(6)" = models$model_sale_5
-    ),
-    "House Rentals" = list(
-      "(7)" = models$model_rent_1,
-      "(8)" = models$model_rent_1b,
-      "(9)" = models$model_rent_2,
-      "(10)" = models$model_rent_3,
-      "(11)" = models$model_rent_4,
-      "(12)" = models$model_rent_5
-    )
+    "House Sales" = stats::setNames(models$sales, paste0("(", 1:5, ")")),
+    "House Rentals" = stats::setNames(models$rentals, paste0("(", 6:10, ")"))
   )
 
   table_latex <- modelsummary::modelsummary(
@@ -546,13 +440,13 @@ write_window_comparison_table <- function(models_by_measure) {
       ),
       " \\\\"
     ),
-    paste0(make_row("msoa", "Property controls + MSOA FE"), " \\\\"),
-    paste0(make_row("lsoa", "Property controls + LSOA FE"), " \\\\"),
+    paste0(make_row("msoa", "Property controls + MSOA FE + year FE"), " \\\\"),
+    paste0(make_row("lsoa", "Property controls + LSOA FE + year FE"), " \\\\"),
     "\\hline",
     "\\end{tblr}",
     "\\vspace{0.3em}",
     "\\begin{minipage}{\\linewidth}",
-    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021 Q2--2024 Q4 and rentals from 2021 Q2--2023 Q4 at the 250m radius and include property controls, the stated location fixed effects, and ", time_fe_note(), ". Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
+    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021--2024 and rentals from 2021--2023 at the 250m radius and include property controls, the stated location fixed effects, and year fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
     "\\end{minipage}",
     "\\end{table}"
   )
@@ -622,6 +516,7 @@ main <- function() {
   cat("Loading LexisNexis article counts...\n")
   articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
+    origin = as.Date("1989-03-01"),
     windows = CONFIG$windows
   )
   cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))

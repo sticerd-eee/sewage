@@ -37,7 +37,7 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 # ==============================================================================
 
 CONFIG <- list(
-  samples = c(sales = "sales_full", rentals = "rentals"),
+  samples = c(sales = "sales_recent", rentals = "rentals"),
   panel = here::here("data", "processed", "lexis_nexis", "district_month.parquet"),
   lsoa_names = here::here("data", "raw", "uk_postcodes", "Documents",
                           "LSOA (2011) names and codes UK as at 12_12.csv"),

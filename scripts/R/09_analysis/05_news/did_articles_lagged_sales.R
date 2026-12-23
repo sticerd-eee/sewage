@@ -3,9 +3,8 @@
 # ==============================================================================
 #
 # Purpose: Estimate the preferred intensive-margin sales specification over a
-#          cumulative-article lag-by-radius grid. Main sales comparisons use a
-#          common sales sample; full-sample lag-0 sales and rental estimates
-#          are reported as references.
+#          cumulative-article lag-by-radius grid. Rentals enter only as
+#          contemporaneous benchmarks.
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -81,7 +80,7 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
-  article_start_qtr_id = 2L,
+  article_start_qtr_id = -3L,
   sales_end_qtr_id = 16L,
   articles_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
@@ -115,7 +114,10 @@ load_articles <- function() {
     CONFIG$article_start_qtr_id,
     CONFIG$sales_end_qtr_id
   )
-  articles <- load_quarterly_articles_data(path = CONFIG$articles_path) |>
+  articles <- load_quarterly_articles_data(
+    path = CONFIG$articles_path, origin = as.Date("1989-03-01")
+  ) |>
+    dplyr::filter(.data$qtr_id >= CONFIG$article_start_qtr_id) |>
     dplyr::select(
       "qtr_id", "cumulative_articles", "log_cumulative_articles"
     )
@@ -344,9 +346,8 @@ estimate_sales_lag_path <- function(base_sample, articles, radius) {
 
     stopifnot(
       nrow(dat) > 0L,
-      min(dat$qtr_id) == 6L,
+      min(dat$qtr_id) == 1L,
       max(dat$month_id) == CONFIG$sales_end_month_id,
-      all(dat$qtr_id >= 6L),
       all(dat$lagged_qtr_id == dat$qtr_id - lag)
     )
     validate_joined_articles(dat)
@@ -545,15 +546,15 @@ export_grid_table <- function(component_results) {
       full_reference <- cell_for(
         market, radius, lag = 0L, sample = "full_reference"
       )
-      common_cells <- vapply(
-        CONFIG$lags,
+      lagged_cells <- vapply(
+        setdiff(CONFIG$lags, 0L),
         function(lag) cell_for(market, radius, lag, sample = "common"),
         FUN.VALUE = character(1)
       )
       body <- c(
         body,
         paste(
-          c(market_label, paste0(radius, "m"), full_reference, common_cells),
+          c(market_label, paste0(radius, "m"), full_reference, lagged_cells),
           collapse = " & "
         )
       )
@@ -562,17 +563,14 @@ export_grid_table <- function(component_results) {
   body <- paste0(body, " \\\\")
 
   notes <- paste0(
-    "\\multicolumn{7}{p{0.97\\linewidth}}{\\footnotesize \\textit{Notes:} ",
+    "\\multicolumn{6}{p{0.97\\linewidth}}{\\footnotesize \\textit{Notes:} ",
     "This table is the intensive-margin extension. Cells report the coefficient ",
     "on weekly-average spill count $\\times$ log cumulative articles. ",
     spatial_se_note(),
-    " Log cumulative articles count UK LexisNexis sewage coverage from January ",
-    "2021 to the end of the quarter before the transaction quarter, shifted back ",
-    "by $L$ quarters. Common-sample sales models ",
-    "retain 2022 Q2--2024 Q4 (qtr\\_id 6--16) at every lag. ",
-    "The sales Full lag-0 column reports 2021 Q2--2024 Q4; ",
-    "rentals use 2021 Q2--2023 Q4 and appear only in the Full ",
-    "lag-0 column. All ",
+    " Log cumulative articles count UK LexisNexis sewage coverage from March ",
+    "1989 to the end of the quarter before the transaction quarter, shifted back ",
+    "by $L$ quarters. The sample covers 2021--2024 for sales at every lag and ",
+    "2021--2023 for rentals, which are contemporaneous benchmarks only. All ",
     "models include property controls, MSOA fixed effects, year fixed effects, and the ",
     "article-measure main effect where the time effects do not absorb it. Exposure is ",
     "missing and observations are excluded when annual returns are reported NA ",
@@ -583,9 +581,9 @@ export_grid_table <- function(component_results) {
     "\\centering",
     "\\caption{Lagged Cumulative Articles and Property Values: Intensive-Margin Extension}",
     paste0("\\label{", CONFIG$table_label, "}"),
-    "\\begin{tabular}{llccccc}",
+    "\\begin{tabular}{llcccc}",
     "\\toprule",
-    "Market & Radius & Full lag 0 & Common lag 0 & Common lag 1 & Common lag 2 & Common lag 4 \\\\ ",
+    "Market & Radius & Lag 0 & Lag 1 & Lag 2 & Lag 4 \\\\ ",
     "\\midrule",
     body[1:3],
     "\\addlinespace",
@@ -603,7 +601,7 @@ export_grid_table <- function(component_results) {
     sum(component_results$sample == "full_reference") == 6L,
     grepl("House rentals", paste(latex, collapse = "\n"), fixed = TRUE),
     all(vapply(CONFIG$lags, function(lag) {
-      any(grepl(paste0("Common lag ", lag), latex, fixed = TRUE))
+      any(grepl(paste0("Lag ", lag), latex, fixed = TRUE))
     }, logical(1)))
   )
 
@@ -643,7 +641,7 @@ main <- function() {
     identical(CONFIG$radii, c(250L, 500L, 1000L)),
     identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
     CONFIG$max_lag == max(CONFIG$lags),
-    CONFIG$article_start_qtr_id + CONFIG$max_lag == 6L,
+    CONFIG$article_start_qtr_id + CONFIG$max_lag == 1L,
     CONFIG$sales_end_month_id == 48L,
     CONFIG$rental_end_month_id == 36L
   )

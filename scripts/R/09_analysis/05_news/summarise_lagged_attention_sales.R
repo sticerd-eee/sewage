@@ -511,9 +511,8 @@ create_intensive_coefficient_figure <- function(data, pdf_path, png_path) {
       colour = "Exposure radius",
       caption = paste(
         "Models include property controls, MSOA fixed effects, and year fixed effects;",
-        "intervals use Conley standard errors with a 1 km cutoff.\nSales end in",
-        "2024 Q4; rentals end",
-        "in 2023 Q4. Article paths begin in 2022 Q2."
+        "intervals use Conley standard errors with a 1 km cutoff.",
+        "\nSales use 2021 Q1-2024 Q4; rentals end in 2023 Q4."
       )
     ) +
     ggplot2::theme_minimal(base_size = 10) +

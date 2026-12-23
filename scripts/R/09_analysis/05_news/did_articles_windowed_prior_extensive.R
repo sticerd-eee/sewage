@@ -344,7 +344,7 @@ export_table <- function(models, comparison, measure, salience_col) {
     " band and zero for properties in the ",
     comparison$far_band_label,
     " band. ",
-    salience_label,
+    gsub("\\", "\\\\", salience_label, fixed = TRUE),
     if (cumulative) {
       paste0(
         " is the natural logarithm of cumulative UK news coverage of sewage spills ",
