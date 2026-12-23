@@ -112,7 +112,7 @@ load_figure_data <- function(path = INPUT_PATH) {
       .data$margin == "extensive",
       .data$market %in% EXPECTED_MARKETS,
       .data$measure %in% EXPECTED_MEASURES,
-      .data$radius == 500,
+      .data$radius == 1000,
       (.data$measure == "post" & .data$sample == "full") |
         (.data$measure == "articles" & .data$sample == "common")
     ) |>

@@ -313,7 +313,7 @@ write_main_table <- function(results, measure) {
       " & \\multicolumn{2}{c}{MSOA} & \\multicolumn{2}{c}{LSOA} \\\\"
     ),
     "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}",
-    table_row("", rep(c("Original", "+ trend"), 4L)),
+    table_row("", rep(c("No trend", "+ trend"), 4L)),
     table_row("", sprintf("(%d)", 1:8)),
     "\\midrule",
     table_row(attention_label, cells("estimate")),

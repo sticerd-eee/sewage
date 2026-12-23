@@ -4,7 +4,7 @@
 #
 # Purpose: Estimate whether cumulative media coverage amplifies the capitalization
 #          of sewage spill exposure into house prices. Uses cumulative LexisNexis
-#          article counts (from Jan 2021 to the end of the quarter before the
+#          article counts (from March 1989 to the end of the quarter before the
 #          transaction quarter) as a continuous measure of public attention,
 #          interacted with spill exposure.
 #
@@ -21,8 +21,13 @@
 #   - data/processed/house_price.parquet - House sales transactions
 #   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
 #
-# Outputs (one per radius in RADII):
-#   - output/tables/did_articles_prior_<RAD>m.tex - LaTeX regression table
+# Outputs:
+#   - output/tables/did_articles_prior_<RAD>m.tex - LaTeX regression table, one
+#     per radius in RADII
+#   - output/tables/did_articles_prior_<RAD>m_lsoa.tex
+#   - output/tables/did_articles_prior_<RAD>m_district_year.tex
+#   - output/tables/did_articles_prior_radius_robustness.tex - headline column
+#     across radii, with MSOA and LSOA effects
 #
 # ==============================================================================
 
@@ -32,6 +37,13 @@
 # ==============================================================================
 # Radii (m) to run. Each radius writes its own suffixed table; edit to restrict.
 RADII <- c(250L, 500L, 1000L)
+
+# The main table and its two companions.
+TABLES <- data.frame(
+  layout = c("main", "lsoa", "district_year"),
+  file_suffix = c("", "_lsoa", "_district_year"),
+  title_suffix = c("", ": LSOA Fixed Effects", ": District-by-Year Fixed Effects")
+)
 
 
 # ==============================================================================
@@ -83,7 +95,8 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 cat("Loading LexisNexis article counts...\n")
 
 articles <- load_quarterly_articles_data(
-  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
+  here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+  origin = as.Date("1989-03-01")
 )
 
 cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
@@ -162,7 +175,7 @@ run_for_radius <- function(RAD) {
       articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
       by = "qtr_id"
     ) |>
-    mutate(log_price = log(price.y)) |>
+    mutate(log_price = log(price.y), trend = (qtr_id - 1) / 4) |>
     filter(
       month_id >= 1L,
       month_id <= 48L,
@@ -228,7 +241,7 @@ run_for_radius <- function(RAD) {
       articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
       by = "qtr_id"
     ) |>
-    mutate(log_price = log(listing_price.y)) |>
+    mutate(log_price = log(listing_price.y), trend = (qtr_id - 1) / 4) |>
     filter(
       month_id >= 1L,
       month_id <= 36L,
@@ -272,107 +285,24 @@ run_for_radius <- function(RAD) {
   # ==========================================================================
   cat("\nEstimating regression models...\n")
 
-  # Sales models --------------------------------------------------------------
-
-  # Model 1: No controls, no FE
-  model_sale_1 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles,
-    data = dat,
-    vcov = spatial_vcov()
+  rhs <- paste(
+    "spill_count_weekly_avg + log_cumulative_articles +",
+    "spill_count_weekly_avg:log_cumulative_articles"
   )
-  cat("  Sales Model 1 (no controls, no FE) estimated\n")
+  sales_controls <- "property_type + old_new + duration"
+  rental_controls <- "property_type + bedrooms + bathrooms"
+  fit <- function(formula, data) {
+    fixest::feols(formula, data = data, vcov = spatial_vcov())
+  }
 
-  # Model 1b: Property controls, no FE
-  model_sale_1b <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + old_new + duration,
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 1b (controls, no FE) estimated\n")
-
-  # Model 3: MSOA + time FE + property controls
-  model_sale_3 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + old_new + duration | msoa + .[time_fe()],
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 3 (MSOA FE + time FE + controls) estimated\n")
-
-  # Model 5: LSOA + time FE + property controls
-  model_sale_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + old_new + duration | lsoa + .[time_fe()],
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 5 (LSOA FE + time FE + controls) estimated\n")
-
-  # Model 6: LSOA + time FE + district x year FE + property controls
-  model_sale_6 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + old_new + duration | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
-    data = dat,
-    vcov = spatial_vcov()
-  )
-  cat("  Sales Model 6 (LSOA FE + time FE + district x year FE + controls) estimated\n")
-
-  # Rental models -------------------------------------------------------------
-
-  # Model 4: No controls, no FE
-  model_rent_1 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles,
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 1 (no controls, no FE) estimated\n")
-
-  # Model 4b: Property controls, no FE
-  model_rent_1b <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + bedrooms + bathrooms,
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 1b (controls, no FE) estimated\n")
-
-  # Model 3: MSOA + time FE + property controls
-  model_rent_3 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + bedrooms + bathrooms | msoa + .[time_fe()],
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 3 (MSOA FE + time FE + controls) estimated\n")
-
-  # Model 5: LSOA + time FE + property controls
-  model_rent_5 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 5 (LSOA FE + time FE + controls) estimated\n")
-
-  # Model 6: LSOA + time FE + district x year FE + property controls
-  model_rent_6 <- fixest::feols(
-    log_price ~ spill_count_weekly_avg + log_cumulative_articles +
-                spill_count_weekly_avg:log_cumulative_articles +
-                property_type + bedrooms + bathrooms | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
-    data = dat_rental,
-    vcov = spatial_vcov()
-  )
-  cat("  Rental Model 6 (LSOA FE + time FE + district x year FE + controls) estimated\n")
+  estimate <- function(controls, data) {
+    lapply(
+      purrr::set_names(TABLES$layout),
+      \(layout) lapply(spec_formulas("log_price", rhs, controls, layout), fit, data = data)
+    )
+  }
+  models_sale <- estimate(sales_controls, dat)
+  models_rent <- estimate(rental_controls, dat_rental)
 
   cat("  Using Conley 1 km SEs\n")
 
@@ -388,81 +318,51 @@ run_for_radius <- function(RAD) {
     "spill_count_weekly_avg:log_cumulative_articles" = "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{Articles})$}"
   )
 
-  # Add rows for fixed effects
-  add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`,
-    ~`(6)`, ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`,
-    "Property controls", "No", "Yes", "Yes", "Yes", "Yes",
-    "No", "Yes", "Yes", "Yes", "Yes",
-    "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
-    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
-    "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
-    "No", "No", "No", "No", "Yes"
-  )
-  attr(add_rows, "position") <- "coef_end"
-
-  # Notes
-  custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or the log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 to the end of the quarter before the transaction quarter. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
-  )
-
-  # Set option to avoid siunitx wrapping
-  # options("modelsummary_format_numeric_latex" = "plain")
-
-  # Structure models into panels
-  panels <- list(
-    "House Sales" = list(
-      "(1)" = model_sale_1,
-      "(2)" = model_sale_1b,
-      "(3)" = model_sale_3,
-      "(4)" = model_sale_5,
-      "(5)" = model_sale_6
-    ),
-    "House Rentals" = list(
-      "(6)" = model_rent_1,
-      "(7)" = model_rent_1b,
-      "(8)" = model_rent_3,
-      "(9)" = model_rent_5,
-      "(10)" = model_rent_6
+  # One table per layout: the main table and its two companions
+  write_table <- function(layout, file_suffix, title_suffix) {
+    n_columns <- nrow(spec_columns(layout))
+    custom_notes <- paste0(
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or the log weekly asking rent for rentals (columns ", n_columns + 1L, "--", 2L * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from March 1989 to the end of the quarter before the transaction quarter. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
-  )
+    columns <- paste0("(", seq_len(2L * n_columns), ")")
+    panels <- list(
+      "House Sales" = stats::setNames(models_sale[[layout]], head(columns, n_columns)),
+      "House Rentals" = stats::setNames(models_rent[[layout]], tail(columns, n_columns))
+    )
+    table_latex <- modelsummary::modelsummary(
+      panels,
+      shape = "cbind",
+      output = "latex",
+      escape = FALSE,
+      estimate = "{estimate}{stars}",
+      statistic = "({std.error})",
+      stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
+      fmt = fmt_table,
+      coef_map = coef_labels,
+      gof_map = gof_map,
+      add_rows = spec_add_rows(layout),
+      notes = " ",
+      title = paste0("Effect of Sewage Spills on Property Values: Log Cumulative Media Coverage (Prior to Transaction)", title_suffix)
+    )
+    file <- paste0("did_articles_prior_", RAD, "m", file_suffix)
+    table_latex <- fit_tblr_latex(
+      table_latex,
+      label = paste0("tbl:", gsub("_", "-", file)),
+      notes = custom_notes
+    )
+    output_path <- file.path(output_dir, paste0(file, ".tex"))
+    writeLines(table_latex, output_path)
+    cat(sprintf("LaTeX table exported to: %s\n", output_path))
+  }
+  purrr::pwalk(TABLES, write_table)
 
-  # Generate table
-  table_latex <- modelsummary::modelsummary(
-    panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
-    coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
-    title = "Effect of Sewage Spills on Property Values: Log Cumulative Media Coverage (Prior to Transaction)"
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
-    label = paste0("tbl:did-articles-prior-", RAD, "m"),
-    notes = custom_notes
-  )
-
-  # Write to file
-  output_path <- file.path(output_dir, paste0("did_articles_prior_", RAD, "m.tex"))
-  writeLines(table_latex, output_path)
-
-  cat(sprintf("LaTeX table exported to: %s\n", output_path))
-
-  # Return the four preferred models (property controls + MSOA/LSOA FE, time FE)
-  # so the post-loop step can build a cross-radius robustness summary.
+  # Return the headline column under MSOA and LSOA effects so the post-loop step can build
+  # a cross-radius robustness summary.
   list(
-    sale_msoa = model_sale_3, sale_lsoa = model_sale_5,
-    rent_msoa = model_rent_3, rent_lsoa = model_rent_5
+    sale_msoa = models_sale$main[[HEADLINE_COLUMN]],
+    sale_lsoa = models_sale$lsoa[[HEADLINE_COLUMN]],
+    rent_msoa = models_rent$main[[HEADLINE_COLUMN]],
+    rent_lsoa = models_rent$lsoa[[HEADLINE_COLUMN]]
   )
 }
 
@@ -483,7 +383,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 cat("\nBuilding cross-radius robustness summary...\n")
 
 custom_notes_summary <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the cumulative media coverage estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental data are available). Each cell is the coefficient on the interaction between the weekly spill count and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from January 2021 to the end of the quarter before the transaction quarter, from the fully-saturated specification including property controls, the stated location fixed effects, and ", time_fe_note(), ", estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Observations with incomplete annual reporting within the stated radius (including overflows that stopped reporting and left the register) are excluded. Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the cumulative media coverage estimates to the house-to-site radius. Each column reports estimates for the sample of properties within the stated radius (250m, 500m, or 1000m) of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Each cell is the coefficient on the interaction between the weekly spill count and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from March 1989 to the end of the quarter before the transaction quarter, from the specification including property controls, the stated location fixed effects, and year fixed effects, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Observations with incomplete annual reporting within the stated radius (including overflows that stopped reporting and left the register) are excluded. Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 write_radius_robustness_table(

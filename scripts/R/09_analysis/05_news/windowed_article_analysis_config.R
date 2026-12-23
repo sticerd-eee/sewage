@@ -70,5 +70,13 @@ windowed_article_extensive_comparisons <- list(
     near_max = 500L,
     far_min = 1000L,
     far_max = 2000L
+  ),
+  `1000 vs 1000-2000` = list(
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
+    near_min = 0L,
+    near_max = 1000L,
+    far_min = 1000L,
+    far_max = 2000L
   )
 )

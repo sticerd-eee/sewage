@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate the across-property near-far attention specifications
-#          (0-500m vs 1000-2000m) on estimation windows starting in 2021,
+#          (0-1000m vs 1000-2000m) on estimation windows starting in 2021,
 #          2014 and 2011, with and without a Near-specific linear trend,
 #          and the annual and quarterly event studies plotted by
 #          es_attention_cross_long_window.R.
@@ -22,6 +22,8 @@
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive_trend_2014_full.tex
+#   - output/tables/did_articles_prior_extensive_trend_2014_full_lsoa.tex
+#   - output/tables/did_articles_prior_extensive_trend_2014_full_district_year.tex
 #   - output/tables/did_articles_prior_extensive_trend_2014.tex
 #   - output/tables/did_trends_prior_extensive_trend_2014.tex
 #   - output/tables/did_articles_4q_prior_extensive_trend_2014_full.tex
@@ -69,10 +71,7 @@ CONFIG <- list(
   peak_month_id = 20L,
   peak_qtr_id = 7L,
   far_max = 2000L,
-  near_radius = 500L,
-  # The builder's near band, to which expected_rows refer. radius_sample()
-  # then narrows it to near_radius.
-  sample_radius = 1000L,
+  near_radius = 1000L,
   article_start = as.Date("1989-03-01"),
   article_end = as.Date("2024-12-01"),
   windows = data.table::data.table(
@@ -235,7 +234,7 @@ build_window_sample <- function(window, builder, article_measures) {
     peak$peak_qtr_id == CONFIG$peak_qtr_id
   )
 
-  comparison <- builder$build_comparison_for_radius(CONFIG$sample_radius)
+  comparison <- builder$build_comparison_for_radius(CONFIG$near_radius)
   data <- as.data.table(if (market == "sales") {
     builder$prepare_sales_analysis_data(comparison, peak)
   } else {
@@ -286,6 +285,7 @@ radius_sample <- function(data, radius) {
   out <- data[min_distance <= radius | min_distance > 1000]
   out[, `:=`(
     near_bin = as.integer(min_distance <= radius),
+    trend = (qtr_id - 1) / 4,
     near_trend = as.integer(min_distance <= radius) *
       (qtr_id - CONFIG$peak_qtr_id) / 4
   )]
@@ -297,51 +297,10 @@ radius_sample <- function(data, radius) {
 # 5. Specifications
 # ==============================================================================
 
-# The 2014 full cumulative table reuses the MSOA and LSOA trend fits of
-# cumulative, so cumulative_full adds only its other three columns.
-specifications <- function(start_year) {
-  trend_pairs <- CJ(location = c("msoa", "lsoa"), trend = c(FALSE, TRUE))
-
-  post <- trend_pairs[, .(measure = "post", location, controls = TRUE, trend)]
-
-  cumulative <- trend_pairs[, .(measure = "cumulative", location, controls = TRUE, trend)]
-
-  cumulative_full <- data.table(
-    measure = "cumulative",
-    location = c("none", "none", "lsoa_district"),
-    controls = c(FALSE, TRUE, TRUE),
-    trend = TRUE
-  )
-
-  window_4q <- data.table(
-    measure = "articles_4q",
-    location = c("none", "none", "msoa", "lsoa", "lsoa_district"),
-    controls = c(FALSE, TRUE, TRUE, TRUE, TRUE),
-    trend = TRUE
-  )
-
-  event <- data.table(
-    measure = if (start_year == 2021L) "event_quarter" else "event_year",
-    location = "lsoa", controls = TRUE, trend = FALSE
-  )
-
-  out <- rbind(
-    if (start_year != 2021L) post,
-    if (start_year != 2021L) cumulative,
-    if (start_year == 2014L) cumulative_full,
-    if (start_year == 2014L) window_4q,
-    event
-  )
-  out[, specification := paste(
-    measure, location, fifelse(controls, "controls", "no_controls"),
-    fifelse(trend, "trend", "original"),
-    sep = "_"
-  )]
-  stopifnot(!anyDuplicated(out$specification))
-  out[]
-}
-
-model_formula <- function(market, spec) {
+# Right-hand side of one specification, where `trend` is the common linear
+# trend and `near_trend` the Near-specific one. With `controls` left as it is,
+# the text names the fit, so a column shared by two tables is fitted once.
+model_rhs <- function(spec, controls = "controls") {
   attention <- switch(
     spec$measure,
     post = "post",
@@ -357,27 +316,72 @@ model_formula <- function(market, spec) {
     event_quarter = "near_bin + i(event_qtr, near_bin, ref = -1)",
     paste0("near_bin + ", attention, " + near_bin:", attention)
   )
-  if (isTRUE(spec$controls)) {
-    rhs <- paste(rhs, "+", CONFIG$controls[[market]])
-  }
-  if (isTRUE(spec$trend)) {
+  if (spec$near_trend) {
     rhs <- paste(rhs, "+ near_trend")
   }
+  spec_rhs(spec, rhs, controls)
+}
 
-  # The event-quarter main effects are the year-quarter effects, so the
-  # quarterly event study keeps them under every time-effect setting.
-  time <- if (spec$measure == "event_quarter") {
-    "qtr_id"
-  } else {
-    time_fe(area_year = spec$location == "lsoa_district")
-  }
-  fixed_effects <- switch(
-    spec$location,
-    none = "",
-    lsoa_district = paste("| lsoa +", time, "+ lad^year"),
-    paste("|", spec$location, "+", time)
+model_formula <- function(market, spec) {
+  stats::as.formula(paste("log_price ~", model_rhs(spec, CONFIG$controls[[market]])))
+}
+
+# One measure over the columns of spec_columns().
+column_specifications <- function(measure, columns, near_trend = TRUE) {
+  out <- data.table(measure = measure, as.data.table(columns), near_trend = near_trend)
+  out[, specification := vapply(
+    seq_len(.N), function(index) model_rhs(out[index]), character(1)
+  )]
+  out[]
+}
+
+# MSOA and LSOA headline columns, each without and with the Near trend. The
+# long-run tables take the time effects set by SEWAGE_TIME_FE instead.
+trend_pair_specifications <- function(measure, headline) {
+  columns <- rbind(
+    spec_columns("main")[HEADLINE_COLUMN, ], spec_columns("lsoa")[HEADLINE_COLUMN, ]
   )
-  stats::as.formula(paste("log_price ~", rhs, fixed_effects))
+  if (!headline) {
+    columns$time_fe <- time_fe()
+  }
+  column_specifications(
+    measure, columns[c(1L, 1L, 2L, 2L), ], near_trend = rep(c(FALSE, TRUE), 2L)
+  )
+}
+
+specifications <- function(start_year) {
+  long_run <- rbind(
+    trend_pair_specifications("post", headline = FALSE),
+    trend_pair_specifications("cumulative", headline = FALSE)
+  )
+
+  tables_2014 <- rbind(
+    trend_pair_specifications("post", headline = TRUE),
+    trend_pair_specifications("cumulative", headline = TRUE),
+    column_specifications("cumulative", spec_columns("main")),
+    column_specifications("cumulative", spec_columns("lsoa")),
+    column_specifications("cumulative", spec_columns("district_year")),
+    column_specifications("articles_4q", spec_columns("main"))
+  )
+
+  event <- column_specifications(
+    if (start_year == 2021L) "event_quarter" else "event_year",
+    data.table(
+      controls = TRUE, location = "lsoa", trend = FALSE,
+      # The event-quarter main effects are the year-quarter effects, so the
+      # quarterly event study keeps them under every time-effect setting.
+      time_fe = if (start_year == 2021L) "qtr_id" else time_fe(),
+      district_year = FALSE
+    ),
+    near_trend = FALSE
+  )
+
+  out <- rbind(
+    if (start_year != 2021L) long_run,
+    if (start_year == 2014L) tables_2014,
+    event
+  )
+  unique(out, by = "specification")
 }
 
 
@@ -404,7 +408,7 @@ fit_window <- function(data, window) {
       sample
     }
 
-    cat(sprintf("  Fitting %s_%d %s\n", market, window$start_year, spec$specification))
+    cat(sprintf("  Fitting %s_%d: %s\n", market, window$start_year, spec$specification))
     model <- fixest::feols(
       model_formula(market, spec),
       fit_data,
@@ -430,9 +434,6 @@ fit_window <- function(data, window) {
       end_year = window$end_year,
       specification = spec$specification,
       measure = spec$measure,
-      location = spec$location,
-      controls = spec$controls,
-      trend = spec$trend,
       nobs = stats::nobs(model),
       adj_r2 = fixest::fitstat(model, "ar2")[[1L]]
     )]
@@ -502,12 +503,9 @@ write_table <- function(rows, file_name) {
   invisible(path)
 }
 
-# MSOA and LSOA pairs with and without the trend, one panel per start year.
-write_trend_table <- function(estimates, measure, starts, file_name) {
-  specs <- paste0(measure, c(
-    "_msoa_controls_original", "_msoa_controls_trend",
-    "_lsoa_controls_original", "_lsoa_controls_trend"
-  ))
+# MSOA and LSOA pairs with and without the Near trend, one panel per start year.
+write_trend_table <- function(estimates, measure, starts, file_name, headline = FALSE) {
+  specs <- trend_pair_specifications(measure, headline)$specification
   main_term <- if (measure == "post") "post" else "log_articles"
   attention_term <- paste0("near_bin:", main_term)
   main_label <- if (measure == "post") "Post" else "log(Articles)"
@@ -556,30 +554,25 @@ write_trend_table <- function(estimates, measure, starts, file_name) {
     "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
     " & \\multicolumn{2}{c}{MSOA} & \\multicolumn{2}{c}{LSOA} & \\multicolumn{2}{c}{MSOA} & \\multicolumn{2}{c}{LSOA} \\\\",
     "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}",
-    " & Original & + trend & Original & + trend & Original & + trend & Original & + trend \\\\",
+    " & No trend & + trend & No trend & + trend & No trend & + trend & No trend & + trend \\\\",
     " & (1) & (2) & (3) & (4) & (5) & (6) & (7) & (8) \\\\",
     "\\midrule",
     unlist(lapply(seq_along(starts), panel)),
     "\\midrule",
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    table_row(paste(time_fe_label(), "FE"), rep("Yes", 8L)),
+    table_row(paste(if (headline) "Year" else time_fe_label(), "FE"), rep("Yes", 8L)),
     "\\bottomrule",
     "\\end{tabular}"
   )
   write_table(rows, file_name)
 }
 
-# Five columns per market on the 2014 window, all with the trend.
-write_full_trend_table <- function(estimates, measure, file_name) {
-  grid <- data.table(
-    location = c("none", "none", "msoa", "lsoa", "lsoa_district"),
-    controls = c(FALSE, TRUE, TRUE, TRUE, TRUE)
-  )
-  specs <- grid[, paste0(
-    measure, "_", location, "_",
-    fifelse(controls, "controls", "no_controls"), "_trend"
-  )]
+# One layout of spec_columns() per market on the 2014 window, all with the
+# Near trend.
+write_full_trend_table <- function(estimates, measure, file_name, layout = "main") {
+  specs <- column_specifications(measure, spec_columns(layout))$specification
+  n_columns <- length(specs)
   main_term <- if (measure == "cumulative") "log_articles" else "log_articles_4q"
   attention_term <- paste0("near_bin:", main_term)
   main_label <- if (measure == "cumulative") {
@@ -603,20 +596,21 @@ write_full_trend_table <- function(estimates, measure, file_name) {
     }), use.names = FALSE)
   }
 
-  location_label <- c(
-    none = "No", msoa = "MSOA", lsoa = "LSOA", lsoa_district = "LSOA"
-  )[grid$location]
-  time_label <- vapply(grid$location, function(location) {
-    if (location == "none") "No" else time_fe_cell(area_year = location == "lsoa_district")
-  }, character(1), USE.NAMES = FALSE)
+  footer <- spec_add_rows(layout)
   main_estimates <- cells(main_term, "estimate")
 
   rows <- c(
-    "\\begin{tabular}{l*{10}{c}}",
+    sprintf("\\begin{tabular}{l*{%d}{c}}", 2L * n_columns),
     "\\toprule",
-    " & \\multicolumn{5}{c}{House Sales} & \\multicolumn{5}{c}{House Rentals} \\\\",
-    "\\cmidrule(lr){2-6}\\cmidrule(lr){7-11}",
-    table_row("", sprintf("(%d)", 1:10)),
+    sprintf(
+      " & \\multicolumn{%1$d}{c}{House Sales} & \\multicolumn{%1$d}{c}{House Rentals} \\\\",
+      n_columns
+    ),
+    sprintf(
+      "\\cmidrule(lr){2-%d}\\cmidrule(lr){%d-%d}",
+      n_columns + 1L, n_columns + 2L, 2L * n_columns + 1L
+    ),
+    table_row("", sprintf("(%d)", seq_len(2L * n_columns))),
     "\\midrule",
     table_row(attention_label, cells(attention_term, "estimate")),
     table_row("", cells(attention_term, "std_error")),
@@ -625,13 +619,9 @@ write_full_trend_table <- function(estimates, measure, file_name) {
     if (any(main_estimates != "")) {
       c(table_row(main_label, main_estimates), table_row("", cells(main_term, "std_error")))
     },
-    table_row("Property controls", rep(fifelse(grid$controls, "Yes", "No"), 2L)),
-    table_row("Location FE", rep(location_label, 2L)),
-    table_row("Time FE", rep(time_label, 2L)),
-    table_row(
-      "District $\\times$ year FE",
-      rep(fifelse(grid$location == "lsoa_district", "Yes", "No"), 2L)
-    ),
+    vapply(seq_len(nrow(footer)), function(index) {
+      table_row(footer$term[index], unlist(footer[index, -1L]))
+    }, character(1)),
     table_row("Observations", cells(attention_term, "nobs")),
     table_row("Adj. $R^2$", cells(attention_term, "adj_r2")),
     "\\bottomrule",
@@ -645,13 +635,24 @@ export_tables <- function(estimates) {
     estimates, "cumulative", "did_articles_prior_extensive_trend_2014_full.tex"
   )
   write_full_trend_table(
+    estimates, "cumulative", "did_articles_prior_extensive_trend_2014_full_lsoa.tex",
+    layout = "lsoa"
+  )
+  write_full_trend_table(
+    estimates, "cumulative",
+    "did_articles_prior_extensive_trend_2014_full_district_year.tex",
+    layout = "district_year"
+  )
+  write_full_trend_table(
     estimates, "articles_4q", "did_articles_4q_prior_extensive_trend_2014_full.tex"
   )
   write_trend_table(
-    estimates, "cumulative", 2014L, "did_articles_prior_extensive_trend_2014.tex"
+    estimates, "cumulative", 2014L, "did_articles_prior_extensive_trend_2014.tex",
+    headline = TRUE
   )
   write_trend_table(
-    estimates, "post", 2014L, "did_trends_prior_extensive_trend_2014.tex"
+    estimates, "post", 2014L, "did_trends_prior_extensive_trend_2014.tex",
+    headline = TRUE
   )
   write_trend_table(
     estimates, "post", c(2014L, 2011L), "linear_trends_cross_post_long_run.tex"

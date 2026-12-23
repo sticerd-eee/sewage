@@ -148,7 +148,7 @@ load_global_transactions <- function() {
       .data$month_id <= CONFIG$sales_end_month_id
     ) |>
     dplyr::select(
-      "house_id", "price", "month_id", "qtr_id", "lsoa", "latitude",
+      "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
       "longitude", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
@@ -166,7 +166,7 @@ load_global_transactions <- function() {
       .data$month_id <= CONFIG$rental_end_month_id
     ) |>
     dplyr::select(
-      "rental_id", "listing_price", "month_id", "qtr_id", "lsoa",
+      "rental_id", "listing_price", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
     ) |>
     dplyr::collect() |>
@@ -209,7 +209,7 @@ prepare_sales_base <- function(radius, sales) {
       is.finite(.data$log_price)
     ) |>
     dplyr::mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
+      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
       property_type = forcats::fct_drop(.data$property_type),
       old_new = forcats::fct_drop(.data$old_new),
       duration = forcats::fct_drop(.data$duration)
@@ -261,7 +261,7 @@ prepare_rental_base <- function(radius, rentals) {
       is.finite(.data$log_price)
     ) |>
     dplyr::mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
+      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
       property_type = forcats::fct_drop(.data$property_type)
     )
 
@@ -304,11 +304,10 @@ validate_joined_articles <- function(dat) {
 # ==============================================================================
 
 estimate_sales_model <- function(dat) {
-  # The specification matches model_sale_5 in did_articles_prior.R.
   fixest::feols(
     log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + old_new + duration | lsoa + .[time_fe()],
+      property_type + old_new + duration | msoa + year,
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -319,7 +318,7 @@ estimate_rental_model <- function(dat) {
   fixest::feols(
     log_price ~ spill_count_weekly_avg + log_cumulative_articles +
       spill_count_weekly_avg:log_cumulative_articles +
-      property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
+      property_type + bedrooms + bathrooms | msoa + year,
     data = dat,
     vcov = spatial_vcov(),
     lean = TRUE
@@ -574,7 +573,7 @@ export_grid_table <- function(component_results) {
     "The sales Full lag-0 column reports 2021 Q2--2024 Q4; ",
     "rentals use 2021 Q2--2023 Q4 and appear only in the Full ",
     "lag-0 column. All ",
-    "models include property controls, LSOA fixed effects, ", time_fe_note(), ", and the ",
+    "models include property controls, MSOA fixed effects, year fixed effects, and the ",
     "article-measure main effect where the time effects do not absorb it. Exposure is ",
     "missing and observations are excluded when annual returns are reported NA ",
     "and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\")

@@ -2,7 +2,7 @@
 # Across-Property Attention Event Studies by Estimation Window
 # ==============================================================================
 #
-# Purpose: Plot the across-property near-far event studies (0-500m vs
+# Purpose: Plot the across-property near-far event studies (0-1000m vs
 #          1000-2000m) fitted by did_attention_cross_long_window.R: annual
 #          on the 2014 and 2011 windows, quarterly on the 2021 windows.
 #

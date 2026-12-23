@@ -86,10 +86,10 @@ CONFIG <- list(
   lags = c(0L, 1L, 2L, 4L),
   google_trends_sheet = "united_kingdom",
   comparison = list(
-    comparison_id = "500_vs_1000_2000",
-    comparison_label = "0-500m vs 1000-2000m",
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
     near_min = 0L,
-    near_max = 500L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   ),
@@ -147,7 +147,7 @@ prepare_sales_base_sample <- function(comparison) {
     comparison = comparison
   ) |>
     add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(log_price = log(.data$price)) |>
+    dplyr::mutate(log_price = log(.data$price), trend = (.data$qtr_id - 1) / 4) |>
     dplyr::filter(
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -194,7 +194,7 @@ prepare_rental_base_sample <- function(comparison) {
     comparison = comparison
   ) |>
     add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(log_price = log(.data$listing_price)) |>
+    dplyr::mutate(log_price = log(.data$listing_price), trend = (.data$qtr_id - 1) / 4) |>
     dplyr::filter(
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -262,8 +262,8 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
     # effect is absorbed by the time effects and not written.
     post_term <- if ((expected_cut - 1L) %% 4L == 0L) "" else "post + "
     model_formula <- stats::as.formula(paste0(
-      "log_price ~ near_bin + ", post_term, "near_bin:post + ", controls,
-      " | lsoa + ", time_fe()
+      "log_price ~ near_bin + ", post_term, "near_bin:post + near_bin:trend + ", controls,
+      " | msoa + year"
     ))
 
     cat(sprintf(
@@ -314,9 +314,8 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     ~term, ~`Sales: lag 0`, ~`Sales: lag 1`, ~`Sales: lag 2`,
     ~`Sales: lag 4`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
-    "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", time_fe_label(), time_fe_label(), time_fe_label(),
-    time_fe_label(), time_fe_label()
+    "Location FE", "MSOA", "MSOA", "MSOA", "MSOA", "MSOA",
+    "Time FE", "Year", "Year", "Year", "Year", "Year"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -334,7 +333,8 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     "gaps do not affect classification. The ",
     "rental column is the contemporaneous benchmark; rental lag paths are ",
     "reported in the component results file. All models include property ",
-    "controls, LSOA fixed effects, and ", time_fe_note(), ". ",
+    "controls, MSOA fixed effects, year fixed effects, and a linear trend ",
+    "interacted with Near bin. ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -382,7 +382,7 @@ model_result_row <- function(model, market, lag) {
     margin = "extensive",
     market = market,
     measure = "post",
-    radius = 500L,
+    radius = 1000L,
     lag = as.integer(lag),
     sample = "full",
     estimate = coef_stats[["estimate"]],
@@ -436,7 +436,7 @@ export_effect_sizes <- function(sales_models, rental_models) {
     nrow(dplyr::anti_join(expected_keys, out, by = c("market", "lag"))) == 0L,
     all(out$margin == "extensive"),
     all(out$measure == "post"),
-    all(out$radius == 500L),
+    all(out$radius == 1000L),
     all(out$sample == "full")
   )
 
@@ -470,11 +470,11 @@ main <- function() {
       unname(unlist(CONFIG$comparison[c(
         "near_min", "near_max", "far_min", "far_max"
       )])),
-      c(0L, 500L, 1000L, 2000L)
+      c(0L, 1000L, 1000L, 2000L)
     )
   )
 
-  comparison <- validate_comparison_config(CONFIG$comparison)
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   peak_info <- load_google_trends_peak(
     path = CONFIG$google_trends_path,
     sheet = CONFIG$google_trends_sheet,

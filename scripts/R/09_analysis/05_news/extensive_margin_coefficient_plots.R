@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate the near-far price gap for proximity to sewage overflow
-#          sites across six distance-band comparisons, and plot the post-break
+#          sites across seven distance-band comparisons, and plot the post-break
 #          and news-coverage interaction coefficients for both the LSOA and
 #          MSOA fixed-effects specifications. Treatment is extensive-margin
 #          (near_bin = 1 for closer band, 0 for farther band).
@@ -144,14 +144,14 @@ comparison_specs <- tibble::tribble(
   "250_vs_500_1000",    "0-250m vs 500-1000m",     0,  250,  500,  1000,
   "500_vs_500_1000",    "0-500m vs 500-1000m",     0,  500,  500,  1000,
   "500_vs_1000_2000",   "0-500m vs 1000-2000m",    0,  500, 1000,  2000,
-  "500_vs_500_2000",    "0-500m vs 500-2000m",     0,  500,  500,  2000
+  "500_vs_500_2000",    "0-500m vs 500-2000m",     0,  500,  500,  2000,
+  "1000_vs_1000_2000",  "0-1000m vs 1000-2000m",   0, 1000, 1000,  2000
 )
 
-time_label <- tolower(time_fe_label())
 spec_grid <- tibble::tribble(
-  ~spec_id,                ~spec_label,                                     ~controls, ~fe_unit,
-  "msoa_quarter_controls", paste("MSOA +", time_label, "FE + controls"), TRUE,      "msoa",
-  "lsoa_quarter_controls", paste("LSOA +", time_label, "FE + controls"), TRUE,      "lsoa"
+  ~spec_id,             ~spec_label,                 ~controls, ~fe_unit,
+  "msoa_year_controls", "MSOA + year FE + controls", TRUE,      "msoa",
+  "lsoa_year_controls", "LSOA + year FE + controls", TRUE,      "lsoa"
 )
 
 
@@ -295,7 +295,8 @@ pretty_market <- function(market) {
 #' Load quarterly LexisNexis article counts with cumulative totals
 load_articles <- function() {
   news_utils$load_quarterly_articles_data(
-    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
+    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+    origin = as.Date("1989-03-01")
   )
 }
 
@@ -412,6 +413,7 @@ prepare_market_data <- function(market, peak_qtr_id, articles) {
     add_calendar_quarter() |>
     dplyr::mutate(
       post   = as.integer(.data$qtr_id >= peak_qtr_id),
+      trend  = (.data$qtr_id - 1) / 4,
       market = market
     )
 }
@@ -453,16 +455,16 @@ build_formula <- function(family, spec_row, market) {
     rhs <- c(rhs, "log_cumulative_articles", "near_bin:log_cumulative_articles")
   }
 
-  rhs <- c(rhs, controls)
+  rhs <- c(rhs, "near_bin:trend", controls)
   rhs_text <- paste(rhs, collapse = " + ")
 
   stats::as.formula(
-    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + {time_fe()}")
+    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + year")
   )
 }
 
 required_vars_for_family <- function(family, spec_row, market) {
-  vars <- c("log_price", "near_bin")
+  vars <- c("log_price", "near_bin", "trend")
   if (family == "post") {
     vars <- c(vars, "post")
   } else if (family == "articles") {
@@ -472,7 +474,7 @@ required_vars_for_family <- function(family, spec_row, market) {
     vars <- c(vars, controls_for_market(market))
   }
   if (spec_row$fe_unit != "none") {
-    vars <- c(vars, spec_row$fe_unit, all.vars(stats::as.formula(paste("~", time_fe()))))
+    vars <- c(vars, spec_row$fe_unit, "year")
   }
   unique(vars)
 }
@@ -695,8 +697,8 @@ prepare_plot_data <- function(results, target_spec_id) {
     )
 }
 
-preferred_plot_data <- prepare_plot_data(main_results, "lsoa_quarter_controls")
-msoa_plot_data      <- prepare_plot_data(main_results, "msoa_quarter_controls")
+lsoa_plot_data <- prepare_plot_data(main_results, "lsoa_year_controls")
+msoa_plot_data <- prepare_plot_data(main_results, "msoa_year_controls")
 
 
 # ==============================================================================
@@ -705,7 +707,7 @@ msoa_plot_data      <- prepare_plot_data(main_results, "msoa_quarter_controls")
 cat("Creating figures...\n")
 
 plot_data_by_fe <- list(
-  lsoa = preferred_plot_data,
+  lsoa = lsoa_plot_data,
   msoa = msoa_plot_data
 )
 

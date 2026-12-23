@@ -2,9 +2,9 @@
 # Repeat-Property Attention Samples
 # ==============================================================================
 #
-# Purpose: Build the pruned repeat-property samples (default 0-500m vs
-#          1000-2000m; load_attention_repeat_panel() also accepts custom or
-#          adjacent distance bands) for the annual event studies, placebo-date
+# Purpose: Build the pruned repeat-property samples (default 0-1000m vs
+#          1000-2000m; load_attention_repeat_panel() also accepts custom
+#          distance bands) for the annual event studies, placebo-date
 #          tests and repeat-property trend tables, from the long-run repeat
 #          panel of did_attention_repeat_extensive.R.
 #            - sales_full: sales 1995-2024.
@@ -26,9 +26,9 @@
 
 # Expected sizes. A mismatch stops the build.
 ATTENTION_REPEAT_SAMPLES <- list(
-  sales_full = list(market = "sales", rows = 9656409L, properties = 3592578L),
-  sales_recent = list(market = "sales", rows = 1711023L, properties = 795346L),
-  rentals = list(market = "rentals", rows = 1597619L, properties = 557198L)
+  sales_full = list(market = "sales", rows = 15055309L, properties = 5604586L),
+  sales_recent = list(market = "sales", rows = 2675965L, properties = 1243039L),
+  rentals = list(market = "rentals", rows = 2460169L, properties = 858610L)
 )
 
 # Type O is dropped. It is a tiny share of sales and its meaning is unclear.
@@ -48,11 +48,17 @@ attention_repeat_panel_env <- local({
 
 # The pruning set nests the other two and only fixes each sample's rows, so it
 # keeps year-quarter effects whatever the time-effect setting.
-ATTENTION_REPEAT_FIXED_EFFECTS <- list(
-  baseline = attention_repeat_panel_env$CONFIG$fixed_effects,
-  type_year = paste(attention_repeat_panel_env$CONFIG$fixed_effects, "+ type_fixed^year"),
-  pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
-)
+ATTENTION_REPEAT_FIXED_EFFECTS <- local({
+  baseline <- paste(
+    "repeat_id +", attention_repeat_panel_env$time_fe("year_quarter", area_year = TRUE),
+    "+ msoa^year"
+  )
+  list(
+    baseline = baseline,
+    type_year = paste(baseline, "+ type_fixed^year"),
+    pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
+  )
+})
 
 
 # ==============================================================================
@@ -60,13 +66,13 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- list(
 # ==============================================================================
 
 # Adds type_fixed, constant within a rental property and "Unknown" when no
-# type is observed. Set allow_adjacent = TRUE to permit a zero-donut
-# near_max == far_min band (e.g. 1,000 m). Accepts optional preloaded
+# type is observed. allow_adjacent permits a zero-donut near_max == far_min
+# band, as in the default 0-1,000 m comparison. Accepts optional preloaded
 # attention/lookup tables to avoid repeated disk reads across markets.
 load_attention_repeat_panel <- function(
   market,
   comparison = attention_repeat_panel_env$CONFIG$comparison,
-  allow_adjacent = FALSE,
+  allow_adjacent = TRUE,
   attention = attention_repeat_panel_env$load_attention(),
   lookup = attention_repeat_panel_env$load_long_run_lookup(
     attention_repeat_panel_env$CONFIG$lookup

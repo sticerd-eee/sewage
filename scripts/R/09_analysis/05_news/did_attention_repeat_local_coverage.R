@@ -2,7 +2,7 @@
 # Repeat-Property Attention DiD with Own-District and Elsewhere Coverage
 # ==============================================================================
 #
-# Purpose: Estimate how the repeat-property near-far price gap (0-500m vs
+# Purpose: Estimate how the repeat-property near-far price gap (0-1000m vs
 #          1000-2000m) varies with cumulative LexisNexis sewage-pollution
 #          coverage in a property's own district versus elsewhere.
 #
@@ -83,7 +83,7 @@ load_exposure <- function() {
   )]
 }
 
-# Load the pre-pruned repeat-property sample (0-500m vs 1000-2000m), attach
+# Load the pre-pruned repeat-property sample (0-1000m vs 1000-2000m), attach
 # each property's district and prior-quarter stocks, and verify complete joins.
 prepare_market_data <- function(market, districts, exposure) {
   dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]

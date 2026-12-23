@@ -53,18 +53,18 @@ expected_component_keys <- function(component) {
     component,
     extensive_post = expand_keys(
       margin = "extensive", market = c("sales", "rentals"),
-      measure = "post", radius = 500L, lag = allowed_lags,
+      measure = "post", radius = 1000L, lag = allowed_lags,
       sample = "full"
     ),
     extensive_articles = rbind(
       expand_keys(
         margin = "extensive", market = c("sales", "rentals"),
-        measure = "articles", radius = 500L, lag = allowed_lags,
+        measure = "articles", radius = 1000L, lag = allowed_lags,
         sample = "common"
       ),
       expand_keys(
         margin = "extensive", market = c("sales", "rentals"),
-        measure = "articles", radius = 500L, lag = 0L,
+        measure = "articles", radius = 1000L, lag = 0L,
         sample = "full_reference"
       )
     ),
@@ -328,10 +328,10 @@ core_figure_data <- function(data) {
   out <- out[out$margin == "extensive", , drop = FALSE]
   out$outcome_label <- ifelse(
     out$market == "sales",
-    "Sales: log transaction price\nNear: 0-500m vs far: 1-2km",
+    "Sales: log transaction price\nNear: 0-1km vs far: 1-2km",
     paste0(
       "Rentals: log weekly asking rent\n",
-      "Near: 0-500m vs far: 1-2km (placebo)"
+      "Near: 0-1km vs far: 1-2km (placebo)"
     )
   )
   out$interaction_label <- ifelse(
@@ -342,10 +342,10 @@ core_figure_data <- function(data) {
   out$outcome_label <- factor(
     out$outcome_label,
     levels = c(
-      "Sales: log transaction price\nNear: 0-500m vs far: 1-2km",
+      "Sales: log transaction price\nNear: 0-1km vs far: 1-2km",
       paste0(
         "Rentals: log weekly asking rent\n",
-        "Near: 0-500m vs far: 1-2km (placebo)"
+        "Near: 0-1km vs far: 1-2km (placebo)"
       )
     )
   )
@@ -445,16 +445,15 @@ create_core_coefficient_figure <- function(data, pdf_path, png_path) {
         "Does earlier public attention change the near-far price or rent gap?"
       ),
       subtitle = paste(
-        "Each point is the interaction coefficient from a separate regression with LSOA",
-        paste0("fixed effects and ", time_fe_note(), ".")
+        "Each point is the interaction coefficient from a separate regression with MSOA",
+        "and year fixed effects."
       ),
       x = "Attention lag, L (quarters)",
       y = "Estimated near × attention coefficient (95% CI)",
       caption = paste(
-        "Models include property controls; intervals use Conley standard errors",
-        "with a 1 km cutoff.",
-        "\nSales use 2021 Q1-2024 Q4 (post) or 2022 Q2-2024 Q4 (articles);",
-        "rentals end in 2023 Q4."
+        "Models include property controls and a linear near-far trend; intervals use",
+        "Conley standard errors with a 1 km cutoff.",
+        "\nSales use 2021 Q1-2024 Q4; rentals end in 2023 Q4."
       )
     ) +
     ggplot2::theme_minimal(base_size = 10) +
@@ -511,7 +510,7 @@ create_intensive_coefficient_figure <- function(data, pdf_path, png_path) {
       y = "Estimated spill exposure × attention coefficient (95% CI)",
       colour = "Exposure radius",
       caption = paste(
-        paste0("Models include property controls, LSOA fixed effects, and ", time_fe_note(), ";"),
+        "Models include property controls, MSOA fixed effects, and year fixed effects;",
         "intervals use Conley standard errors with a 1 km cutoff.\nSales end in",
         "2024 Q4; rentals end",
         "in 2023 Q4. Article paths begin in 2022 Q2."

@@ -9,7 +9,7 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-02
+# Date Modified: 2026-12-21
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -21,6 +21,7 @@
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive.tex
+#   - output/tables/did_articles_prior_extensive_radius_robustness.tex
 #
 # ==============================================================================
 
@@ -70,10 +71,10 @@ CONFIG <- list(
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
   comparison = list(
-    comparison_id = "500_vs_1000_2000",
-    comparison_label = "0-500m vs 1000-2000m",
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
     near_min = 0L,
-    near_max = 500L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   ),
@@ -139,7 +140,10 @@ prepare_sales_analysis_data <- function(comparison, articles) {
         select("qtr_id", "cumulative_articles", "log_cumulative_articles"),
       by = "qtr_id"
     ) |>
-    mutate(log_price = log(.data$price)) |>
+    mutate(
+      log_price = log(.data$price),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     filter(
       is.finite(.data$log_cumulative_articles),
       !is.na(.data$lsoa),
@@ -199,7 +203,10 @@ prepare_rental_analysis_data <- function(comparison, articles) {
         select("qtr_id", "cumulative_articles", "log_cumulative_articles"),
       by = "qtr_id"
     ) |>
-    mutate(log_price = log(.data$listing_price)) |>
+    mutate(
+      log_price = log(.data$listing_price),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     filter(
       is.finite(.data$log_cumulative_articles),
       !is.na(.data$lsoa),
@@ -233,77 +240,27 @@ prepare_rental_analysis_data <- function(comparison, articles) {
 #'
 #' @param dat Sales estimation sample.
 #' @param dat_rental Rental estimation sample.
-#' @return Named list of fitted `fixest` models.
-estimate_models <- function(dat, dat_rental) {
+#' @param layout Column layout of `spec_columns()`.
+#' @param columns Columns of the layout to estimate.
+#' @return List with `sales` and `rentals`, each a list of fitted `fixest`
+#'   models in column order.
+estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
   cat("\nEstimating regression models...\n")
 
+  rhs <- paste(
+    "near_bin + log_cumulative_articles + near_bin:log_cumulative_articles +",
+    "near_bin:trend"
+  )
+  fit <- function(data, controls) {
+    formulas <- spec_formulas("log_price", rhs, controls, layout)[columns]
+    lapply(formulas, function(formula) {
+      fixest::feols(formula, data = data, vcov = spatial_vcov())
+    })
+  }
+
   models <- list(
-    model_sale_1 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles,
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_1b = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles + property_type + old_new + duration,
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_3 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + old_new + duration | msoa + .[time_fe()],
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_5 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + old_new + duration | lsoa + .[time_fe()],
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_6 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + old_new + duration | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles,
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1b = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles + property_type + bedrooms + bathrooms,
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_3 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + bedrooms + bathrooms | msoa + .[time_fe()],
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_5 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + bedrooms + bathrooms | lsoa + .[time_fe()],
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_6 = fixest::feols(
-      log_price ~ near_bin + log_cumulative_articles +
-        near_bin:log_cumulative_articles +
-        property_type + bedrooms + bathrooms | lsoa + .[time_fe(area_year = TRUE)] + lad^year,
-      data = dat_rental,
-      vcov = spatial_vcov()
-    )
+    sales = fit(dat, "property_type + old_new + duration"),
+    rentals = fit(dat_rental, "property_type + bedrooms + bathrooms")
   )
 
   cat("  Using Conley 1 km SEs\n")
@@ -327,7 +284,8 @@ export_table <- function(models, comparison) {
   coef_labels <- c(
     "near_bin" = "Near bin",
     "log_cumulative_articles" = "$\\log (\\text{Articles})$",
-    "near_bin:log_cumulative_articles" = "{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}"
+    "near_bin:log_cumulative_articles" = "{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}",
+    "near_bin:trend" = "{Near bin \\\\ $\\times$ trend}"
   )
 
   gof_map <- tibble::tribble(
@@ -336,26 +294,14 @@ export_table <- function(models, comparison) {
     "adj.r.squared", "Adj. R-squared", 3
   )
 
-  add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`,
-    ~`(6)`, ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`,
-    "Property controls", "No", "Yes", "Yes", "Yes", "Yes",
-    "No", "Yes", "Yes", "Yes", "Yes",
-    "Location FE", "No", "No", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
-    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(area_year = TRUE),
-    "District $\\times$ year FE", "No", "No", "No", "No", "Yes",
-    "No", "No", "No", "No", "Yes"
-  )
-  attr(add_rows, "position") <- "coef_end"
+  add_rows <- spec_add_rows()
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
     "This table presents hedonic estimates of the relationship between proximity ",
     "to sewage overflows, public attention, and property values. ",
     comparison_note_text(comparison),
-    "The sample covers 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals ",
+    "The sample covers 2021--2024 for sales and 2021--2023 for rentals ",
     "(no 2024 rental data are available). Treatment is proximity to a mapped ",
     "overflow rather than measured spill activity, so annual reporting gaps do ",
     "not affect treatment classification. ",
@@ -366,31 +312,20 @@ export_table <- function(models, comparison) {
     " band and zero for properties in the ",
     comparison$far_band_label,
     " band. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative ",
-    "UK news coverage of sewage spills from LexisNexis from January 2021 to the ",
+    "UK news coverage of sewage spills from LexisNexis from March 1989 to the ",
     "end of the quarter before the transaction quarter. Property controls ",
     "include type (flat, semi-detached, terraced, other), new build status, and ",
     "tenure for sales; and type ",
     "(bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for ",
     "rentals. ",
+    spec_trend_note(), " ", near_trend_note(), " ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   panels <- list(
-    "House Sales" = list(
-      "(1)" = models$model_sale_1,
-      "(2)" = models$model_sale_1b,
-      "(3)" = models$model_sale_3,
-      "(4)" = models$model_sale_5,
-      "(5)" = models$model_sale_6
-    ),
-    "House Rentals" = list(
-      "(6)" = models$model_rent_1,
-      "(7)" = models$model_rent_1b,
-      "(8)" = models$model_rent_3,
-      "(9)" = models$model_rent_5,
-      "(10)" = models$model_rent_6
-    )
+    "House Sales" = stats::setNames(models$sales, paste0("(", 1:5, ")")),
+    "House Rentals" = stats::setNames(models$rentals, paste0("(", 6:10, ")"))
   )
 
   table_latex <- modelsummary::modelsummary(
@@ -457,16 +392,17 @@ run_radius_robustness <- function(articles) {
     comparison_rad <- build_comparison_for_radius(rad)
     dat <- prepare_sales_analysis_data(comparison_rad, articles)
     dat_rental <- prepare_rental_analysis_data(comparison_rad, articles)
-    models <- estimate_models(dat, dat_rental)
+    msoa <- estimate_models(dat, dat_rental, columns = HEADLINE_COLUMN)
+    lsoa <- estimate_models(dat, dat_rental, layout = "lsoa", columns = HEADLINE_COLUMN)
     list(
-      sale_msoa = models$model_sale_3, sale_lsoa = models$model_sale_5,
-      rent_msoa = models$model_rent_3, rent_lsoa = models$model_rent_5
+      sale_msoa = msoa$sales[[1]], sale_lsoa = lsoa$sales[[1]],
+      rent_msoa = msoa$rentals[[1]], rent_lsoa = lsoa$rentals[[1]]
     )
   })
   names(models_by_radius) <- paste0(ROBUSTNESS_RADII, "m")
 
   custom_notes_summary <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin cumulative media coverage estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from January 2021 to the end of the quarter before the transaction quarter, from the fully-saturated specification including property controls, the stated location fixed effects, and ", time_fe_note(), ", estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin cumulative media coverage estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from March 1989 to the end of the quarter before the transaction quarter, from the specification including property controls, the stated location fixed effects, year fixed effects, and a linear trend interacted with the near indicator, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   write_radius_robustness_table(
@@ -493,8 +429,10 @@ run_radius_robustness <- function(articles) {
 main <- function() {
   initialise_environment()
 
-  comparison <- validate_comparison_config(CONFIG$comparison)
-  articles <- load_quarterly_articles_data(path = CONFIG$article_path)
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
+  articles <- load_quarterly_articles_data(
+    path = CONFIG$article_path, origin = as.Date("1989-03-01")
+  )
 
   dat <- prepare_sales_analysis_data(comparison, articles)
   dat_rental <- prepare_rental_analysis_data(comparison, articles)

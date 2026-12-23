@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
-#          (0-500m vs 1000-2000m) shifts at placebo dates before public
+#          (0-1000m vs 1000-2000m) shifts at placebo dates before public
 #          attention: January 2016, 2017 and 2018.
 #
 # Author: Jacopo Olivieri
@@ -43,13 +43,13 @@ CONFIG <- list(
   # Table columns in order, with the expected counts of each fit.
   samples = list(
     sales_recent = list(sample = "sales_recent", start_year = 2014L,
-                        label = "Sales, 2014--2020", nobs = 685100L, properties = 329604L),
+                        label = "Sales, 2014--2020", nobs = 1076090L, properties = 517603L),
     sales_full = list(sample = "sales_full", start_year = 1995L,
-                      label = "Sales, 1995--2020", nobs = 8011304L, properties = 3063942L),
+                      label = "Sales, 1995--2020", nobs = 12483776L, properties = 4778909L),
     sales_full_2011 = list(sample = "sales_full", start_year = 2011L,
-                           label = "Sales, 2011--2020", nobs = 1222533L, properties = 576897L),
+                           label = "Sales, 2011--2020", nobs = 1912698L, properties = 902320L),
     rentals = list(sample = "rentals", start_year = 2014L,
-                   label = "Rentals, 2014--2020", nobs = 1104157L, properties = 414543L)
+                   label = "Rentals, 2014--2020", nobs = 1702085L, properties = 639223L)
   )
 )
 

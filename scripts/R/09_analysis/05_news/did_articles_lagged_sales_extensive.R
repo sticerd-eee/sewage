@@ -79,14 +79,14 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
-  article_start_qtr_id = 2L,
+  article_start_qtr_id = -3L,
   lags = c(0L, 1L, 2L, 4L),
   max_lag = 4L,
   comparison = list(
-    comparison_id = "500_vs_1000_2000",
-    comparison_label = "0-500m vs 1000-2000m",
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
     near_min = 0L,
-    near_max = 500L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   ),
@@ -144,7 +144,7 @@ prepare_sales_base_sample <- function(comparison) {
     comparison = comparison
   ) |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$price)) |>
+    dplyr::mutate(log_price = log(.data$price), trend = (.data$qtr_id - 1) / 4) |>
     dplyr::filter(
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -191,7 +191,7 @@ prepare_rental_base_sample <- function(comparison) {
     comparison = comparison
   ) |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$listing_price)) |>
+    dplyr::mutate(log_price = log(.data$listing_price), trend = (.data$qtr_id - 1) / 4) |>
     dplyr::filter(
       !is.na(.data$lsoa),
       !is.na(.data$month_id),
@@ -244,7 +244,7 @@ prepare_lagged_sample <- function(base_sample, articles, lag, common_sample) {
       start_qtr_id = CONFIG$article_start_qtr_id,
       max_lag = CONFIG$max_lag
     )
-    stopifnot(min(base_sample$qtr_id) == 6L)
+    stopifnot(min(base_sample$qtr_id) == 1L)
   }
 
   dat <- join_lagged_cumulative_articles(
@@ -275,7 +275,8 @@ estimate_preferred_model <- function(data, market) {
 
   model_formula <- stats::as.formula(paste0(
     "log_price ~ near_bin + log_cumulative_articles + near_bin:log_cumulative_articles + ",
-    controls, " | lsoa + ", time_fe()
+    "near_bin:trend + ",
+    controls, " | msoa + year"
   ))
 
   fixest::feols(
@@ -328,7 +329,7 @@ estimate_common_lag_path <- function(base_sample, articles, market) {
   stopifnot(
     length(unique(data_n)) == 1L,
     length(unique(model_n)) == 1L,
-    all(min_quarter == 6L)
+    all(min_quarter == 1L)
   )
 
   models
@@ -342,7 +343,7 @@ estimate_full_reference <- function(base_sample, articles, market) {
     common_sample = FALSE
   )
 
-  stopifnot(min(dat$qtr_id) == CONFIG$article_start_qtr_id)
+  stopifnot(min(dat$qtr_id) == 1L)
   cat(sprintf(
     "  %s full lag-0 reference: transaction quarters %d--%d, N = %s\n",
     tools::toTitleCase(market),
@@ -368,12 +369,11 @@ export_table <- function(
   cat("\nExporting primary regression table...\n")
 
   table_models <- list(
-    "Sales: full lag 0" = sales_full_reference,
-    "Sales: common lag 0" = sales_common_models$lag_0,
-    "Sales: common lag 1" = sales_common_models$lag_1,
-    "Sales: common lag 2" = sales_common_models$lag_2,
-    "Sales: common lag 4" = sales_common_models$lag_4,
-    "Rentals: full lag 0" = rental_full_reference
+    "Sales: lag 0" = sales_full_reference,
+    "Sales: lag 1" = sales_common_models$lag_1,
+    "Sales: lag 2" = sales_common_models$lag_2,
+    "Sales: lag 4" = sales_common_models$lag_4,
+    "Rentals: lag 0" = rental_full_reference
   )
 
   gof_map <- tibble::tribble(
@@ -382,14 +382,11 @@ export_table <- function(
     "adj.r.squared", "Adj. R-squared", 3
   )
   add_rows <- tibble::tribble(
-    ~term, ~`Sales: full lag 0`, ~`Sales: common lag 0`,
-    ~`Sales: common lag 1`, ~`Sales: common lag 2`,
-    ~`Sales: common lag 4`, ~`Rentals: full lag 0`,
-    "Sample", "Full", "Common", "Common", "Common", "Common", "Full",
-    "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes", "Yes",
-    "Location FE", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA", "LSOA",
-    "Time FE", time_fe_label(), time_fe_label(), time_fe_label(),
-    time_fe_label(), time_fe_label(), time_fe_label()
+    ~term, ~`Sales: lag 0`, ~`Sales: lag 1`, ~`Sales: lag 2`,
+    ~`Sales: lag 4`, ~`Rentals: lag 0`,
+    "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
+    "Location FE", "MSOA", "MSOA", "MSOA", "MSOA", "MSOA",
+    "Time FE", "Year", "Year", "Year", "Year", "Year"
   )
   attr(add_rows, "position") <- "coef_end"
 
@@ -399,16 +396,14 @@ export_table <- function(
     "preferred extensive-margin specification. ",
     comparison_note_text(comparison),
     "$\\log(\\text{Articles})$ is the natural logarithm of cumulative UK ",
-    "LexisNexis sewage coverage from January 2021 to the end of the quarter ",
-    "before the transaction quarter, shifted back by $L$ quarters. Common-sample ",
-    "columns retain 2022 Q2--2024 Q4 for sales and 2022 Q2--2023 Q4 for ",
-    "rentals at every lag. Full-reference columns use 2021 Q2--2024 Q4 for ",
-    "sales and 2021 Q2--2023 Q4 for rentals ",
-    "at lag 0. Treatment is proximity to a mapped ",
+    "LexisNexis sewage coverage from March 1989 to the end of the quarter ",
+    "before the transaction quarter, shifted back by $L$ quarters. The sample ",
+    "covers 2021--2024 for sales and 2021--2023 for rentals at every lag. Treatment is proximity to a mapped ",
     "overflow, so annual reporting gaps do not affect classification. The ",
-    "rental common-sample ",
+    "rental ",
     "placebo path is reported in the component results file. All models include ",
-    "property controls, LSOA fixed effects, and ", time_fe_note(), ". ",
+    "property controls, MSOA fixed effects, year fixed effects, and a linear trend ",
+    "interacted with Near bin. ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -460,7 +455,7 @@ model_result_row <- function(model, market, lag, sample) {
     margin = "extensive",
     market = market,
     measure = "articles",
-    radius = 500L,
+    radius = 1000L,
     lag = as.integer(lag),
     sample = sample,
     estimate = coef_stats[["estimate"]],
@@ -539,7 +534,7 @@ export_effect_sizes <- function(
     )) == 0L,
     all(out$margin == "extensive"),
     all(out$measure == "articles"),
-    all(out$radius == 500L),
+    all(out$radius == 1000L),
     identical(sort(unique(out$sample)), c("common", "full_reference"))
   )
 
@@ -574,19 +569,22 @@ main <- function() {
   stopifnot(
     identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
     CONFIG$max_lag == max(CONFIG$lags),
-    CONFIG$article_start_qtr_id + CONFIG$max_lag == 6L,
+    CONFIG$article_start_qtr_id + CONFIG$max_lag == 1L,
     CONFIG$sales_end_month_id == 48L,
     CONFIG$rental_end_month_id == 36L,
     identical(
       unname(unlist(CONFIG$comparison[c(
         "near_min", "near_max", "far_min", "far_max"
       )])),
-      c(0L, 500L, 1000L, 2000L)
+      c(0L, 1000L, 1000L, 2000L)
     )
   )
 
-  comparison <- validate_comparison_config(CONFIG$comparison)
-  articles <- load_quarterly_articles_data(path = CONFIG$article_path)
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
+  articles <- load_quarterly_articles_data(
+    path = CONFIG$article_path, origin = as.Date("1989-03-01")
+  ) |>
+    dplyr::filter(.data$qtr_id >= CONFIG$article_start_qtr_id)
 
   stopifnot(
     min(articles$qtr_id) == CONFIG$article_start_qtr_id,
