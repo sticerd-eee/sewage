@@ -3,23 +3,14 @@
 # ==============================================================================
 #
 # Purpose: Estimate the relationship between changes in property values and
-#          changes in sewage spill exposure between 2021 and 2024 for sales
-#          and between 2021 and 2023 for rentals using
-#          250m x 250m grid-level aggregated data.
-#
-# Methodology: Long difference approach where each grid cell's endpoint value
-#              is differenced from its 2021 value, removing time-invariant
-#              unobserved characteristics of locations.
-#
-#              This version restricts the sample to grid cells with at least
-#              one nearby spill site in at least one endpoint year.
+#          changes in sewage spill exposure across 250m x 250m grid cells.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-01-06
 #
 # Inputs:
-#   - data/processed/long_difference/long_diff_grid_house_sales.parquet
-#   - data/processed/long_difference/long_diff_grid_rentals.parquet
+#   - data/processed/long_difference/long_diff_grid_house_sales/
+#   - data/processed/long_difference/long_diff_grid_rentals/
 #
 # Outputs:
 #   - output/tables/longdiff_unweighted_exposed.tex
@@ -30,6 +21,7 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
+RAD <- 1000L
 YEAR_START <- 2021L
 YEAR_END_SALES <- 2024L
 YEAR_END_RENTALS <- 2023L
@@ -42,7 +34,6 @@ WEEKS_PER_YEAR <- 52
 
 required_packages <- c(
   "arrow",
-  "rio",
   "tidyverse",
   "here",
   "modelsummary",
@@ -75,17 +66,19 @@ if (!dir.exists(output_dir)) {
 cat("Loading grid-level data...\n")
 
 # Sales grid data
-dat_sales_grid <- rio::import(
-  here::here("data", "processed", "long_difference", "long_diff_grid_house_sales.parquet"),
-  trust = TRUE
-)
+dat_sales_grid <- arrow::open_dataset(
+  here::here("data", "processed", "long_difference", "long_diff_grid_house_sales")
+) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect()
 cat("  Sales grid-cell-year rows:", nrow(dat_sales_grid), "\n")
 
 # Rentals grid data
-dat_rental_grid <- rio::import(
-  here::here("data", "processed", "long_difference", "long_diff_grid_rentals.parquet"),
-  trust = TRUE
-)
+dat_rental_grid <- arrow::open_dataset(
+  here::here("data", "processed", "long_difference", "long_diff_grid_rentals")
+) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect()
 cat("  Rental grid-cell-year rows:", nrow(dat_rental_grid), "\n")
 
 
@@ -132,7 +125,7 @@ dat_sales_diff <- dat_sales_start |>
     !is.na(delta_spill_count),
     !is.na(delta_spill_hrs)
   ) |>
-  # Restrict to grid cells with at least one nearby spill site in at least one year
+  # Restrict to grid cells with a positive spill count in at least one endpoint year
   dplyr::filter(mean_spill_count_start > 0 | mean_spill_count_end > 0)
 
 cat("  Grid cells with valid prices in both years (exposed only):", nrow(dat_sales_diff), "\n")
@@ -182,7 +175,7 @@ dat_rental_diff <- dat_rental_start |>
     !is.na(delta_spill_count),
     !is.na(delta_spill_hrs)
   ) |>
-  # Restrict to grid cells with at least one nearby spill site in at least one year
+  # Restrict to grid cells with a positive spill count in at least one endpoint year
   dplyr::filter(mean_spill_count_start > 0 | mean_spill_count_end > 0)
 
 cat("  Grid cells with valid prices in both years (exposed only):", nrow(dat_rental_diff), "\n")
@@ -329,7 +322,7 @@ panels <- list(
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) contain at least one property located within 1km of a storm overflow in either endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) have a positive average spill count from storm overflows within 1km in at least one endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table

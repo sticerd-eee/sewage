@@ -7,7 +7,7 @@
 
 #' This script creates a 250m x 250m grid-level dataset for long-difference
 #' analysis of advertised rental prices and sewage spill exposure. Each row represents
-#' a grid cell x year observation (2021, 2022, 2023); no 2024 Zoopla data are available.
+#' a radius x grid cell x year observation (2021, 2022, 2023); no 2024 Zoopla data are available.
 
 
 # Setup Functions
@@ -71,14 +71,13 @@ CONFIG <- list(
 
 
   # Output paths
-  output_dir = here::here("data", "processed", "long_difference"),
-  output_path = here::here(
-    "data", "processed", "long_difference", "long_diff_grid_rentals.parquet"
+  output_dir = here::here(
+    "data", "processed", "long_difference", "long_diff_grid_rentals"
   ),
 
   # Parameters
   grid_size = 250L,
-  spill_radius = 1000L,
+  radius_thresholds = c(250L, 500L, 1000L),
   years = 2021L:2023L,
 
   # England bounding box (CRS 27700)
@@ -143,14 +142,14 @@ load_data <- function() {
     {
       dt <- arrow::read_parquet(CONFIG$spill_lookup_path)
       dt <- as.data.table(dt)
-      dt[distance_m <= CONFIG$spill_radius, .(rental_id, site_id, distance_m)]
+      dt[distance_m <= max(CONFIG$radius_thresholds), .(rental_id, site_id, distance_m)]
     },
     error = function(e) {
       log_error("Failed to load rental spill lookup: {e$message}")
       stop(e)
     }
   )
-  log_info("Loaded {nrow(spill_lookup_dt)} rental-site pairs within {CONFIG$spill_radius}m")
+  log_info("Loaded {nrow(spill_lookup_dt)} rental-site pairs within {max(CONFIG$radius_thresholds)}m")
 
   # Load the canonical Site Group reporting-gap flags before the annual data.
   if (!file.exists(CONFIG$site_group_crosswalk_path)) {
@@ -207,25 +206,16 @@ load_data <- function() {
 # Data Processing Functions
 ############################################################
 
-#' Prepare rental data: filter years, create has_nearby_site flag
+#' Prepare rental data: filter years
 #' @param rental_dt data.table of rentals
-#' @param spill_lookup_dt data.table of rental-site pairs
 #' @return data.table with prepared rental data
-prepare_rental_data <- function(rental_dt, spill_lookup_dt) {
+prepare_rental_data <- function(rental_dt) {
   log_info("Preparing rental data")
 
   # Filter to relevant years
   rental_dt[, year := year(rented_est)]
   rental_dt <- rental_dt[year %in% CONFIG$years]
   log_info("Filtered to {nrow(rental_dt)} rentals in years {paste(CONFIG$years, collapse = ', ')}")
-
-  # Create flag for rentals near spill sites
-  rentals_near_sites <- unique(spill_lookup_dt$rental_id)
-  rental_dt[, has_nearby_site := rental_id %in% rentals_near_sites]
-
-  n_near <- rental_dt[has_nearby_site == TRUE, .N]
-  pct_near <- round(100 * n_near / nrow(rental_dt), 1)
-  log_info("Rentals with nearby sites: {n_near} ({pct_near}%)")
 
   rental_dt
 }
@@ -272,7 +262,8 @@ compute_rental_spill_exposure <- function(rental_dt, spill_lookup_dt, agg_spill_
   log_info("Computing rental-level spill exposure")
 
   # Get unique rental-year combinations
-  rental_years <- unique(rental_dt[, .(rental_id, year, has_nearby_site)])
+  rental_years <- unique(rental_dt[, .(rental_id, year)])
+  rental_years[, has_nearby_site := rental_id %in% spill_lookup_dt$rental_id]
 
   # Rentals WITH nearby sites: compute spill exposure
   rental_near <- rental_years[has_nearby_site == TRUE]
@@ -382,7 +373,7 @@ aggregate_to_grid_year <- function(rental_dt, rental_spill_dt) {
 }
 
 #' Finalize dataset: add centroids, handle NaN values
-#' @param cell_year data.table aggregated by grid_cell_id and year
+#' @param cell_year data.table aggregated by radius, grid_cell_id, and year
 #' @return data.table with finalized dataset
 finalize_dataset <- function(cell_year) {
   log_info("Finalizing dataset")
@@ -402,7 +393,7 @@ finalize_dataset <- function(cell_year) {
 
   # Reorder columns
   setcolorder(cell_year, c(
-    "grid_cell_id", "year",
+    "radius", "grid_cell_id", "year",
     "centroid_easting", "centroid_northing", "longitude", "latitude",
     "mean_log_price", "median_log_price", "sd_log_price",
     "mean_spill_count", "mean_spill_hrs",
@@ -412,8 +403,8 @@ finalize_dataset <- function(cell_year) {
     "cell_easting", "cell_northing"
   ))
 
-  # Sort by grid cell and year
-  setorder(cell_year, grid_cell_id, year)
+  # Sort by radius, grid cell, and year
+  setorder(cell_year, radius, grid_cell_id, year)
 
   log_info("Finalized dataset with {nrow(cell_year)} rows and {ncol(cell_year)} columns")
 
@@ -425,7 +416,7 @@ finalize_dataset <- function(cell_year) {
 ############################################################
 
 #' Run validation checks and log results
-#' @param dt data.table with final dataset
+#' @param dt data.table with final dataset at one radius
 #' @return NULL
 run_validation_checks <- function(dt) {
   log_info("========== VALIDATION CHECKS ==========")
@@ -492,7 +483,7 @@ run_validation_checks <- function(dt) {
 # Export Functions
 ############################################################
 
-#' Export dataset to parquet
+#' Export dataset to parquet, partitioned by radius
 #' @param dt data.table to export
 #' @return NULL
 export_data <- function(dt) {
@@ -502,9 +493,14 @@ export_data <- function(dt) {
 
   tryCatch(
     {
-      setorder(dt, grid_cell_id, year)
-      arrow::write_parquet(dt, CONFIG$output_path)
-      log_info("Exported {nrow(dt)} rows to {CONFIG$output_path}")
+      arrow::write_dataset(
+        dataset = dt,
+        path = CONFIG$output_dir,
+        partitioning = "radius",
+        format = "parquet",
+        existing_data_behavior = "overwrite"
+      )
+      log_info("Exported {nrow(dt)} rows to {CONFIG$output_dir}")
     },
     error = function(e) {
       log_error("Failed to export data: {e$message}")
@@ -529,26 +525,30 @@ main <- function() {
       data <- load_data()
 
       # Prepare rental data
-      rental_dt <- prepare_rental_data(data$rental_dt, data$spill_lookup_dt)
+      rental_dt <- prepare_rental_data(data$rental_dt)
 
       # Assign grid cells
       rental_dt <- assign_grid_cells(rental_dt)
 
-      # Compute rental-level spill exposure
-      rental_spill_dt <- compute_rental_spill_exposure(
-        rental_dt,
-        data$spill_lookup_dt,
-        data$agg_spill_dt
-      )
-
-      # Aggregate to grid-cell x year
-      cell_year_dt <- aggregate_to_grid_year(rental_dt, rental_spill_dt)
+      # Compute spill exposure and aggregate to grid-cell x year by radius
+      cell_year_dt <- rbindlist(lapply(CONFIG$radius_thresholds, function(radius_value) {
+        log_info("Processing radius {radius_value}m")
+        rental_spill_dt <- compute_rental_spill_exposure(
+          rental_dt,
+          data$spill_lookup_dt[distance_m <= radius_value],
+          data$agg_spill_dt
+        )
+        aggregate_to_grid_year(rental_dt, rental_spill_dt)[, radius := radius_value]
+      }))
 
       # Finalize dataset
       cell_year_dt <- finalize_dataset(cell_year_dt)
 
       # Run validation checks
-      run_validation_checks(cell_year_dt)
+      for (radius_value in CONFIG$radius_thresholds) {
+        log_info("Validating radius {radius_value}m")
+        run_validation_checks(cell_year_dt[radius == radius_value])
+      }
 
       # Export data
       export_data(cell_year_dt)

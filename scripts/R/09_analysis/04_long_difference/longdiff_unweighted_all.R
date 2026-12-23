@@ -3,19 +3,14 @@
 # ==============================================================================
 #
 # Purpose: Estimate the relationship between changes in property values and
-#          changes in sewage spill exposure between 2021 and 2023 using
-#          250m x 250m grid-level aggregated data.
-#
-# Methodology: Long difference approach where each grid cell's 2023 value is
-#              differenced from its 2021 value, removing time-invariant
-#              unobserved characteristics of locations.
+#          changes in sewage spill exposure across 250m x 250m grid cells.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-01-06
 #
 # Inputs:
-#   - data/processed/long_difference/long_diff_grid_house_sales.parquet
-#   - data/processed/long_difference/long_diff_grid_rentals.parquet
+#   - data/processed/long_difference/long_diff_grid_house_sales/
+#   - data/processed/long_difference/long_diff_grid_rentals/
 #
 # Outputs:
 #   - output/tables/longdiff_unweighted_all.tex
@@ -26,8 +21,11 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
+RAD <- 1000L
 YEAR_START <- 2021L
-YEAR_END <- 2023L
+YEAR_END_SALES <- 2024L
+YEAR_END_RENTALS <- 2023L
+WEEKS_PER_YEAR <- 52
 
 
 # ==============================================================================
@@ -36,7 +34,6 @@ YEAR_END <- 2023L
 
 required_packages <- c(
   "arrow",
-  "rio",
   "tidyverse",
   "here",
   "modelsummary",
@@ -69,17 +66,19 @@ if (!dir.exists(output_dir)) {
 cat("Loading grid-level data...\n")
 
 # Sales grid data
-dat_sales_grid <- rio::import(
-  here::here("data", "processed", "long_difference", "long_diff_grid_house_sales.parquet"),
-  trust = TRUE
-)
+dat_sales_grid <- arrow::open_dataset(
+  here::here("data", "processed", "long_difference", "long_diff_grid_house_sales")
+) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect()
 cat("  Sales grid-cell-year rows:", nrow(dat_sales_grid), "\n")
 
 # Rentals grid data
-dat_rental_grid <- rio::import(
-  here::here("data", "processed", "long_difference", "long_diff_grid_rentals.parquet"),
-  trust = TRUE
-)
+dat_rental_grid <- arrow::open_dataset(
+  here::here("data", "processed", "long_difference", "long_diff_grid_rentals")
+) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect()
 cat("  Rental grid-cell-year rows:", nrow(dat_rental_grid), "\n")
 
 
@@ -102,7 +101,7 @@ dat_sales_start <- dat_sales_grid |>
   )
 
 dat_sales_end <- dat_sales_grid |>
-  dplyr::filter(year == YEAR_END) |>
+  dplyr::filter(year == YEAR_END_SALES) |>
   dplyr::select(
     grid_cell_id,
     mean_log_price_end = mean_log_price,
@@ -116,8 +115,8 @@ dat_sales_diff <- dat_sales_start |>
   dplyr::inner_join(dat_sales_end, by = "grid_cell_id") |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
-    delta_spill_count = mean_spill_count_end - mean_spill_count_start,
-    delta_spill_hrs = mean_spill_hrs_end - mean_spill_hrs_start,
+    delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
     total_transactions = n_transactions_start + n_transactions_end
   ) |>
   # Keep only cells with valid price observations in both years
@@ -128,9 +127,7 @@ dat_sales_diff <- dat_sales_start |>
   )
 
 cat("  Grid cells with valid prices in both years:", nrow(dat_sales_diff), "\n")
-cat(
-  "  Grid cells with valid spill exposure:", 
-  sum(!is.na(dat_sales_diff$delta_spill_count)), "\n")
+cat("  Grid cells with valid spill exposure:", sum(!is.na(dat_sales_diff$delta_spill_count)), "\n")
 
 
 # ==============================================================================
@@ -152,7 +149,7 @@ dat_rental_start <- dat_rental_grid |>
   )
 
 dat_rental_end <- dat_rental_grid |>
-  dplyr::filter(year == YEAR_END) |>
+  dplyr::filter(year == YEAR_END_RENTALS) |>
   dplyr::select(
     grid_cell_id,
     mean_log_price_end = mean_log_price,
@@ -166,8 +163,8 @@ dat_rental_diff <- dat_rental_start |>
   dplyr::inner_join(dat_rental_end, by = "grid_cell_id") |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
-    delta_spill_count = mean_spill_count_end - mean_spill_count_start,
-    delta_spill_hrs = mean_spill_hrs_end - mean_spill_hrs_start,
+    delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
     total_transactions = n_transactions_start + n_transactions_end
   ) |>
   # Keep only cells with valid price observations in both years
@@ -178,9 +175,7 @@ dat_rental_diff <- dat_rental_start |>
   )
 
 cat("  Grid cells with valid prices in both years:", nrow(dat_rental_diff), "\n")
-cat(
-  "  Grid cells with valid spill exposure:", 
-  sum(!is.na(dat_rental_diff$delta_spill_count)), "\n")
+cat("  Grid cells with valid spill exposure:", sum(!is.na(dat_rental_diff$delta_spill_count)), "\n")
 
 
 # ==============================================================================
@@ -201,7 +196,7 @@ cat("  SD delta_log_price:", round(sd(dat_sales_diff$delta_log_price, na.rm = TR
 cat("  Min:", round(min(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
 cat("  Max:", round(max(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
 
-cat("\nSpill changes (exposed cells only):\n")
+cat("\nSpill changes (all cells):\n")
 cat("  N:", nrow(dat_sales_valid), "\n")
 cat("  Mean delta_spill_count:", round(mean(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
 cat("  SD delta_spill_count:", round(sd(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
@@ -234,7 +229,7 @@ cat("  SD delta_log_price:", round(sd(dat_rental_diff$delta_log_price, na.rm = T
 cat("  Min:", round(min(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
 cat("  Max:", round(max(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
 
-cat("\nSpill changes (exposed cells only):\n")
+cat("\nSpill changes (all cells):\n")
 cat("  N:", nrow(dat_rental_valid), "\n")
 cat("  Mean delta_spill_count:", round(mean(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
 cat("  SD delta_spill_count:", round(sd(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
@@ -298,8 +293,8 @@ cat("\nExporting LaTeX table...\n")
 # Coefficient labels
 coef_labels <- c(
   "(Intercept)" = "Constant",
-  "delta_spill_count" = "$\\Delta$ Spill count",
-  "delta_spill_hrs" = "$\\Delta$ Spill hours"
+  "delta_spill_count" = "$\\Delta$ Spills per week (avg.)",
+  "delta_spill_hrs" = "$\\Delta$ Spill hours per week (avg.)"
 )
 
 # Goodness of fit map
@@ -323,7 +318,7 @@ panels <- list(
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England between 2021 and 2023. The sample includes all 250m $\\\\times$ 250m grid cells that have at least one property transaction in both 2021 and 2023. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, and then taking the 2023--2021 difference. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that have at least one property transaction in both endpoint years. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table

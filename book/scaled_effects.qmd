@@ -817,14 +817,18 @@ hedonic_rentals_model <- fixest::feols(
   vcov = "hetero"
 )
 
-long_sales <- arrow::read_parquet(
-  root_path("data", "processed", "long_difference", "long_diff_grid_house_sales.parquet")
+long_sales <- arrow::open_dataset(
+  root_path("data", "processed", "long_difference", "long_diff_grid_house_sales")
 ) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect() |>
   build_long_difference()
 
-long_rentals <- arrow::read_parquet(
-  root_path("data", "processed", "long_difference", "long_diff_grid_rentals.parquet")
+long_rentals <- arrow::open_dataset(
+  root_path("data", "processed", "long_difference", "long_diff_grid_rentals")
 ) |>
+  dplyr::filter(radius == RAD) |>
+  dplyr::collect() |>
   build_long_difference()
 
 long_sales_model <- fixest::feols(
