@@ -43,7 +43,7 @@ A Record-Linkage Component containing more than one Annual-Return Site from the 
 The straight-line distance threshold within which a property is treated as exposed to a storm overflow, used to build the near-property cross-sections. The main analyses are run at several such thresholds, with the others serving as robustness checks. In regression specifications it is written generically as the radius buffer **B**, which takes the values 250, 500, and 1000 m across the sweep; each individual result table still reports its specific radius.
 
 ### District
-The local authority area to which a property or an article location is assigned. The hedonic tables derive a district from the property's 2011 LSOA name for district-by-year fixed effects. The local news analysis uses May 2025 local authority districts (LAD25). It assigns article locations against those boundaries and maps each property's 2011 LSOA to the LAD25 containing the largest number of its postcodes.
+The local authority area to which a property or an article location is assigned. The hedonic tables derive a district from the property's 2011 LSOA name for district-by-year fixed effects. The local news analysis uses May 2025 local authority districts (LAD25). It assigns article locations against those boundaries and maps each property's 2011 LSOA to the LAD25 containing the largest number of its postcodes. The recovered-amenity regressions use the 2011 local authority district of each Model Location, the same geography as the hedonic tables' district.
 
 ### Site Coast Distance
 The straight-line distance from a Site Group's representative overflow location to the tidal Mean High Water coastline, including estuarine and tidal-river banks. It describes geographic proximity to that shoreline, not receiving-water type or direct recreational use.
@@ -125,9 +125,9 @@ The four boolean flags carried by the Measurement Layer, from which every eviden
 - **`annual_returns_na_then_absent`** — the sequence flag, unchanged from the Annual-Return NA-Then-Absent Indicator's definition: a `reported_na` year within the window, no `absent` year within the window, and an `absent` year after it over the full crosswalk horizon. Its defining absent year lies outside the lookback window by construction.
 
 ### NA-Propagation Convention
-Missing evidence stays NA all the way into the regression sample. When a contributing Site Group has unknown evidence under a dataset's verdict, the derivation publishes NA exposure, and every downstream consumer must propagate that NA rather than remove it: re-reducing published exposure with `na.rm = TRUE`, or coercing missing evidence to zero exposure (e.g. `replace_na(..., 0)`), is nonconforming.
+Missing evidence stays NA all the way into the regression sample. When a contributing Site Group has unknown evidence under a dataset's verdict, the derivation publishes NA exposure, and every downstream consumer must propagate that NA rather than remove it: re-reducing published exposure with `na.rm = TRUE`, or coercing missing evidence to zero exposure (e.g. `replace_na(..., 0)`), is nonconforming. The convention governs property-level exposure. Measures for a Model Location follow Known-Years Averaging instead.
 
-Event-based derivations have no opt-out from this rule: the missing-evidence rule is baked into the shared reduction, and any event-based dataset's total is NA whenever a contributing site has unknown evidence. `study_period_ea`'s two-flag verdict is a per-source rule rather than an opt-out: it is a different data source whose verdict omits only `reported_positive_without_matched_events`, because that flag indicts the event matching and not the Annual Returns its measures are read from — the classification it draws the other two flags from is the same shared one.
+Property-level event-based derivations have no opt-out from this rule: the missing-evidence rule is baked into the shared reduction, and any property-level event-based dataset's total is NA whenever a contributing site has unknown evidence. `study_period_ea`'s two-flag verdict is a per-source rule rather than an opt-out: it is a different data source whose verdict omits only `reported_positive_without_matched_events`, because that flag indicts the event matching and not the Annual Returns its measures are read from — the classification it draws the other two flags from is the same shared one.
 
 ### Spatially Eligible Transaction
 A sale or rental transaction with usable property coordinates, for which nearby Site Groups can be evaluated. A spatially eligible transaction with no Site Group inside its Near-Overflow Radius has zero Spill Exposure; a transaction without usable coordinates has unknown, not zero, exposure.
@@ -243,3 +243,26 @@ A dated quarter, such as 2022 Q3. A year-quarter fixed effect is one effect for 
 
 ### Calendar Quarter
 The quarter of the year, 1 to 4, whatever the year. A calendar-quarter fixed effect captures seasonality only, so it enters together with year or area-by-year effects. Contrasts with Year-Quarter.
+
+## Structural Model Area
+
+### Model Location
+One of the 6,772 English 2011 MSOAs that the structural model treats as a place of residence and work. Wales is outside the model, and the Isle of Wight and the Isles of Scilly are excluded because they have no travel times. "MSOA" alone is ambiguous in this project, since the sales data carry 2011 MSOAs and the descriptive maps use 2021 MSOAs, so anything joined to model output is keyed on Model Locations.
+
+### Recovered Amenity
+A log residential amenity that the model inversion assigns to a Model Location for one socioeconomic group (high, middle or low occupational class). It is the general term for the Composite Amenity and both variants of the Fundamental Amenity. Every Recovered Amenity is normalised to mean zero across Model Locations within its group.
+
+### Composite Amenity
+The Recovered Amenity as it comes out of the inversion: the value that rationalises where a group lives given house prices and commuting access. It includes any spillover from who and how many live nearby. Contrasts with Fundamental Amenity.
+
+### Fundamental Amenity
+The Composite Amenity net of a parametrised residential spillover, also called the exogenous amenity or, loosely, the calibrated amenity. It has two variants that differ in the spillover removed. The ARSW variant removes a spillover from surrounding residential density using the Berlin parameters of Ahlfeldt, Redding, Sturm and Wolf (2015). The spillover it removes is the same for every group, so the gap in amenity between two groups is identical for the Composite Amenity and the ARSW variant. The RS variant removes a spillover from the socioeconomic composition of residents using the elasticities of Redding and Sturm (2024), which differ by group.
+
+### Model-Location Spill Exposure
+The spill exposure of a typical resident of a Model Location: the resident-weighted average, across the Model Location's residential postcodes, of the summed average weekly spills, under Known-Years Averaging, of every Site Group within the Near-Overflow Radius of the postcode. It is the Model Location counterpart of the property-level Study-Period Spill Exposure and covers 2021 to 2024. A Model Location with no Site Group near any home has zero exposure, not missing exposure.
+
+### Area Spill Density
+The average weekly spills, under Known-Years Averaging, of the Site Groups located in a Model Location or within a short margin of its boundary, per square kilometre of that footprint. It measures how much is discharged in an area, whereas Model-Location Spill Exposure measures how much is discharged near where people live.
+
+### Known-Years Averaging
+The missing-evidence rule for Model Location measures: a Site Group contributes its average over the years in which its evidence is known, and a Site Group with no known year contributes nothing. A year is known when the event-based record is complete, when the Annual Returns report spills that no matched event explains, or after a documented closure, which counts as zero. A Model Location's measure is missing only when every Site Group that would contribute has no known year. It replaces the NA-Propagation Convention at this level, because a Model Location draws on many Site Groups and one unknown year among them would otherwise remove the whole area.

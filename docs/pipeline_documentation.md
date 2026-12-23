@@ -112,6 +112,8 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 - `house_panel_within_radius.R` and `rental_panel_within_radius.R`: build within-radius property panels.
 - `sale_panel_exp.R` and `rental_panel_exp.R`: export the general panel datasets.
 - `grid_long_difference_sales.R` and `grid_long_difference_rentals.R`: build grid-level long-difference datasets.
+- `msoa_spill_exposure.R`: builds one row per Model Location (2011 MSOA in the structural model) at `data/processed/model_estimation/msoa_spill_exposure.csv`. It holds Model-Location Spill Exposure at 250, 500 and 1,000 m under Known-Years Averaging, its missing-evidence variants, the matching counts of nearby Site Groups, and Area Spill Density. Besides pipeline outputs it reads Census 2021 postcode resident counts (`data/raw/census_2021_postcode_estimates/pcd_p001.csv`, Nomis table P001). It takes the list of Model Locations from `data/processed/model_estimation/PW_centroids_MSOA_2011_tidy.csv`. An optional first argument names a different output folder.
+- `msoa_characteristics.R`: builds one row per Model Location at `data/processed/model_estimation/msoa_characteristics.csv`, with its district, land area, population-weighted centre, distance to the nearest named river and to the coast, elevation, and 2011 Census shares of household spaces by accommodation type (`data/raw/census_2011_accommodation_type/ks401ew_msoa_2011.csv`, Nomis table KS401EW for 2011 MSOAs). It reads no spill data. An optional first argument names a different output folder.
 - `repeat_sales.R` and `repeat_rentals.R`: thin market-specific entries over
   `scripts/R/utils/repeat_transactions_utils.R`. They build deterministic
   transaction-to-`repeat_id` mappings from the long-run cleaned supersets and
@@ -718,6 +720,8 @@ Integration scripts are executed earlier for dependency reasons; see steps 12 an
 45. `grid_long_difference_rentals.R` — build the rental long-difference grid dataset.
 46. `repeat_sales.R` — build the long-run sales repeat mapping and review tables.
 47. `repeat_rentals.R` — build the long-run rental repeat mapping and review tables.
+48. `msoa_spill_exposure.R` — build spill exposure for the structural model's Model Locations.
+49. `msoa_characteristics.R` — build district, housing-stock and geography characteristics for the Model Locations.
 
 ## Dependency Notes
 
