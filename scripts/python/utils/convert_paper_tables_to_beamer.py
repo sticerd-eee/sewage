@@ -332,13 +332,23 @@ def is_panel_label_row(
     return spec is not None and spec.colspan >= ncols
 
 
+def is_group_heading_row(row: RowInfo) -> bool:
+    """True if only the first cell has text (e.g. a heading over indented rows)."""
+    first_cell, *other_cells = row.raw_cells
+    return bool(first_cell) and not any(other_cells)
+
+
 def header_row_count(
     rows: list[RowInfo], span_map: dict[tuple[int, int], SpanSpec], ncols: int
 ) -> int:
     for index, row in enumerate(rows, start=1):
-        # Stop at the first data row OR the first full-width panel label, so an
-        # interior panel title is not mistaken for a top column-group header.
-        if is_data_row(row) or is_panel_label_row(index, span_map, ncols):
+        # Stop at the first data row OR the first panel label or group heading, so
+        # an interior title is not mistaken for a top column-group header.
+        if (
+            is_data_row(row)
+            or is_panel_label_row(index, span_map, ncols)
+            or is_group_heading_row(row)
+        ):
             return index - 1
     return 0
 
@@ -507,16 +517,18 @@ def convert_targets(
             continue
 
         try:
-            converted = convert_table(source_path.read_text(encoding="utf-8"))
+            text = source_path.read_text(encoding="utf-8")
+            # Some scripts write slide-ready tabular files, copied as they are.
+            if text.lstrip().startswith(r"\begin{tabular}"):
+                output = text
+            else:
+                output = make_output_header(target.source_name) + convert_table(text)
         except Exception as exc:  # noqa: BLE001
             errors.append((target.target_name, str(exc)))
             continue
 
         destination = target_dir / target.target_name
-        destination.write_text(
-            make_output_header(target.source_name) + converted,
-            encoding="utf-8",
-        )
+        destination.write_text(output, encoding="utf-8")
 
     print(f"Converted {len(targets) - len(errors)} tables.")
     print(f"Wrote slide tables to {target_dir}.")
