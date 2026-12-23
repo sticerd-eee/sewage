@@ -7,11 +7,11 @@
 #
 #                         House Sales              House Rentals
 #                    250m    500m   1000m     250m    500m   1000m
-#   Property controls + MSOA FE   <coef across 6 models>
-#   Property controls + LSOA FE   <coef across 6 models>
+#   Property controls + MSOA FE + year FE   <coef across 6 models>
+#   Property controls + LSOA FE + year FE   <coef across 6 models>
 #
-# i.e. 6 columns (outcome x radius) under two spanners, with the two preferred
-# fixed-effects specifications as stacked panels. modelsummary cannot emit
+# i.e. 6 columns (outcome x radius) under two spanners, with the headline column
+# of the main and LSOA layouts as stacked panels. modelsummary cannot emit
 # column-group spanners AND row panels in a single call, so we build the rbind
 # panels with modelsummary (output = "tinytable") and add the spanner with
 # tinytable::group_tt(j = ...). The resulting talltblr is then patched with the
@@ -47,8 +47,8 @@ write_radius_robustness_table <- function(models_by_radius,
   }
 
   panels <- list(
-    "Property controls + MSOA FE" = grab("msoa"),
-    "Property controls + LSOA FE" = grab("lsoa")
+    "Property controls + MSOA FE + year FE" = grab("msoa"),
+    "Property controls + LSOA FE + year FE" = grab("lsoa")
   )
 
   tab <- modelsummary::modelsummary(

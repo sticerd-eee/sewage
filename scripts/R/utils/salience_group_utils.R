@@ -202,10 +202,13 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
       c("property_type", "bedrooms", "bathrooms")
     for (group in names(labels)) {
       model <- ordered_models[[market]][[group]]
+      location <- intersect(c("msoa", "lsoa"), model$fixef_vars)
+      time_effects <- intersect(c("qtr_id", "year", "quarter"), model$fixef_vars)
       add_rows[[paste(market, group, sep = "_")]] <- c(
         if (all(controls %in% all.vars(model$fml))) "Yes" else "No",
-        if ("lsoa" %in% model$fixef_vars) "LSOA" else "No",
-        if (any(c("qtr_id", "year", "quarter") %in% model$fixef_vars)) time_fe_label() else "No"
+        if (length(location)) toupper(location) else "No",
+        if (identical(time_effects, "year")) "Year" else
+          if (length(time_effects)) time_fe_label() else "No"
       )
     }
   }
