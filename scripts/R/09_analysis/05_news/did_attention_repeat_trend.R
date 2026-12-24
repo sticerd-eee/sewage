@@ -71,7 +71,7 @@ repeat_spec_columns <- function(layout = c("main", "district_year")) {
   if (layout == "district_year") {
     return(tibble::tribble(
       ~trend, ~time_fe , ~area_year,
-      FALSE , "year"   , ""        ,
+      TRUE  , "year"   , ""        ,
       FALSE , "quarter", "lad"     ,
       FALSE , "quarter", "msoa"    ,
       FALSE , "quarter", "lsoa"
@@ -81,7 +81,7 @@ repeat_spec_columns <- function(layout = c("main", "district_year")) {
     ~trend, ~time_fe , ~area_year,
     TRUE  , ""       , ""        ,
     TRUE  , "quarter", ""        ,
-    FALSE , "year"   , ""
+    TRUE  , "year"   , ""
   )
 }
 
@@ -117,7 +117,10 @@ repeat_spec_rows <- function(columns, panels = 2L) {
   area_labels <- c("No", lad = "District", msoa = "MSOA", lsoa = "LSOA")
   cells <- list(
     "Property FE" = rep("Yes", nrow(columns)),
-    "Linear time trend" = if (any(columns$trend)) ifelse(columns$trend, "Yes", "No"),
+    # Location x year and calendar-quarter effects together span the trend.
+    "Linear time trend" = if (any(columns$trend)) {
+      ifelse(columns$trend, "Yes", ifelse(nzchar(columns$area_year), "Absorbed", "No"))
+    },
     "Time FE" = unname(time_labels[match(columns$time_fe, c("", "quarter", "year"))]),
     "Location $\\times$ year FE" = if (any(nzchar(columns$area_year))) {
       unname(area_labels[match(columns$area_year, c("", "lad", "msoa", "lsoa"))])
@@ -274,7 +277,7 @@ write_main_table <- function(results, measure, file_name) {
     )
   } else {
     columns <- repeat_spec_columns("main")[-1L, ]
-    headers <- c("Trend + quarter FE", "Year FE")
+    headers <- c("Trend + quarter FE", "Trend + year FE")
     footer <- repeat_spec_rows(columns[c(1L, 1L, 2L, 2L), ])
   }
   specs <- near_trend_pairs(measure, columns)$specification

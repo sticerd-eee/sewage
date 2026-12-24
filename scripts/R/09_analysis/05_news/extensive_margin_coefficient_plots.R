@@ -374,7 +374,7 @@ estimate_one_model <- function(sample, market, comparison_row, family, spec_row)
   controls  <- controls_for_market(market)
   attention <- FAMILIES[[family]]
   term      <- paste0("near_bin:", attention)
-  rhs       <- c("near_bin", attention, term, "near_bin:trend", controls)
+  rhs       <- c("near_bin", attention, term, "near_bin:trend", "trend", controls)
   rhs_text  <- paste(rhs, collapse = " + ")
 
   needed <- c(

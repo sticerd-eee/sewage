@@ -100,7 +100,7 @@ house_prices <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
-  select(house_id, price, qtr_id, latitude, longitude)
+  select(house_id, price, date_of_transfer, qtr_id, latitude, longitude)
 
 # Join and filter to repeat sales only (repeat_id appears 2+ times)
 repeat_sales <- repeat_ids |>
@@ -124,7 +124,7 @@ rental_prices <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
-  select(rental_id, listing_price, qtr_id, latitude, longitude)
+  select(rental_id, listing_price, rented_est, qtr_id, latitude, longitude)
 
 # Join and filter to repeat rentals only (repeat_id appears 2+ times)
 repeat_rentals <- repeat_rental_ids |>
@@ -228,7 +228,7 @@ cat("Building panel dataset...\n")
 dat_panel <- repeat_sales |>
   inner_join(spill_lookup, by = "house_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
-  group_by(house_id, repeat_id, qtr_id, price, latitude, longitude) |>
+  group_by(house_id, repeat_id, date_of_transfer, qtr_id, price, latitude, longitude) |>
   summarise(
     # A missing Site Group-quarter is unknown evidence, not zero exposure.
     spill_count_roll = sum(spill_count_roll),
@@ -248,7 +248,7 @@ cat("Building rental panel dataset...\n")
 dat_panel_rental <- repeat_rentals |>
   inner_join(spill_rental_lookup, by = "rental_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
-  group_by(rental_id, repeat_id, qtr_id, listing_price, latitude, longitude) |>
+  group_by(rental_id, repeat_id, rented_est, qtr_id, listing_price, latitude, longitude) |>
   summarise(
     # A missing Site Group-quarter is unknown evidence, not zero exposure.
     spill_count_roll = sum(spill_count_roll),
@@ -268,7 +268,7 @@ cat("\nBuilding consecutive sale pairs...\n")
 
 # Order by property and time, compute consecutive pairs
 repeat_pairs <- dat_panel |>
-  arrange(repeat_id, qtr_id) |>
+  arrange(repeat_id, date_of_transfer, house_id) |>
   group_by(repeat_id) |>
   mutate(
     # Lagged values from previous sale
@@ -277,7 +277,7 @@ repeat_pairs <- dat_panel |>
     lag_spill_count_roll = lag(spill_count_roll),
     lag_spill_hrs_roll = lag(spill_hrs_roll)
   ) |>
-  filter(!is.na(lag_price)) |>  # Keep only pairs (drops first sale)
+  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Keep only pairs (drops first sale)
   ungroup()
 
 cat(sprintf("  Created %d consecutive sale pairs from %d properties\n",
@@ -326,7 +326,7 @@ cat("\nBuilding consecutive rental pairs...\n")
 
 # Order by property and time, compute consecutive pairs
 repeat_rental_pairs <- dat_panel_rental |>
-  arrange(repeat_id, qtr_id) |>
+  arrange(repeat_id, rented_est, rental_id) |>
   group_by(repeat_id) |>
   mutate(
     # Lagged values from previous rental
@@ -335,7 +335,7 @@ repeat_rental_pairs <- dat_panel_rental |>
     lag_spill_count_roll = lag(spill_count_roll),
     lag_spill_hrs_roll = lag(spill_hrs_roll)
   ) |>
-  filter(!is.na(lag_price)) |>  # Keep only pairs (drops first rental)
+  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Keep only pairs (drops first rental)
   ungroup()
 
 cat(sprintf("  Created %d consecutive rental pairs from %d properties\n",
@@ -484,7 +484,7 @@ attr(add_rows, "position") <- "coef_end"
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all storm overflows within 1km during the four quarters preceding each transaction. Pairs of transactions are excluded where any storm overflow within 1km of the property has an incomplete spill record in the four quarters before either transaction, or stopped reporting and later left the register. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all storm overflows within 1km during the four quarters preceding each transaction. Pairs of transactions are excluded where any storm overflow within 1km of the property has an incomplete spill record in the four quarters before either transaction, or stopped reporting and later left the register. Pairs with both transactions in the same quarter are also excluded. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. All regressions include a constant. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Structure models into panels

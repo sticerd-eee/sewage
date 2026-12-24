@@ -241,7 +241,7 @@ estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
     "near_bin:trend"
   )
   fit <- function(data, controls) {
-    formulas <- spec_formulas("log_price", rhs, controls, layout)[columns]
+    formulas <- spec_formulas("log_price", rhs, controls, layout, year_trend = TRUE)[columns]
     lapply(formulas, function(formula) {
       fixest::feols(formula, data = data, vcov = spatial_vcov())
     })
@@ -283,7 +283,7 @@ export_table <- function(models, comparison) {
     "adj.r.squared", "Adj. R-squared", 3
   )
 
-  add_rows <- spec_add_rows()
+  add_rows <- spec_add_rows(year_trend = TRUE)
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
@@ -390,7 +390,7 @@ run_radius_robustness <- function(articles) {
   names(models_by_radius) <- paste0(ROBUSTNESS_RADII, "m")
 
   custom_notes_summary <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin cumulative media coverage estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from March 1989 to the end of the quarter before the transaction quarter, from the specification including property controls, the stated location fixed effects, year fixed effects, and a linear trend interacted with the near indicator, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table summarises the robustness of the extensive-margin cumulative media coverage estimates to how overflow proximity is defined. In each column the treated group is properties within the stated distance (250m, 500m, or 1000m) of a storm overflow and the control group is properties 1000--2000m away (England, 2021--2024 for sales and 2021--2023 for rentals; no 2024 rental data are available). Treatment is proximity to a mapped overflow rather than measured spill activity, so annual reporting gaps do not affect treatment classification. Each cell is the coefficient on the interaction between the near indicator and $\\\\log (\\\\text{Articles})$, the natural logarithm of cumulative UK news coverage of sewage spills from March 1989 to the end of the quarter before the transaction quarter, from the specification including property controls, the stated location fixed effects, year fixed effects, a linear time trend, and its interaction with the near indicator, estimated separately for house sale prices (log transaction price) and house rentals (log weekly asking rent). Property controls include type, new build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   write_radius_robustness_table(

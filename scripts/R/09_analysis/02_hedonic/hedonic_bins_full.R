@@ -68,8 +68,8 @@ if (!dir.exists(output_dir)) {
 # Helper Function --------------------------------------------------------------
 # Helper to bucket spill metrics into "0 spills" plus four quartiles
 bin_spill_measure <- function(x) {
-  x_for_ntile <- dplyr::if_else(x == 0, NA_real_, x, missing = NA_real_)
-  quartile <- dplyr::ntile(x_for_ntile, 4)
+  breaks <- stats::quantile(x[!is.na(x) & x > 0], probs = 0:4 / 4, names = FALSE)
+  quartile <- cut(x, breaks, labels = FALSE, include.lowest = TRUE)
   bins <- dplyr::case_when(
     is.na(x) ~ NA_character_,
     x == 0 ~ "0 spills",

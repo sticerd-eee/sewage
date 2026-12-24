@@ -252,31 +252,28 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   dat_sales_pairs <- dat_cs_sales |>
     inner_join(upstream_downstream_sales, by = c("house_id", "site_id"))
 
-  # Nearest site on each side; a site at 0m counts on both sides
+  # Nearest site on each side; a site at 0m counts on both sides, and sites
+  # tied for nearest are summed
   nearest_up_sales <- dat_sales_pairs |>
     filter(direction == 1 | dist_river_m == 0) |>
-    arrange(house_id, dist_river_m, distance_m) |>
     group_by(house_id) |>
-    slice_head(n = 1) |>
-    ungroup() |>
-    select(
-      house_id,
-      count_up = spill_count_weekly_avg,
-      hrs_up = spill_hrs_weekly_avg,
-      dist_river_up_m = dist_river_m
+    filter(dist_river_m == min(dist_river_m)) |>
+    filter(distance_m == min(distance_m)) |>
+    summarise(
+      count_up = sum(spill_count_weekly_avg),
+      hrs_up = sum(spill_hrs_weekly_avg),
+      dist_river_up_m = first(dist_river_m)
     )
 
   nearest_down_sales <- dat_sales_pairs |>
     filter(direction == 0 | dist_river_m == 0) |>
-    arrange(house_id, dist_river_m, distance_m) |>
     group_by(house_id) |>
-    slice_head(n = 1) |>
-    ungroup() |>
-    select(
-      house_id,
-      count_down = spill_count_weekly_avg,
-      hrs_down = spill_hrs_weekly_avg,
-      dist_river_down_m = dist_river_m
+    filter(dist_river_m == min(dist_river_m)) |>
+    filter(distance_m == min(distance_m)) |>
+    summarise(
+      count_down = sum(spill_count_weekly_avg),
+      hrs_down = sum(spill_hrs_weekly_avg),
+      dist_river_down_m = first(dist_river_m)
     )
 
   # Prepare Sales Data ---------------------------------------------------------
@@ -328,31 +325,28 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   dat_rental_pairs <- dat_cs_rentals |>
     inner_join(upstream_downstream_rentals, by = c("rental_id", "site_id"))
 
-  # Nearest site on each side; a site at 0m counts on both sides
+  # Nearest site on each side; a site at 0m counts on both sides, and sites
+  # tied for nearest are summed
   nearest_up_rentals <- dat_rental_pairs |>
     filter(direction == 1 | dist_river_m == 0) |>
-    arrange(rental_id, dist_river_m, distance_m) |>
     group_by(rental_id) |>
-    slice_head(n = 1) |>
-    ungroup() |>
-    select(
-      rental_id,
-      count_up = spill_count_weekly_avg,
-      hrs_up = spill_hrs_weekly_avg,
-      dist_river_up_m = dist_river_m
+    filter(dist_river_m == min(dist_river_m)) |>
+    filter(distance_m == min(distance_m)) |>
+    summarise(
+      count_up = sum(spill_count_weekly_avg),
+      hrs_up = sum(spill_hrs_weekly_avg),
+      dist_river_up_m = first(dist_river_m)
     )
 
   nearest_down_rentals <- dat_rental_pairs |>
     filter(direction == 0 | dist_river_m == 0) |>
-    arrange(rental_id, dist_river_m, distance_m) |>
     group_by(rental_id) |>
-    slice_head(n = 1) |>
-    ungroup() |>
-    select(
-      rental_id,
-      count_down = spill_count_weekly_avg,
-      hrs_down = spill_hrs_weekly_avg,
-      dist_river_down_m = dist_river_m
+    filter(dist_river_m == min(dist_river_m)) |>
+    filter(distance_m == min(distance_m)) |>
+    summarise(
+      count_down = sum(spill_count_weekly_avg),
+      hrs_down = sum(spill_hrs_weekly_avg),
+      dist_river_down_m = first(dist_river_m)
     )
 
   # Prepare Rental Data --------------------------------------------------------
@@ -441,7 +435,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 
     # Notes
     custom_notes <- paste0(
-      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is the average number of spill events per week (12/24 count) recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Spills are summed over overflows tied for nearest. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is the average number of spill events per week (12/24 count) recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
     # Export table
@@ -569,7 +563,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is the average total spill hours per week recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Spills are summed over overflows tied for nearest. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is the average total spill hours per week recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table

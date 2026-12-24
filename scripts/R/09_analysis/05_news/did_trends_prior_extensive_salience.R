@@ -119,7 +119,7 @@ fit_salience_extensive <- function(data, market) {
   formula <- spec_formulas(
     "log_price",
     paste0("near_bin + ", CONFIG$attention, " + near_bin:", CONFIG$attention, " + near_bin:trend"),
-    controls
+    controls, year_trend = TRUE
   )[[HEADLINE_COLUMN]]
   fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
@@ -184,7 +184,8 @@ export_table <- function(result) {
   )
   export_salience_group_table(
     result$models, coefficient_map, CONFIG$title, notes,
-    here::here("output", "tables", paste0(CONFIG$output_prefix, ".tex"))
+    here::here("output", "tables", paste0(CONFIG$output_prefix, ".tex")),
+    linear_trend = TRUE
   )
 }
 

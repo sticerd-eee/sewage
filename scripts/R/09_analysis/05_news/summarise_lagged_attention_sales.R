@@ -210,7 +210,7 @@ create_core_coefficient_figure <- function(data) {
       x = "Attention lag, L (quarters)",
       y = "Estimated near × attention coefficient (95% CI)",
       caption = paste(
-        "Models include property controls and a linear near-far trend; intervals use",
+        "Models include property controls, a linear time trend, and a linear near-far trend; intervals use",
         "Conley standard errors with a 1 km cutoff.",
         "\nSales use 2021 Q1-2024 Q4; rentals end in 2023 Q4."
       )

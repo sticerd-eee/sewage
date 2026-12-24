@@ -215,7 +215,7 @@ estimate_preferred_model <- function(data, market) {
 
   model_formula <- stats::as.formula(paste0(
     "log_price ~ near_bin + log_cumulative_articles + near_bin:log_cumulative_articles + ",
-    "near_bin:trend + ",
+    "near_bin:trend + trend + ",
     controls, " | msoa + year"
   ))
 
@@ -280,6 +280,7 @@ export_table <- function(sales_models, rental_models, comparison) {
     ~`Sales: lag 4`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "MSOA", "MSOA", "MSOA", "MSOA", "MSOA",
+    "Linear time trend", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Time FE", "Year", "Year", "Year", "Year", "Year"
   )
   attr(add_rows, "position") <- "coef_end"
@@ -296,7 +297,7 @@ export_table <- function(sales_models, rental_models, comparison) {
     "overflow, so annual reporting gaps do not affect classification. The ",
     "rental ",
     "placebo path is reported in the component results file. All models include ",
-    "property controls, MSOA fixed effects, and year fixed effects. ",
+    "property controls, MSOA fixed effects, year fixed effects, and a linear time trend. ",
     spec_trend_note(), " ", near_trend_note(), " ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"

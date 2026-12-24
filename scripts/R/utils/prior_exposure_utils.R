@@ -573,7 +573,7 @@ prior_exposure_reduce_radius <- function(site_metrics, transaction_ids, radii) {
     spill_hrs = prior_exposure_stable_sum(spill_hrs),
     spill_count = prior_exposure_stable_sum(spill_count),
     n_spill_sites = .N,
-    distance_sum = prior_exposure_stable_sum(distance_m),
+    distance_sum = distance_m[1L] * .N,
     missing_sites = prior_exposure_stable_sum(site_missing),
     site_unknown_evidence = any(site_unknown_evidence),
     annual_returns_na_then_absent = any(annual_returns_na_then_absent)

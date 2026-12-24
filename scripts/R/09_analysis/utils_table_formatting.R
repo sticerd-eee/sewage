@@ -193,33 +193,39 @@ time_fe_cell <- function(area_year = FALSE) {
 # ------------------------------------------------------------------------------
 # One column layout for the reduced-form tables. `main` and `lsoa` hold the five
 # columns, with MSOA or LSOA location effects, and `district_year` sets the
-# year-effects column beside district x year and calendar-quarter effects. The
-# estimation data must carry `trend` (in years, moving by quarter), `year`,
-# `quarter`, the location columns, and, for `district_year` only, `lad`. See
+# year-effects column beside district x year and calendar-quarter effects.
+# `year_trend` adds the linear trend to the year-effects column, for regressions
+# with a group-specific trend. The estimation data must carry `trend` (in years,
+# moving by quarter), `year`, `quarter`, the location columns, and, for
+# `district_year` only, `lad`. See
 # "Main-Table Columns" in CONCEPTS.md.
 
 # Headline column of the `main` and `lsoa` layouts, read by the tables that show
 # one specification per sample.
 HEADLINE_COLUMN <- 5L
 
-spec_columns <- function(layout = c("main", "lsoa", "district_year")) {
+spec_columns <- function(layout = c("main", "lsoa", "district_year"),
+                         year_trend = FALSE) {
   layout <- match.arg(layout)
   location <- if (layout == "lsoa") "lsoa" else "msoa"
-  if (layout == "district_year") {
-    return(tibble::tribble(
+  columns <- if (layout == "district_year") {
+    tibble::tribble(
       ~controls, ~location, ~trend, ~time_fe , ~district_year,
       TRUE     , location , FALSE , "year"   , FALSE         ,
       TRUE     , location , FALSE , "quarter", TRUE
-    ))
+    )
+  } else {
+    tibble::tribble(
+      ~controls, ~location, ~trend, ~time_fe , ~district_year,
+      FALSE    , ""       , FALSE , ""       , FALSE         ,
+      TRUE     , ""       , FALSE , ""       , FALSE         ,
+      TRUE     , location , TRUE  , ""       , FALSE         ,
+      TRUE     , location , TRUE  , "quarter", FALSE         ,
+      TRUE     , location , FALSE , "year"   , FALSE
+    )
   }
-  tibble::tribble(
-    ~controls, ~location, ~trend, ~time_fe , ~district_year,
-    FALSE    , ""       , FALSE , ""       , FALSE         ,
-    TRUE     , ""       , FALSE , ""       , FALSE         ,
-    TRUE     , location , TRUE  , ""       , FALSE         ,
-    TRUE     , location , TRUE  , "quarter", FALSE         ,
-    TRUE     , location , FALSE , "year"   , FALSE
-  )
+  columns$trend <- columns$trend | (year_trend & columns$time_fe == "year")
+  columns
 }
 
 # Right-hand side of one column: `rhs` holds the regressors of interest and
@@ -238,8 +244,8 @@ spec_rhs <- function(column, rhs, controls) {
   )
 }
 
-spec_formulas <- function(lhs, rhs, controls, layout = "main") {
-  columns <- spec_columns(layout)
+spec_formulas <- function(lhs, rhs, controls, layout = "main", year_trend = FALSE) {
+  columns <- spec_columns(layout, year_trend)
   lapply(seq_len(nrow(columns)), function(i) {
     stats::as.formula(paste(lhs, "~", spec_rhs(columns[i, ], rhs, controls)))
   })
@@ -247,13 +253,16 @@ spec_formulas <- function(lhs, rhs, controls, layout = "main") {
 
 # Rows naming each column's controls and fixed effects, repeated once per panel
 # and labelled (1), (2), ... for modelsummary's `add_rows`.
-spec_add_rows <- function(layout = "main", panels = 2L) {
-  columns <- spec_columns(layout)
+spec_add_rows <- function(layout = "main", panels = 2L, year_trend = FALSE) {
+  columns <- spec_columns(layout, year_trend)
   time_labels <- c("No", "Calendar quarter", "Year")
   cells <- list(
     "Property controls" = ifelse(columns$controls, "Yes", "No"),
     "Location FE" = ifelse(nzchar(columns$location), toupper(columns$location), "No"),
-    "Linear time trend" = if (layout != "district_year") ifelse(columns$trend, "Yes", "No"),
+    # District x year and calendar-quarter effects together span the trend.
+    "Linear time trend" = if (layout != "district_year" || year_trend) {
+      ifelse(columns$trend, "Yes", ifelse(columns$district_year, "Absorbed", "No"))
+    },
     "Time FE" = time_labels[match(columns$time_fe, c("", "quarter", "year"))],
     "District $\\times$ year FE" = if (layout == "district_year") {
       ifelse(columns$district_year, "Yes", "No")

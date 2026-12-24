@@ -230,7 +230,7 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
     # effect is absorbed by the time effects and not written.
     post_term <- if ((post_start - 1L) %% 4L == 0L) "" else "post + "
     model_formula <- stats::as.formula(paste0(
-      "log_price ~ near_bin + ", post_term, "near_bin:post + near_bin:trend + ", controls,
+      "log_price ~ near_bin + ", post_term, "near_bin:post + near_bin:trend + trend + ", controls,
       " | msoa + year"
     ))
 
@@ -279,6 +279,7 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     ~`Sales: lag 4`, ~`Rentals: lag 0`,
     "Property controls", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Location FE", "MSOA", "MSOA", "MSOA", "MSOA", "MSOA",
+    "Linear time trend", "Yes", "Yes", "Yes", "Yes", "Yes",
     "Time FE", "Year", "Year", "Year", "Year", "Year"
   )
   attr(add_rows, "position") <- "coef_end"
@@ -296,7 +297,7 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
     "gaps do not affect classification. The ",
     "rental column is the contemporaneous benchmark; rental lag paths are ",
     "reported in the component results file. All models include property ",
-    "controls, MSOA fixed effects, and year fixed effects. At lag 2 the Post period ",
+    "controls, MSOA fixed effects, year fixed effects, and a linear time trend. At lag 2 the Post period ",
     "starts in 2023 Q1, so the year fixed effects absorb the Post coefficient and its ",
     "cell is blank. ",
     spec_trend_note(), " ", near_trend_note(), " ",

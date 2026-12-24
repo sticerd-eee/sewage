@@ -137,7 +137,8 @@ salience_group_notes <- function(coast_rule_m = 2000) {
 
 # Formatting only: models, displayed coefficients and specification notes are
 # supplied by each paper script.
-export_salience_group_table <- function(models, coefficient_map, title, notes, path) {
+export_salience_group_table <- function(models, coefficient_map, title, notes, path,
+                                        linear_trend = FALSE) {
   labels <- c(inland = "Inland", coastal = "Coastal", bathing = "Bathing water")
   ordered_models <- lapply(models[c("sales", "rentals")], function(market_models) {
     market_models[names(labels)]
@@ -158,9 +159,13 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
     stats::setNames(fitted, unname(labels[names(market_models)]))
   })
   names(panels) <- c("House Sales", "House Rentals")
+  footer <- c(
+    "Property controls" = "Yes", "Location FE" = "MSOA",
+    if (linear_trend) c("Linear time trend" = "Yes"), "Time FE" = "Year"
+  )
   add_rows <- data.frame(
-    term = c("Property controls", "Location FE", "Time FE"),
-    matrix(c("Yes", "MSOA", "Year"), nrow = 3L, ncol = 6L)
+    term = names(footer),
+    matrix(footer, nrow = length(footer), ncol = 6L)
   )
   attr(add_rows, "position") <- "coef_end"
   latex <- modelsummary::modelsummary(

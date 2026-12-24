@@ -250,7 +250,7 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   sales_controls <- "property_type + old_new + duration"
   rental_controls <- "property_type + bedrooms + bathrooms"
   fit <- function(data, controls, layout = "main", columns = 1:5) {
-    formulas <- spec_formulas("log_price", rhs, controls, layout)[columns]
+    formulas <- spec_formulas("log_price", rhs, controls, layout, year_trend = TRUE)[columns]
     lapply(formulas, function(formula) {
       fixest::feols(formula, data = data, vcov = spatial_vcov())
     })
@@ -316,7 +316,7 @@ export_table <- function(models, comparison, measure, salience_col) {
     "adj.r.squared", "Adj. R-squared", 3
   )
 
-  add_rows <- spec_add_rows()
+  add_rows <- spec_add_rows(year_trend = TRUE)
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
@@ -511,7 +511,7 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
   panel_label <- function(location) {
     paste0(
       "\\textbf{Property controls + ", location,
-      " FE + year FE}"
+      " FE + year FE + linear trend}"
     )
   }
   effect_rows <- function(fixed_effects) {

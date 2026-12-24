@@ -160,7 +160,7 @@ fit_attention <- function(data, market, measure) {
   term <- paste0("near_bin:", measure)
   year_level <- measure %in% names(CONFIG$event_months) &&
     data.table::quarter(as.Date(CONFIG$event_months[[measure]])) == 1L
-  rhs <- paste(if (year_level) term else paste(term, "+", measure), "+ near_bin:trend")
+  rhs <- paste(if (year_level) term else paste(term, "+", measure), "+ near_bin:trend + trend")
   formula <- stats::as.formula(paste("log_price ~", rhs, "|", CONFIG$fixed_effects))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov())
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
@@ -214,6 +214,7 @@ export_table <- function(models, comparison) {
   yes <- rep("Yes", length(flat))
   add_rows <- as.data.frame(rbind(
     c("Property FE", yes),
+    c("Linear time trend", yes),
     c("Time FE", rep("Year", length(flat)))
   ), stringsAsFactors = FALSE)
   names(add_rows) <- c("term", names(flat))
@@ -250,7 +251,7 @@ export_table <- function(models, comparison) {
     "inclusive, the quarters containing March 2021 and August 2022. Post Mar. 2021 is ",
     "constant within each calendar year, so the year fixed effects absorb it and its ",
     "main effect is not included. All regressions ",
-    "include property and year fixed effects and no property controls. ", spatial_se_note(),
+    "include property fixed effects, year fixed effects, and a linear time trend, with no property controls. ", spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 

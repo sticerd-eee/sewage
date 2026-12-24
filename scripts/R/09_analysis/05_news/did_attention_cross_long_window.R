@@ -327,7 +327,8 @@ column_specifications <- function(measure, columns, near_trend = TRUE) {
 # long-run tables take the time effects set by SEWAGE_TIME_FE instead.
 trend_pair_specifications <- function(measure, headline) {
   columns <- rbind(
-    spec_columns("main")[HEADLINE_COLUMN, ], spec_columns("lsoa")[HEADLINE_COLUMN, ]
+    spec_columns("main", year_trend = headline)[HEADLINE_COLUMN, ],
+    spec_columns("lsoa", year_trend = headline)[HEADLINE_COLUMN, ]
   )
   if (!headline) {
     columns$time_fe <- time_fe()
@@ -346,10 +347,10 @@ specifications <- function(start_year) {
   tables_2014 <- rbind(
     trend_pair_specifications("post", headline = TRUE),
     trend_pair_specifications("cumulative", headline = TRUE),
-    column_specifications("cumulative", spec_columns("main")),
-    column_specifications("cumulative", spec_columns("lsoa")),
-    column_specifications("cumulative", spec_columns("district_year")),
-    column_specifications("articles_4q", spec_columns("main"))
+    column_specifications("cumulative", spec_columns("main", year_trend = TRUE)),
+    column_specifications("cumulative", spec_columns("lsoa", year_trend = TRUE)),
+    column_specifications("cumulative", spec_columns("district_year", year_trend = TRUE)),
+    column_specifications("articles_4q", spec_columns("main", year_trend = TRUE))
   )
 
   event <- column_specifications(
@@ -525,6 +526,7 @@ write_trend_table <- function(estimates, measure, starts, file_name, headline = 
     "\\midrule",
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
+    if (headline) table_row("Linear time trend", rep("Yes", 8L)),
     table_row(paste(if (headline) "Year" else time_fe_label(), "FE"), rep("Yes", 8L)),
     "\\bottomrule",
     "\\end{tabular}"
@@ -535,7 +537,9 @@ write_trend_table <- function(estimates, measure, starts, file_name, headline = 
 # One layout of spec_columns() per market on the 2014 window, all with the
 # Near trend.
 write_full_trend_table <- function(estimates, measure, file_name, layout = "main") {
-  specs <- column_specifications(measure, spec_columns(layout))$specification
+  specs <- column_specifications(
+    measure, spec_columns(layout, year_trend = TRUE)
+  )$specification
   n_columns <- length(specs)
   main_term <- if (measure == "cumulative") "log_articles" else "log_articles_4q"
   attention_term <- paste0("near_bin:", main_term)
@@ -559,7 +563,7 @@ write_full_trend_table <- function(estimates, measure, file_name, layout = "main
     }), use.names = FALSE)
   }
 
-  footer <- spec_add_rows(layout)
+  footer <- spec_add_rows(layout, year_trend = TRUE)
 
   rows <- c(
     sprintf("\\begin{tabular}{l*{%d}{c}}", 2L * n_columns),
