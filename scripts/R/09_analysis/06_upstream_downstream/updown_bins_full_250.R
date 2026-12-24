@@ -37,44 +37,10 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-RAD          <- 250L
-LATERAL_DIST <- 250L
-RIVER_DIST   <- 250L
-BIN_BREAKS   <- c(0, 50, 100, 150, RIVER_DIST)
-BIN_LABELS   <- c("b0_50", "b50_100", "b100_150", "b150_250")
-
-# Layouts of the spill-count tables, with the file-name and title suffix of each
-COUNT_TABLES <- tibble::tribble(
-  ~layout        , ~file_suffix    , ~title_suffix                      ,
-  "main"         , ""              , ""                                 ,
-  "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
-  "district_year", "_district_year", ": District-by-Year Fixed Effects"
-)
-
-# Exposure windows, each with its pair datasets, first transaction year,
-# spill-count layouts, file-name and title suffix, and table-note wording
-WINDOWS <- list(
-  full = list(
-    sales_dataset = "prior_to_sale_house_site",
-    rentals_dataset = "prior_to_rental_rental_site",
-    first_year = 2021L,
-    layouts = c("main", "lsoa", "district_year"),
-    suffix = "",
-    title = "",
-    sample = "2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available)",
-    exposure = "from January 2021 to the transaction date"
-  ),
-  prior_12m = list(
-    sales_dataset = "prior_12m_to_sale_house_site",
-    rentals_dataset = "prior_12m_to_rental_rental_site",
-    first_year = 2022L,
-    layouts = "main",
-    suffix = "_12m",
-    title = ": Twelve-Month Exposure Window",
-    sample = "2022--2024 for sales and 2022--2023 for rentals (no 2024 rental data are available), so that every transaction has a full twelve-month window",
-    exposure = "over the twelve months before the transaction date"
-  )
-)
+RAD        <- 250L
+RIVER_DIST <- 250L
+BIN_BREAKS <- c(0, 50, 100, 150, RIVER_DIST)
+BIN_LABELS <- c("b0_50", "b50_100", "b100_150", "b150_250")
 
 
 # ==============================================================================
@@ -101,6 +67,7 @@ suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "utils", "district_utils.R"))
+source(here::here("scripts", "R", "09_analysis", "06_upstream_downstream", "updown_utils.R"))
 
 # Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
@@ -108,7 +75,7 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Model and Table Helpers ------------------------------------------------------
+# Table Helpers ----------------------------------------------------------------
 # Switch a table to longtblr so it can break across pages
 make_longtblr <- function(latex_str) {
   latex_str <- sub("\\\\begin\\{table\\}(\\[H\\])?\\n\\\\centering\\n", "", latex_str)
@@ -116,111 +83,15 @@ make_longtblr <- function(latex_str) {
   gsub("talltblr", "longtblr", latex_str)
 }
 
-# Sales and rental models for one exposure, one per column of the layout
-estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
-  sales_models <- purrr::map(
-    spec_formulas("log_price", rhs, "property_type + old_new + duration", layout),
-    function(fml) fixest::feols(fml, data = dat_sales, vcov = spatial_vcov())
-  )
-  rental_models <- purrr::map(
-    spec_formulas("log_price", rhs, "property_type + bedrooms + bathrooms", layout),
-    function(fml) fixest::feols(fml, data = dat_rentals, vcov = spatial_vcov())
-  )
-  column_labels <- paste0("(", seq_len(2 * length(sales_models)), ")")
-  list(
-    "House Sales" = purrr::set_names(sales_models, head(column_labels, length(sales_models))),
-    "House Rentals" = purrr::set_names(rental_models, tail(column_labels, length(rental_models)))
-  )
-}
-
-# Rows added to a table: those in `rows`, each with one value per column or a
-# single repeated value, then the rows naming each column's specification
-footer_rows <- function(rows, layout = "main") {
-  spec_rows <- spec_add_rows(layout)
-  cells <- do.call(rbind, lapply(rows, rep_len, length.out = ncol(spec_rows) - 1L))
-  colnames(cells) <- names(spec_rows)[-1]
-  tibble::as_tibble(cells) |>
-    tibble::add_column(term = names(rows), .before = 1L) |>
-    dplyr::bind_rows(spec_rows)
-}
-
 
 # ==============================================================================
 # 3. Property and River Data
 # ==============================================================================
 
-# Sale prices, dates, property characteristics, and locations
-sales <- rio::import(
-  here::here("data", "processed", "house_price.parquet"),
-  trust = TRUE
-) |>
-  select(
-    -date_of_transfer,
-    -quality,
-    -paon,
-    -saon,
-    -street,
-    -locality,
-    -town_city,
-    -district,
-    -county,
-    -ppd_category,
-    -record_status
-  ) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
-
-# Asking rents, dates, property characteristics, and locations
-rentals <- rio::import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-  trust = TRUE
-) |>
-  select(
-    -postcode,
-    -listing_created,
-    -latest_to_rent,
-    -rented,
-    -rented_est,
-    -address_line_01,
-    -address_line_02,
-    -address_line_03
-  ) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
-
-# Property-overflow pairs, with direction 1 for an upstream overflow, 0 for a
-# downstream one, and missing at 0m or where there is no river distance
-ud_sales <- rio::import(
-  here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
-) |>
-  mutate(
-    direction = ifelse(direction == 1, 1, 0),
-    dist_river_m = abs(signed_dist_m)
-  )
-ud_rentals <- rio::import(
-  here::here("data", "processed", "upstream_downstream", "spill_rental_signed.csv")
-) |>
-  mutate(
-    direction = ifelse(direction == 1, 1, 0),
-    dist_river_m = abs(signed_dist_m)
-  )
-
-# Goodness of fit map
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
-
-# Goodness of fit map for t-test tables
-gof_map_ttest <- tibble::tribble(
-  ~raw   , ~clean         , ~fmt ,
-  "nobs" , "Observations" ,    0
-)
+sales <- load_sales()
+rentals <- load_rentals()
+ud_sales <- load_river_pairs("spill_house_signed.csv")
+ud_rentals <- load_river_pairs("spill_rental_signed.csv")
 
 
 # ==============================================================================
@@ -471,31 +342,16 @@ run_for_window <- function(window) {
     )
 
     # Export table
-    table_latex <- modelsummary::modelsummary(
+    write_regression_table(
       panels,
-      shape = "cbind",
-      output = "latex",
-      estimate = "{estimate}{stars}",
-      statistic = "({std.error})",
-      stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-      fmt = fmt_table,
       coef_map = coef_labels,
-      gof_map = gof_map,
-      add_rows = add_rows,
-      notes = " ",
-      escape = FALSE,
-      title = paste0("Effect of Sewage Spills (Count) on Property Values by Direction and River Distance Bin", window$title, count_table$title_suffix)
-    )
-
-    table_latex <- fit_tblr_latex(
-      table_latex,
+      title = paste0("Effect of Sewage Spills (Count) on Property Values by Direction and River Distance Bin", window$title, count_table$title_suffix),
       label = paste0("tbl:ud-full-bins-count-", label_suffix, gsub("_", "-", count_table$file_suffix)),
-      notes = custom_notes
+      notes = custom_notes,
+      path = file.path(output_dir, paste0("ud_full_bins_count_", file_suffix, count_table$file_suffix, ".tex")),
+      add_rows = add_rows,
+      postprocess = make_longtblr
     )
-    table_latex <- make_longtblr(table_latex)
-
-    output_path <- file.path(output_dir, paste0("ud_full_bins_count_", file_suffix, count_table$file_suffix, ".tex"))
-    writeLines(table_latex, output_path)
   }
 
 
@@ -551,30 +407,16 @@ run_for_window <- function(window) {
   )
 
   # Export table
-  table_latex <- modelsummary::modelsummary(
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map_ttest,
-    add_rows = add_rows,
-    notes = " ",
-    escape = FALSE,
-    title = paste0("t-test of Equal Upstream and Downstream Effects of Sewage Spills (Count) on Property Values by River Distance Bin", window$title)
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
+    title = paste0("t-test of Equal Upstream and Downstream Effects of Sewage Spills (Count) on Property Values by River Distance Bin", window$title),
     label = paste0("tbl:ud-full-bins-count-", label_suffix, "-ttest"),
-    notes = custom_notes
+    notes = custom_notes,
+    path = file.path(output_dir, paste0("ud_full_bins_count_", file_suffix, "_ttest.tex")),
+    add_rows = add_rows,
+    gof_map = gof_map_ttest
   )
-
-  output_path <- file.path(output_dir, paste0("ud_full_bins_count_", file_suffix, "_ttest.tex"))
-  writeLines(table_latex, output_path)
 
 
   # ============================================================================
@@ -607,31 +449,16 @@ run_for_window <- function(window) {
   )
 
   # Export table
-  table_latex <- modelsummary::modelsummary(
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
-    escape = FALSE,
-    title = paste0("Effect of Sewage Spills (Hours) on Property Values by Direction and River Distance Bin", window$title)
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
+    title = paste0("Effect of Sewage Spills (Hours) on Property Values by Direction and River Distance Bin", window$title),
     label = paste0("tbl:ud-full-bins-hrs-", label_suffix),
-    notes = custom_notes
+    notes = custom_notes,
+    path = file.path(output_dir, paste0("ud_full_bins_hrs_", file_suffix, ".tex")),
+    add_rows = add_rows,
+    postprocess = make_longtblr
   )
-  table_latex <- make_longtblr(table_latex)
-
-  output_path <- file.path(output_dir, paste0("ud_full_bins_hrs_", file_suffix, ".tex"))
-  writeLines(table_latex, output_path)
 
 
   # ============================================================================
@@ -686,30 +513,16 @@ run_for_window <- function(window) {
   )
 
   # Export table
-  table_latex <- modelsummary::modelsummary(
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map_ttest,
-    add_rows = add_rows,
-    notes = " ",
-    escape = FALSE,
-    title = paste0("t-test of Equal Upstream and Downstream Effects of Sewage Spills (Hours) on Property Values by River Distance Bin", window$title)
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
+    title = paste0("t-test of Equal Upstream and Downstream Effects of Sewage Spills (Hours) on Property Values by River Distance Bin", window$title),
     label = paste0("tbl:ud-full-bins-hrs-", label_suffix, "-ttest"),
-    notes = custom_notes
+    notes = custom_notes,
+    path = file.path(output_dir, paste0("ud_full_bins_hrs_", file_suffix, "_ttest.tex")),
+    add_rows = add_rows,
+    gof_map = gof_map_ttest
   )
-
-  output_path <- file.path(output_dir, paste0("ud_full_bins_hrs_", file_suffix, "_ttest.tex"))
-  writeLines(table_latex, output_path)
 }
 
 
