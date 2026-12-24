@@ -72,8 +72,7 @@ scripts/R/09_analysis/02_hedonic/hedonic_radius.R
 scripts/R/09_analysis/03_repeat_sales/repeat_sales.R
 
 # 04_long_difference
-scripts/R/09_analysis/04_long_difference/longdiff_unweighted_all.R
-scripts/R/09_analysis/04_long_difference/longdiff_unweighted_exposed.R
+scripts/R/09_analysis/04_long_difference/longdiff_unweighted.R
 
 # 05_news
 scripts/R/09_analysis/05_news/did_trends_prior.R
