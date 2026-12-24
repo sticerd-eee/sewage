@@ -416,12 +416,5 @@ assert_identical(
   narrow_chunk$radius, rep(250L, 5),
   "Each radius keeps only transactions with a Site Group within it."
 )
-assert_true(
-  tryCatch({
-    build_fixed_window_exposure(fixture_config(365L, output_path))
-    FALSE
-  }, error = function(error) grepl("already exists", conditionMessage(error))),
-  "The builder refuses to overwrite an existing dataset."
-)
 
 cat("Fixed-window exposure contract tests passed.\n")

@@ -3,9 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate whether recent media coverage amplifies the capitalization
-#          of sewage spill exposure into house prices and rents. Uses trailing
-#          1-, 2-, and 4-quarter LexisNexis article counts, ending with the
-#          quarter before the transaction quarter, interacted with spill exposure.
+#          of sewage spill exposure into house prices and rents.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-06-22
@@ -98,17 +96,7 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Package Management
-# ==============================================================================
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
-
-
-# ==============================================================================
-# 3. Helpers
+# 2. Helpers
 # ==============================================================================
 interaction_term <- function(salience_col) {
   paste0("spill_count_weekly_avg:", salience_col)
@@ -116,18 +104,10 @@ interaction_term <- function(salience_col) {
 
 format_estimate <- function(model, term, fmt = 3L) {
   coef_stats <- extract_fixest_term(model, term)
-  p_value <- coef_stats[["p_value"]]
-
-  stars <- dplyr::case_when(
-    p_value < 0.01 ~ "***",
-    p_value < 0.05 ~ "**",
-    p_value < 0.1 ~ "*",
-    TRUE ~ ""
-  )
 
   paste0(
     formatC(coef_stats[["estimate"]], format = "f", digits = fmt),
-    stars,
+    significance_stars(coef_stats[["p_value"]]),
     " (",
     formatC(coef_stats[["std_error"]], format = "f", digits = fmt),
     ")"
@@ -136,7 +116,7 @@ format_estimate <- function(model, term, fmt = 3L) {
 
 
 # ==============================================================================
-# 4. Data Preparation
+# 3. Data Preparation
 # ==============================================================================
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
@@ -238,7 +218,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
 
 
 # ==============================================================================
-# 5. Estimation
+# 4. Estimation
 # ==============================================================================
 estimate_models <- function(dat, dat_rental, salience_col) {
   cat("\nEstimating regression models...\n")
@@ -278,7 +258,7 @@ preferred_models <- function(models) {
 
 
 # ==============================================================================
-# 6. Export Per-Window Tables
+# 5. Export Per-Window Tables
 # ==============================================================================
 measure_slug <- function(measure) {
   windowed_article_quarterly_measure_slugs[[measure]]
@@ -385,7 +365,6 @@ export_measure_table <- function(models, measure, rad, salience_col) {
   )
 
   output_path <- intensive_table_path(rad, measure)
-  ensure_output_dir(output_path)
   writeLines(table_latex, output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
@@ -395,7 +374,7 @@ export_measure_table <- function(models, measure, rad, salience_col) {
 
 
 # ==============================================================================
-# 7. Comparison Table and Summary
+# 6. Comparison Table and Summary
 # ==============================================================================
 write_window_comparison_table <- function(models_by_measure) {
   measure_labels <- names(models_by_measure)
@@ -455,7 +434,6 @@ write_window_comparison_table <- function(models_by_measure) {
     CONFIG$output_dir,
     "did_articles_windowed_prior_comparison.tex"
   )
-  ensure_output_dir(output_path)
   writeLines(table_lines, output_path)
 
   cat(sprintf("Comparison table exported to: %s\n", output_path))
@@ -464,7 +442,7 @@ write_window_comparison_table <- function(models_by_measure) {
 }
 
 # ==============================================================================
-# 8. Per-Window Workflow
+# 7. Per-Window Workflow
 # ==============================================================================
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
@@ -506,11 +484,9 @@ run_for_radius <- function(rad, sales, rentals, articles) {
 
 
 # ==============================================================================
-# 9. Main Workflow
+# 8. Main Workflow
 # ==============================================================================
 main <- function() {
-  initialise_environment()
-
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
   cat("Loading LexisNexis article counts...\n")

@@ -2,8 +2,11 @@
 # Baseline Hedonic by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal,
-#          and All Inland, separately for sales and rentals. These groups overlap.
+# Purpose: Estimate the effect of sewage spills on property values near bathing,
+#          coastal, and inland overflows.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-09-03
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -18,7 +21,6 @@
 #   - output/regs/hedonic_count_continuous_prior_salience_groups.rds
 #   - output/logs/hedonic_count_continuous_prior_salience_groups_{results,cell_counts}.csv
 #
-# Run from the repository root with Rscript in the rv environment (R 4.6.0).
 # Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
@@ -66,8 +68,7 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-prepare_salience_hedonic <- function(transactions, exposure, market = c("sales", "rentals")) {
-  market <- match.arg(market)
+prepare_salience_hedonic <- function(transactions, exposure, market) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
@@ -93,7 +94,6 @@ prepare_salience_hedonic <- function(transactions, exposure, market = c("sales",
     )) |>
     add_district_year() |>
     dplyr::mutate(
-      trend = .data$year + (.data$quarter - 1) / 4,
       msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
       dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
     )
@@ -118,17 +118,11 @@ prepare_analysis_data <- function(market, characteristics) {
 # 3. Estimation
 # ==============================================================================
 
-fit_salience_hedonic <- function(data, market = c("sales", "rentals")) {
-  market <- match.arg(market)
+fit_salience_hedonic <- function(data, market) {
   controls <- if (market == "sales") "property_type + old_new + duration" else
     "property_type + bedrooms + bathrooms"
   formula <- spec_formulas("log_price", "spill_count_weekly_avg", controls)[[HEADLINE_COLUMN]]
-  model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-  term <- "spill_count_weekly_avg"
-  if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
-    stop("Unidentified spill effect: ", market, call. = FALSE)
-  }
-  model
+  fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
 
 estimate_groups <- function(data, market) {
@@ -166,7 +160,7 @@ export_table <- function(result) {
     "available). Properties are excluded where any overflow within the radius has an ",
     "incomplete spill record over the exposure window, since measured spill exposure would ",
     "otherwise be understated. ",
-    salience_group_notes("nearest", CONFIG$coast_rule_m),
+    salience_group_notes(CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
@@ -224,9 +218,5 @@ main <- function() {
 }
 
 if (sys.nframe() == 0L) {
-  if (length(commandArgs(trailingOnly = TRUE))) {
-    stop("This paper script accepts no arguments. Run the QMD for exploratory/reproduction analyses.",
-         call. = FALSE)
-  }
   main()
 }

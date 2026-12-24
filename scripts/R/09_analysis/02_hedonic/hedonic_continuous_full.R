@@ -2,15 +2,11 @@
 # Cross-Sectional Regression Analysis: Weekly Average (Full Period)
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures (spill count and hours) over
-#          the entire study window.
-#          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices).
+# Purpose: Estimate the effect of average weekly sewage spills over the full
+#          study period on property values.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-01-15
-# Date Modified: 2026-12-23
 #
 # Inputs:
 #   - data/processed/house_price.parquet - House sales transactions
@@ -24,6 +20,34 @@
 #
 # ==============================================================================
 
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
+
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 
 # ==============================================================================
 # 1. Configuration
@@ -32,37 +56,7 @@ RAD <- 1000L
 
 
 # ==============================================================================
-# 2. Package Management
-# ==============================================================================
-
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "purrr",
-  "here",
-  "janitor",
-  "modelsummary",
-  "sandwich",
-  "fixest"
-)
-
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
-
-# Shared table formatting helpers
-source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
-source(here::here("scripts", "R", "utils", "district_utils.R"))
-
-
-# ==============================================================================
-# 3. Setup
+# 2. Setup
 # ==============================================================================
 
 # Output Directory Setup -------------------------------------------------------
@@ -72,7 +66,7 @@ if (!dir.exists(output_dir)) {
 }
 
 # ==============================================================================
-# Panel A: Sales
+# 3. Panel A: Sales
 # ==============================================================================
 
 # Load Sales Data --------------------------------------------------------------
@@ -88,7 +82,7 @@ path_cross_section_sales <- here::here(
   "study_period"
 )
 
-sales <- import(path_sales, trust = TRUE) |>
+sales <- rio::import(path_sales, trust = TRUE) |>
   select(
     -date_of_transfer,
     -quality,
@@ -125,7 +119,7 @@ spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   select(house_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
 
 dat_sales_clean <- sales |>
-  left_join(spill_sales_collapsed, by = join_by(house_id)) |>
+  inner_join(spill_sales_collapsed, by = join_by(house_id)) |>
   mutate(log_price = log(price)) |>
   filter(
     !is.na(spill_count_weekly_avg),
@@ -138,8 +132,6 @@ dat_sales_clean <- sales |>
   add_district_year() |>
   mutate(
     trend = year + (quarter - 1) / 4,
-    lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-    msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type),
     old_new = forcats::fct_drop(old_new),
     duration = forcats::fct_drop(duration)
@@ -149,7 +141,7 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
 
 # ==============================================================================
-# Panel B: Rentals
+# 4. Panel B: Rentals
 # ==============================================================================
 
 # Load Rental Data -------------------------------------------------------------
@@ -165,7 +157,7 @@ path_cross_section_rental <- here::here(
   "study_period"
 )
 
-rentals <- import(path_rent, trust = TRUE) |>
+rentals <- rio::import(path_rent, trust = TRUE) |>
   select(
     -postcode,
     -listing_created,
@@ -196,7 +188,7 @@ spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
   select(rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
 
 dat_rental_clean <- rentals |>
-  left_join(spill_rental_collapsed, by = join_by(rental_id)) |>
+  inner_join(spill_rental_collapsed, by = join_by(rental_id)) |>
   mutate(log_price = log(listing_price)) |>
   filter(
     !is.na(spill_count_weekly_avg),
@@ -209,8 +201,6 @@ dat_rental_clean <- rentals |>
   add_district_year() |>
   mutate(
     trend = year + (quarter - 1) / 4,
-    lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-    msoa = forcats::fct_drop(forcats::as_factor(msoa)),
     property_type = forcats::fct_drop(property_type)
   )
 
@@ -218,7 +208,7 @@ cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 
 
 # ==============================================================================
-# Estimate Models
+# 5. Estimate Models
 # ==============================================================================
 
 # One model per main-table column, numbered across the two panels
@@ -226,7 +216,7 @@ estimate_panels <- function(exposure) {
   estimate <- function(data, controls) {
     purrr::map(
       spec_formulas("log_price", exposure, controls),
-      \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov())
+      \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
     )
   }
   sales <- estimate(dat_sales_clean, "property_type + old_new + duration")
@@ -246,7 +236,7 @@ panels_hrs <- estimate_panels("spill_hrs_weekly_avg")
 
 
 # ==============================================================================
-# Export Tables: Spill Count
+# 6. Export Tables: Spill Count
 # ==============================================================================
 cat("Exporting spill count table...\n")
 
@@ -265,7 +255,7 @@ gof_map <- tibble::tribble(
 
 # Notes
 custom_notes_count <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 1km of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within 1km over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 1km lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -296,7 +286,7 @@ writeLines(table_latex_count, output_path_count)
 
 
 # ==============================================================================
-# Export Tables: Spill Hours
+# 7. Export Tables: Spill Hours
 # ==============================================================================
 cat("Exporting spill hours table...\n")
 
@@ -308,7 +298,7 @@ coef_labels_hrs <- c(
 
 # Notes
 custom_notes_hrs <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within 1km of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within 1km over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within 1km lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -339,7 +329,7 @@ writeLines(table_latex_hrs, output_path_hrs)
 
 
 # ==============================================================================
-# Summary
+# 8. Summary
 # ==============================================================================
 cat("\nLaTeX tables exported to:", output_dir, "\n")
 cat("  - hedonic_count_continuous_full.tex\n")

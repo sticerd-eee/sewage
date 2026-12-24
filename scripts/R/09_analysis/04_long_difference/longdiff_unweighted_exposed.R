@@ -32,22 +32,25 @@ WEEKS_PER_YEAR <- 52
 # 2. Package Management
 # ==============================================================================
 
-required_packages <- c(
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
   "arrow",
-  "tidyverse",
+  "dplyr",
+  "fixest",
   "here",
   "modelsummary",
-  "fixest"
+  "tibble"
 )
-
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+check_required_packages(REQUIRED_PACKAGES)
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
@@ -95,7 +98,6 @@ dat_sales_start <- dat_sales_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions,
     latitude,
     longitude
   )
@@ -106,8 +108,7 @@ dat_sales_end <- dat_sales_grid |>
     grid_cell_id,
     mean_log_price_end = mean_log_price,
     mean_spill_count_end = mean_spill_count,
-    mean_spill_hrs_end = mean_spill_hrs,
-    n_transactions_end = n_transactions
+    mean_spill_hrs_end = mean_spill_hrs
   )
 
 # Join and compute differences
@@ -116,10 +117,9 @@ dat_sales_diff <- dat_sales_start |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
     delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
-    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
-    total_transactions = n_transactions_start + n_transactions_end
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR
   ) |>
-  # Keep only cells with valid price observations in both years
+  # Keep only cells with prices and known spill exposure in both years
   dplyr::filter(
     !is.na(delta_log_price),
     !is.na(delta_spill_count),
@@ -127,9 +127,6 @@ dat_sales_diff <- dat_sales_start |>
   ) |>
   # Restrict to grid cells with a positive spill count in at least one endpoint year
   dplyr::filter(mean_spill_count_start > 0 | mean_spill_count_end > 0)
-
-cat("  Grid cells with valid prices in both years (exposed only):", nrow(dat_sales_diff), "\n")
-cat("  Grid cells with valid spill exposure:", sum(!is.na(dat_sales_diff$delta_spill_count)), "\n")
 
 
 # ==============================================================================
@@ -145,7 +142,6 @@ dat_rental_start <- dat_rental_grid |>
     mean_log_price_start = mean_log_price,
     mean_spill_count_start = mean_spill_count,
     mean_spill_hrs_start = mean_spill_hrs,
-    n_transactions_start = n_transactions,
     latitude,
     longitude
   )
@@ -156,8 +152,7 @@ dat_rental_end <- dat_rental_grid |>
     grid_cell_id,
     mean_log_price_end = mean_log_price,
     mean_spill_count_end = mean_spill_count,
-    mean_spill_hrs_end = mean_spill_hrs,
-    n_transactions_end = n_transactions
+    mean_spill_hrs_end = mean_spill_hrs
   )
 
 # Join and compute differences
@@ -166,10 +161,9 @@ dat_rental_diff <- dat_rental_start |>
   dplyr::mutate(
     delta_log_price = mean_log_price_end - mean_log_price_start,
     delta_spill_count = (mean_spill_count_end - mean_spill_count_start) / WEEKS_PER_YEAR,
-    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR,
-    total_transactions = n_transactions_start + n_transactions_end
+    delta_spill_hrs = (mean_spill_hrs_end - mean_spill_hrs_start) / WEEKS_PER_YEAR
   ) |>
-  # Keep only cells with valid price observations in both years
+  # Keep only cells with prices and known spill exposure in both years
   dplyr::filter(
     !is.na(delta_log_price),
     !is.na(delta_spill_count),
@@ -178,82 +172,9 @@ dat_rental_diff <- dat_rental_start |>
   # Restrict to grid cells with a positive spill count in at least one endpoint year
   dplyr::filter(mean_spill_count_start > 0 | mean_spill_count_end > 0)
 
-cat("  Grid cells with valid prices in both years (exposed only):", nrow(dat_rental_diff), "\n")
-cat("  Grid cells with valid spill exposure:", sum(!is.na(dat_rental_diff$delta_spill_count)), "\n")
-
 
 # ==============================================================================
-# 6. Summary Statistics
-# ==============================================================================
-cat("\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-cat("Summary Statistics: Sales (Exposed Cells Only)\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-
-# Sales summary (filter to valid spill observations for spill stats)
-dat_sales_valid <- dat_sales_diff |> dplyr::filter(!is.na(delta_spill_count))
-
-cat("\nPrice changes (all exposed cells):\n")
-cat("  N:", nrow(dat_sales_diff), "\n")
-cat("  Mean delta_log_price:", round(mean(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  SD delta_log_price:", round(sd(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  Min:", round(min(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  Max:", round(max(dat_sales_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-
-cat("\nSpill changes (exposed cells only):\n")
-cat("  N:", nrow(dat_sales_valid), "\n")
-cat("  Mean delta_spill_count:", round(mean(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  SD delta_spill_count:", round(sd(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Min:", round(min(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Max:", round(max(dat_sales_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Mean delta_spill_hrs:", round(mean(dat_sales_valid$delta_spill_hrs, na.rm = TRUE), 2), "\n")
-cat("  SD delta_spill_hrs:", round(sd(dat_sales_valid$delta_spill_hrs, na.rm = TRUE), 2), "\n")
-
-# Direction of spill changes
-n_increase <- sum(dat_sales_valid$delta_spill_count > 0)
-n_decrease <- sum(dat_sales_valid$delta_spill_count < 0)
-n_zero <- sum(dat_sales_valid$delta_spill_count == 0)
-cat("\nDirection of spill count change:\n")
-cat("  Increase:", n_increase, "(", round(100 * n_increase / nrow(dat_sales_valid), 1), "%)\n")
-cat("  Decrease:", n_decrease, "(", round(100 * n_decrease / nrow(dat_sales_valid), 1), "%)\n")
-cat("  No change:", n_zero, "(", round(100 * n_zero / nrow(dat_sales_valid), 1), "%)\n")
-
-cat("\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-cat("Summary Statistics: Rentals (Exposed Cells Only)\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-
-# Rentals summary
-dat_rental_valid <- dat_rental_diff |> dplyr::filter(!is.na(delta_spill_count))
-
-cat("\nPrice changes (all exposed cells):\n")
-cat("  N:", nrow(dat_rental_diff), "\n")
-cat("  Mean delta_log_price:", round(mean(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  SD delta_log_price:", round(sd(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  Min:", round(min(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-cat("  Max:", round(max(dat_rental_diff$delta_log_price, na.rm = TRUE), 4), "\n")
-
-cat("\nSpill changes (exposed cells only):\n")
-cat("  N:", nrow(dat_rental_valid), "\n")
-cat("  Mean delta_spill_count:", round(mean(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  SD delta_spill_count:", round(sd(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Min:", round(min(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Max:", round(max(dat_rental_valid$delta_spill_count, na.rm = TRUE), 2), "\n")
-cat("  Mean delta_spill_hrs:", round(mean(dat_rental_valid$delta_spill_hrs, na.rm = TRUE), 2), "\n")
-cat("  SD delta_spill_hrs:", round(sd(dat_rental_valid$delta_spill_hrs, na.rm = TRUE), 2), "\n")
-
-# Direction of spill changes
-n_increase_r <- sum(dat_rental_valid$delta_spill_count > 0)
-n_decrease_r <- sum(dat_rental_valid$delta_spill_count < 0)
-n_zero_r <- sum(dat_rental_valid$delta_spill_count == 0)
-cat("\nDirection of spill count change:\n")
-cat("  Increase:", n_increase_r, "(", round(100 * n_increase_r / nrow(dat_rental_valid), 1), "%)\n")
-cat("  Decrease:", n_decrease_r, "(", round(100 * n_decrease_r / nrow(dat_rental_valid), 1), "%)\n")
-cat("  No change:", n_zero_r, "(", round(100 * n_zero_r / nrow(dat_rental_valid), 1), "%)\n")
-
-
-# ==============================================================================
-# 7. Estimate Models
+# 6. Estimate Models
 # ==============================================================================
 cat("\n")
 cat("=" |> rep(60) |> paste(collapse = ""), "\n")
@@ -290,7 +211,7 @@ cat("  Models estimated successfully.\n")
 
 
 # ==============================================================================
-# 8. Export LaTeX Table
+# 7. Export LaTeX Table
 # ==============================================================================
 cat("\nExporting LaTeX table...\n")
 
@@ -322,7 +243,7 @@ panels <- list(
 
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) have a positive average spill count from storm overflows within 1km in at least one endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed from canonical Site Group annual aggregates by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remains missing and affected grid cells are excluded. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that (i) have at least one property transaction in both endpoint years and (ii) have a positive average spill count from storm overflows within 1km in at least one endpoint year. The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Grid cells are excluded where any storm overflow within 1km of a transacted property has an incomplete spill record in either endpoint year, or stopped reporting and later left the register. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
@@ -351,13 +272,3 @@ table_latex <- fit_tblr_latex(
 # Write to file
 output_path <- file.path(output_dir, "longdiff_unweighted_exposed.tex")
 writeLines(table_latex, output_path)
-
-
-# ==============================================================================
-# 9. Summary
-# ==============================================================================
-cat("\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-cat("Script completed successfully.\n")
-cat("=" |> rep(60) |> paste(collapse = ""), "\n")
-cat("\nLaTeX table exported to:", output_path, "\n")

@@ -5,9 +5,6 @@
 # Purpose: Estimate whether the capitalization of sewage spill exposure into
 #          house prices and rents changes after public attention peaks.
 #
-#          The analysis is run for every radius in RADII (see Configuration);
-#          each radius writes its own radius-suffixed table.
-#
 # Author: Jacopo Olivieri
 # Date: 2025-01-08
 #
@@ -47,29 +44,29 @@ TABLES <- data.frame(
 # 2. Package Management
 # ==============================================================================
 
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "here",
-  "readxl",
-  "modelsummary",
-  "fixest"
-)
+source(here::here("scripts", "R", "utils", "script_setup.R"))
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "modelsummary",
+  "purrr",
+  "readxl",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"))
 
 
 # ==============================================================================
@@ -91,49 +88,30 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 # 4.1 Load Google Trends and find peak month ----------------------------------
 cat("Loading Google Trends data...\n")
 
-google_trends <- readxl::read_excel(
-  here::here("data", "raw", "google_trends", "google_trends_uk.xlsx"),
-  sheet = "united_kingdom"
-) |>
-  filter(Year >= 2021, Year <= 2024)
+peak <- load_google_trends_peak(
+  here::here("data", "raw", "google_trends", "google_trends_uk.xlsx")
+)
+PEAK_QTR_ID <- peak$peak_qtr_id
 
-# Find peak month (earliest if ties)
-peak_row <- google_trends |>
-  slice_max(`'Sewage Spill' Google Searches`, n = 1, with_ties = FALSE)
-
-# Convert YYYY-MM to month_id (Jan 2021 = 1)
-peak_year <- peak_row$Year
-peak_month <- as.integer(substr(peak_row$Date, 6, 7))
-PEAK_MONTH_ID <- (peak_year - 2021) * 12 + peak_month
-PEAK_QTR_ID <- (PEAK_MONTH_ID - 1) %/% 3 + 1
-
-cat(sprintf("  Google Trends peak: %s (month_id = %d)\n", peak_row$Date, PEAK_MONTH_ID))
+cat(sprintf(
+  "  Google Trends peak: %s (month_id = %d)\n", peak$peak_date, peak$peak_month_id
+))
 
 # 4.2 Load house price data for property characteristics ----------------------
 cat("Loading house price data...\n")
 
-sales <- import(
-  here::here("data", "processed", "house_price.parquet"),
-  trust = TRUE
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+sales <- load_sales_transactions(
+  here::here("data", "processed", "house_price.parquet")
+)
 
 cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 
 # 4.3 Load rental data for property characteristics ---------------------------
 cat("Loading rental transactions...\n")
 
-rentals <- import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-  trust = TRUE
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+rentals <- load_rental_transactions(
+  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+)
 
 cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
 
@@ -146,13 +124,61 @@ gof_map <- tibble::tribble(
 
 
 # ==============================================================================
-# 5. Per-radius analysis
+# 5. Table Export
+# ==============================================================================
+
+# One table per layout: the main table and its two companions
+write_table <- function(layout, file_suffix, title_suffix, RAD, models_sale, models_rent) {
+  coef_labels <- c(
+    "spill_count_weekly_avg" = "Spills per week (avg.)",
+    "post" = "Post",
+    "spill_count_weekly_avg:post" = "{Spills per week (avg.) \\\\ $\\times$ Post}"
+  )
+
+  n_columns <- nrow(spec_columns(layout))
+  custom_notes <- paste0(
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or the log weekly asking rent for rentals (columns ", n_columns + 1L, "--", 2L * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. Post is an indicator equal to one for transactions occurring in or after 2022 Q3, the quarter containing August 2022 (the peak month for Google Trends searches and news coverage of sewage spills). Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  )
+  columns <- paste0("(", seq_len(2L * n_columns), ")")
+  panels <- list(
+    "House Sales" = stats::setNames(models_sale[[layout]], head(columns, n_columns)),
+    "House Rentals" = stats::setNames(models_rent[[layout]], tail(columns, n_columns))
+  )
+  table_latex <- modelsummary::modelsummary(
+    panels,
+    shape = "cbind",
+    output = "latex",
+    escape = FALSE,
+    estimate = "{estimate}{stars}",
+    statistic = "({std.error})",
+    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
+    fmt = fmt_table,
+    coef_map = coef_labels,
+    gof_map = gof_map,
+    add_rows = spec_add_rows(layout),
+    notes = " ",
+    title = paste0("Effect of Sewage Spills on Property Values: Pre/Post Google Trends Peak (Prior to Transaction)", title_suffix)
+  )
+  file <- paste0("did_trends_prior_", RAD, "m", file_suffix)
+  table_latex <- fit_tblr_latex(
+    table_latex,
+    label = paste0("tbl:", gsub("_", "-", file)),
+    notes = custom_notes
+  )
+  output_path <- file.path(output_dir, paste0(file, ".tex"))
+  writeLines(table_latex, output_path)
+  cat(sprintf("LaTeX table exported to: %s\n", output_path))
+}
+
+
+# ==============================================================================
+# 6. Per-radius analysis
 # ==============================================================================
 run_for_radius <- function(RAD) {
 
   cat("\n========================== Radius:", RAD, "m ==========================\n")
 
-  # 5.1 Load cross-section sales data (prior to sale) -------------------------
+  # 6.1 Load cross-section sales data (prior to sale) -------------------------
   cat("Loading cross-section sales data...\n")
 
   dat_cs_sales <- arrow::open_dataset(
@@ -168,7 +194,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), RAD))
 
-  # 5.2 Merge and create sales analysis variables -----------------------------
+  # 6.2 Merge and create sales analysis variables -----------------------------
   cat("Creating sales analysis dataset...\n")
 
   dat <- dat_cs_sales |>
@@ -193,26 +219,11 @@ run_for_radius <- function(RAD) {
       is.finite(log_price)
     ) |>
     add_district_year() |>
-    mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
-      property_type = forcats::fct_drop(property_type),
-      old_new = forcats::fct_drop(old_new),
-      duration = forcats::fct_drop(duration)
-    )
+    standardise_sales_estimation_data()
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
-  cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
-              PEAK_QTR_ID, sum(dat$post == 0)))
-  cat(sprintf("  Post-period (qtr_id >= %d): %d transactions\n",
-              PEAK_QTR_ID, sum(dat$post == 1)))
-  cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
-              mean(dat$spill_count_weekly_avg, na.rm = TRUE),
-              sd(dat$spill_count_weekly_avg, na.rm = TRUE),
-              min(dat$spill_count_weekly_avg, na.rm = TRUE),
-              max(dat$spill_count_weekly_avg, na.rm = TRUE)))
 
-  # 5.3 Load cross-section rental data (prior to rental) ----------------------
+  # 6.3 Load cross-section rental data (prior to rental) ----------------------
   cat("Loading cross-section rental data...\n")
 
   dat_cs_rentals <- arrow::open_dataset(
@@ -228,7 +239,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), RAD))
 
-  # 5.4 Merge and create rental analysis variables ----------------------------
+  # 6.4 Merge and create rental analysis variables ----------------------------
   cat("Creating rental analysis dataset...\n")
 
   dat_rental <- dat_cs_rentals |>
@@ -253,22 +264,9 @@ run_for_radius <- function(RAD) {
       is.finite(log_price)
     ) |>
     add_district_year() |>
-    mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
-      property_type = forcats::fct_drop(property_type)
-    )
+    standardise_rental_estimation_data()
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
-  cat(sprintf("  Pre-period (qtr_id < %d): %d transactions\n",
-              PEAK_QTR_ID, sum(dat_rental$post == 0)))
-  cat(sprintf("  Post-period (qtr_id >= %d): %d transactions\n",
-              PEAK_QTR_ID, sum(dat_rental$post == 1)))
-  cat(sprintf("  Spill count weekly avg: mean=%.4f, sd=%.4f, min=%.4f, max=%.4f\n",
-              mean(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
-              sd(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
-              min(dat_rental$spill_count_weekly_avg, na.rm = TRUE),
-              max(dat_rental$spill_count_weekly_avg, na.rm = TRUE)))
 
   # ==========================================================================
   # Estimation
@@ -293,55 +291,11 @@ run_for_radius <- function(RAD) {
 
   cat("  Using Conley 1 km SEs\n")
 
-  # ==========================================================================
-  # Export Table
-  # ==========================================================================
-  cat("\nExporting regression table...\n")
-
-  # Coefficient labels
-  coef_labels <- c(
-    "spill_count_weekly_avg" = "Spills per week (avg.)",
-    "post" = "Post",
-    "spill_count_weekly_avg:post" = "{Spills per week (avg.) \\\\ $\\times$ Post}"
+  cat("\nExporting regression tables...\n")
+  purrr::pwalk(
+    TABLES, write_table,
+    RAD = RAD, models_sale = models_sale, models_rent = models_rent
   )
-
-  # One table per layout: the main table and its two companions
-  write_table <- function(layout, file_suffix, title_suffix) {
-    n_columns <- nrow(spec_columns(layout))
-    custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or the log weekly asking rent for rentals (columns ", n_columns + 1L, "--", 2L * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. Post is an indicator equal to one for transactions occurring in or after 2022 Q3, the quarter containing August 2022 (the peak month for Google Trends searches and news coverage of sewage spills). Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
-    )
-    columns <- paste0("(", seq_len(2L * n_columns), ")")
-    panels <- list(
-      "House Sales" = stats::setNames(models_sale[[layout]], head(columns, n_columns)),
-      "House Rentals" = stats::setNames(models_rent[[layout]], tail(columns, n_columns))
-    )
-    table_latex <- modelsummary::modelsummary(
-      panels,
-      shape = "cbind",
-      output = "latex",
-      escape = FALSE,
-      estimate = "{estimate}{stars}",
-      statistic = "({std.error})",
-      stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-      fmt = fmt_table,
-      coef_map = coef_labels,
-      gof_map = gof_map,
-      add_rows = spec_add_rows(layout),
-      notes = " ",
-      title = paste0("Effect of Sewage Spills on Property Values: Pre/Post Google Trends Peak (Prior to Transaction)", title_suffix)
-    )
-    file <- paste0("did_trends_prior_", RAD, "m", file_suffix)
-    table_latex <- fit_tblr_latex(
-      table_latex,
-      label = paste0("tbl:", gsub("_", "-", file)),
-      notes = custom_notes
-    )
-    output_path <- file.path(output_dir, paste0(file, ".tex"))
-    writeLines(table_latex, output_path)
-    cat(sprintf("LaTeX table exported to: %s\n", output_path))
-  }
-  purrr::pwalk(TABLES, write_table)
 
   # Return the headline column under MSOA and LSOA effects so the post-loop step can build
   # a cross-radius robustness summary.
@@ -355,7 +309,7 @@ run_for_radius <- function(RAD) {
 
 
 # ==============================================================================
-# 6. Run for all radii
+# 7. Run for all radii
 # ==============================================================================
 models_by_radius <- purrr::map(RADII, run_for_radius)
 names(models_by_radius) <- paste0(RADII, "m")
@@ -365,7 +319,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 
 
 # ==============================================================================
-# 7. Cross-radius robustness summary (preferred specifications only)
+# 8. Cross-radius robustness summary (preferred specifications only)
 # ==============================================================================
 cat("\nBuilding cross-radius robustness summary...\n")
 
@@ -381,7 +335,6 @@ write_radius_robustness_table(
   label            = "tbl:did-trends-prior-radius-robustness",
   title            = "Public Attention and Property Values: Robustness to House-to-Site Radius (Pre/Post Google Trends Peak)",
   output_path      = file.path(output_dir, "did_trends_prior_radius_robustness.tex"),
-  fmt              = fmt_table,
   escape           = FALSE
 )
 cat("  Wrote: did_trends_prior_radius_robustness.tex\n")

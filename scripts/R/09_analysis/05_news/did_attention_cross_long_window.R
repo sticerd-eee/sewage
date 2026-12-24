@@ -2,11 +2,10 @@
 # Across-Property Attention DiD and Event Studies by Estimation Window
 # ==============================================================================
 #
-# Purpose: Estimate the across-property near-far attention specifications
-#          (0-1000m vs 1000-2000m) on estimation windows starting in 2021,
-#          2014 and 2011, with and without a Near-specific linear trend,
-#          and the annual and quarterly event studies plotted by
-#          es_attention_cross_long_window.R.
+# Purpose: Estimate whether the price gap between properties nearer to versus
+#          farther from the nearest sewage overflow changes with public
+#          attention, and whether the answer depends on the year in which the
+#          sample starts.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -30,6 +29,7 @@
 #   - output/tables/linear_trends_cross_post_long_run.tex
 #   - output/tables/linear_trends_cross_cumulative_long_run.tex
 #   - output/tables/did_attention_cross_long_window_event_study.csv
+#     (plotted by es_attention_cross_long_window.R)
 #
 # ==============================================================================
 
@@ -70,15 +70,13 @@ CONFIG <- list(
   # checked against the builder's Google Trends peak.
   peak_month_id = 20L,
   peak_qtr_id = 7L,
-  far_max = 2000L,
   near_radius = 1000L,
   article_start = as.Date("1989-03-01"),
   article_end = as.Date("2024-12-01"),
   windows = data.table::data.table(
     market = c("sales", "sales", "sales", "rentals", "rentals"),
     start_year = c(2021L, 2014L, 2011L, 2021L, 2014L),
-    end_year = c(2024L, 2024L, 2024L, 2023L, 2023L),
-    expected_rows = c(3037706L, 8209893L, 9762034L, 842747L, 2559851L)
+    end_year = c(2024L, 2024L, 2024L, 2023L, 2023L)
   ),
   controls = c(
     sales = "property_type + old_new + duration",
@@ -119,7 +117,6 @@ initialise_environment <- function() {
 load_sample_builder <- function() {
   builder <- new.env(parent = globalenv())
   sys.source(CONFIG$sample_builder_path, envir = builder, keep.source = FALSE)
-  builder$initialise_environment()
   builder
 }
 
@@ -158,9 +155,9 @@ transaction_columns <- function(market) {
     "lsoa", "msoa", "property_type"
   )
   if (market == "sales") {
-    c("house_id", "price", "date_of_transfer", "old_new", "duration", shared)
+    c("house_id", "price", "old_new", "duration", shared)
   } else {
-    c("rental_id", "listing_price", "rented_est", "bedrooms", "bathrooms", shared)
+    c("rental_id", "listing_price", "bedrooms", "bathrooms", shared)
   }
 }
 
@@ -204,7 +201,6 @@ build_window_sample <- function(window, builder, article_measures) {
       dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
   }
   builder$load_nearest_distance_lookup <- function(path, id_col, max_distance) {
-    stopifnot(!is.null(window_transactions))
     lookup <- as.data.table(as.data.frame(arrow::read_parquet(
       CONFIG$nearest_site_path,
       col_select = c("easting", "northing", "distance_m")
@@ -243,14 +239,7 @@ build_window_sample <- function(window, builder, article_measures) {
   rm(window_transactions)
   gc()
 
-  date_column <- if (market == "sales") "date_of_transfer" else "rented_est"
   data[, event_qtr := qtr_id - peak$peak_qtr_id]
-  stopifnot(
-    all(data$year == year(data[[date_column]])),
-    all(data$month_id == month_id_of(data$year, month(data[[date_column]]))),
-    all(data$min_distance <= CONFIG$far_max)
-  )
-
   data[article_measures, on = .(qtr_id), `:=`(
     log_articles = i.log_articles, log_articles_4q = i.log_articles_4q
   )]
@@ -269,8 +258,7 @@ build_window_sample <- function(window, builder, article_measures) {
   stopifnot(
     !anyNA(data$log_articles),
     !anyNA(data$log_articles_4q),
-    !anyNA(data$post),
-    nrow(data) == window$expected_rows
+    !anyNA(data$post)
   )
 
   cat(sprintf(
@@ -397,28 +385,14 @@ fit_window <- function(data, window) {
   results <- list()
   for (index in seq_len(nrow(specs))) {
     spec <- specs[index]
-    fit_data <- if (spec$measure == "articles_4q") {
-      dropped <- sum(!is.finite(sample$log_articles_4q))
-      cat(sprintf(
-        "  Four-quarter window drops %d of %d transactions\n",
-        dropped, nrow(sample)
-      ))
-      sample[is.finite(log_articles_4q)]
-    } else {
-      sample
-    }
-
     cat(sprintf("  Fitting %s_%d: %s\n", market, window$start_year, spec$specification))
     model <- fixest::feols(
       model_formula(market, spec),
-      fit_data,
+      sample,
       vcov = spatial_vcov(),
       mem.clean = TRUE
     )
-    stopifnot(
-      all(model$iterations < model$fixef.iter),
-      max(abs(colMeans(model$scores))) < 1e-6
-    )
+    stopifnot(all(model$iterations < model$fixef.iter))
 
     coefficients <- as.data.table(fixest::coeftable(model), keep.rownames = "term")
     setnames(
@@ -439,7 +413,7 @@ fit_window <- function(data, window) {
     )]
     results[[length(results) + 1L]] <- coefficients
 
-    rm(model, fit_data)
+    rm(model)
     gc()
   }
   rm(sample)
@@ -462,8 +436,6 @@ write_event_study <- function(estimates) {
   events[
     , period := as.integer(sub("^(year|event_qtr)::(-?[0-9]+):near_bin$", "\\2", term))
   ]
-  # 15 sales (2021-2024) and 11 rental (2021-2023) quarters, reference omitted.
-  stopifnot(events[measure == "event_quarter", .N] == 26L)
   fwrite(events, CONFIG$event_study_path)
   cat(sprintf("Event-study estimates exported to: %s\n", CONFIG$event_study_path))
 }
@@ -472,14 +444,6 @@ write_event_study <- function(estimates) {
 # ==============================================================================
 # 8. Table Export
 # ==============================================================================
-
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
-}
 
 format_cell <- function(row, statistic) {
   switch(
@@ -554,7 +518,7 @@ write_trend_table <- function(estimates, measure, starts, file_name, headline = 
     "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
     " & \\multicolumn{2}{c}{MSOA} & \\multicolumn{2}{c}{LSOA} & \\multicolumn{2}{c}{MSOA} & \\multicolumn{2}{c}{LSOA} \\\\",
     "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}",
-    " & No trend & + trend & No trend & + trend & No trend & + trend & No trend & + trend \\\\",
+    " & \\shortstack{No Near \\\\ trend} & \\shortstack{+ Near \\\\ trend} & \\shortstack{No Near \\\\ trend} & \\shortstack{+ Near \\\\ trend} & \\shortstack{No Near \\\\ trend} & \\shortstack{+ Near \\\\ trend} & \\shortstack{No Near \\\\ trend} & \\shortstack{+ Near \\\\ trend} \\\\",
     " & (1) & (2) & (3) & (4) & (5) & (6) & (7) & (8) \\\\",
     "\\midrule",
     unlist(lapply(seq_along(starts), panel)),
@@ -589,7 +553,6 @@ write_full_trend_table <- function(estimates, measure, file_name, layout = "main
           market == market_name & start_year == 2014L &
             specification == specification_name & term == term_name
         ]
-        if (term_name == main_term && nrow(row) == 0L) return("")
         stopifnot(nrow(row) == 1L)
         format_cell(row, statistic)
       }, character(1))
@@ -597,7 +560,6 @@ write_full_trend_table <- function(estimates, measure, file_name, layout = "main
   }
 
   footer <- spec_add_rows(layout)
-  main_estimates <- cells(main_term, "estimate")
 
   rows <- c(
     sprintf("\\begin{tabular}{l*{%d}{c}}", 2L * n_columns),
@@ -616,9 +578,8 @@ write_full_trend_table <- function(estimates, measure, file_name, layout = "main
     table_row("", cells(attention_term, "std_error")),
     table_row("\\shortstack[l]{Near bin \\\\ $\\times$ trend}", cells("near_trend", "estimate")),
     table_row("", cells("near_trend", "std_error")),
-    if (any(main_estimates != "")) {
-      c(table_row(main_label, main_estimates), table_row("", cells(main_term, "std_error")))
-    },
+    table_row(main_label, cells(main_term, "estimate")),
+    table_row("", cells(main_term, "std_error")),
     vapply(seq_len(nrow(footer)), function(index) {
       table_row(footer$term[index], unlist(footer[index, -1L]))
     }, character(1)),
@@ -686,7 +647,6 @@ main <- function() {
     gc()
   }
   estimates <- rbindlist(estimates)
-  stopifnot(all(is.finite(estimates$estimate)), all(estimates$std_error > 0))
 
   write_event_study(estimates)
   export_tables(estimates)

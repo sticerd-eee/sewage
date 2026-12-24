@@ -4,12 +4,10 @@
 #
 # Purpose: Estimate whether cumulative media coverage changes the price gap
 #          between properties nearer to versus farther from the nearest sewage
-#          overflow. Treatment is configurable proximity to the nearest mapped
-#          overflow rather than realised spill intensity.
+#          overflow.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-21
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -40,7 +38,6 @@ REQUIRED_PACKAGES <- c(
   "dplyr",
   "fixest",
   "forcats",
-  "glue",
   "here",
   "modelsummary",
   "rio",
@@ -48,6 +45,8 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
 
 # Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
@@ -93,17 +92,7 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Package Management
-# ==============================================================================
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
-
-
-# ==============================================================================
-# 3. Data Preparation
+# 2. Data Preparation
 # ==============================================================================
 
 #' Prepare the sales estimation sample
@@ -233,7 +222,7 @@ prepare_rental_analysis_data <- function(comparison, articles) {
 
 
 # ==============================================================================
-# 4. Estimation
+# 3. Estimation
 # ==============================================================================
 
 #' Estimate the extensive-margin articles models
@@ -270,12 +259,12 @@ estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
 
 
 # ==============================================================================
-# 5. Export Table
+# 4. Export Table
 # ==============================================================================
 
 #' Export the regression table
 #'
-#' @param models Named list of fitted models.
+#' @param models List returned by `estimate_models()`.
 #' @param comparison Validated comparison config.
 #' @return Output path, invisibly.
 export_table <- function(models, comparison) {
@@ -365,23 +354,22 @@ export_table <- function(models, comparison) {
 
 
 # ==============================================================================
-# 5b. Cross-radius robustness (vary exposure radius; control fixed at 1000-2000m)
+# 5. Cross-radius robustness (vary exposure radius; control fixed at 1000-2000m)
 # ==============================================================================
 ROBUSTNESS_RADII <- c(250L, 500L, 1000L)
 
 # Treated = within `rad` m of an overflow; control = fixed 1000-2000m band.
-# Built directly (not via validate_comparison_config, which forbids
-# near_max == far_min) so the 1000m treated band can abut the control with no gap.
 build_comparison_for_radius <- function(rad) {
-  list(
-    comparison_id = paste0("0_", rad, "_vs_1000_2000"),
-    comparison_label = paste0("0-", rad, "m vs 1000-2000m"),
-    near_min = 0L,
-    near_max = as.integer(rad),
-    far_min = 1000L,
-    far_max = 2000L,
-    near_band_label = paste0("0-", rad, "m"),
-    far_band_label = "1000-2000m"
+  validate_comparison_config(
+    list(
+      comparison_id = paste0("0_", rad, "_vs_1000_2000"),
+      comparison_label = paste0("0-", rad, "m vs 1000-2000m"),
+      near_min = 0L,
+      near_max = rad,
+      far_min = 1000L,
+      far_max = 2000L
+    ),
+    allow_adjacent = TRUE
   )
 }
 
@@ -416,7 +404,6 @@ run_radius_robustness <- function(articles) {
     label            = "tbl:did-articles-prior-extensive-radius-robustness",
     title            = "Media Coverage and Property Values: Robustness to Exposure Radius (Log Cumulative Coverage, Extensive Margin)",
     output_path      = here::here("output", "tables", "did_articles_prior_extensive_radius_robustness.tex"),
-    fmt              = fmt_table,
     escape           = FALSE
   )
   cat("  Wrote: did_articles_prior_extensive_radius_robustness.tex\n")
@@ -427,8 +414,6 @@ run_radius_robustness <- function(articles) {
 # 6. Main Workflow
 # ==============================================================================
 main <- function() {
-  initialise_environment()
-
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   articles <- load_quarterly_articles_data(
     path = CONFIG$article_path, origin = as.Date("1989-03-01")

@@ -235,7 +235,7 @@ build_quarterly_article_series <- function(
 #' @return Tibble returned by `build_quarterly_article_series()`.
 load_quarterly_articles_data <- function(
   path,
-  origin = as.Date("2021-01-01"),
+  origin = as.Date("1989-03-01"),
   end = as.Date("2024-12-01"),
   windows = c(1L, 2L, 4L)
 ) {

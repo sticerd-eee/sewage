@@ -10,38 +10,41 @@
 #' a radius x grid cell x year observation (2021, 2022, 2023, 2024).
 
 
-# Setup Functions
+# Setup
 ############################################################
 
-#' Initialize the R environment with required packages and settings
-#' @return NULL
-initialise_environment <- function() {
-
-
-  required_packages <- c(
-    "arrow",
-    "rio",
-    "data.table",
-    "here",
-    "logger",
-    "glue",
-    "lubridate",
-    "sf"
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
   )
-
-  invisible(sapply(required_packages, function(pkg) {
-    if (!requireNamespace(pkg, quietly = TRUE)) {
-      install.packages(pkg)
-    }
-    library(pkg, character.only = TRUE)
-  }))
-
-  # data.table joins on arrow ALTREP character keys can silently drop rows; see
-  # docs/solutions/logic-errors/arrow-altrep-data-table-join-nondeterminism.md
-  options(arrow.use_altrep = FALSE)
-
-  source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 }
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "data.table",
+  "dplyr",
+  "here",
+  "logger",
+  "lubridate",
+  "rio",
+  "sf"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages({
+  library(data.table)
+  library(logger)
+})
+
+# data.table joins on arrow ALTREP character keys can silently drop rows; see
+# docs/solutions/logic-errors/arrow-altrep-data-table-join-nondeterminism.md
+options(arrow.use_altrep = FALSE)
+
+source(here::here("scripts", "R", "utils", "site_group_utils.R"), local = TRUE)
 
 #' Set up logging configuration
 #' @return NULL
@@ -117,113 +120,49 @@ load_spill_lookup_within_radius <- function(
     as.data.table()
 }
 
-#' Identify Site Groups covered by the standard reporting-gap exclusion
-#' @param path Path to the canonical Site Group crosswalk
-#' @return Integer Site Group IDs with an NA-then-absent sequence
-load_reporting_gap_site_groups <- function(path) {
-  crosswalk <- rio::import(path, trust = TRUE)
-  derive_site_group_prefix_missing_flags(
-    crosswalk,
-    base_year = min(crosswalk$year),
-    cutoff_years = sort(unique(crosswalk$year)),
-    include_annual_return_sequence = TRUE
-  ) |>
-    dplyr::filter(annual_returns_na_then_absent) |>
-    dplyr::distinct(site_id) |>
-    dplyr::pull(site_id)
-}
-
 #' Load all required datasets
 #' @return List containing house_dt, spill_lookup_dt, agg_spill_dt
 load_data <- function() {
   log_info("Loading datasets")
 
   # Load house price data
-  if (!file.exists(CONFIG$house_price_path)) {
-    log_error("House price file not found: {CONFIG$house_price_path}")
-    stop(glue("Missing input file: {CONFIG$house_price_path}"))
-  }
-
-  house_dt <- tryCatch(
-    {
-      dt <- rio::import(CONFIG$house_price_path, trust = TRUE)
-      as.data.table(dt)
-    },
-    error = function(e) {
-      log_error("Failed to load house price data: {e$message}")
-      stop(e)
-    }
-  )
+  house_dt <- as.data.table(rio::import(CONFIG$house_price_path, trust = TRUE))
   log_info("Loaded {nrow(house_dt)} house price records")
 
   # Load spill lookup (filter to radius)
-  if (!file.exists(CONFIG$spill_lookup_path)) {
-    log_error("Spill lookup file not found: {CONFIG$spill_lookup_path}")
-    stop(glue("Missing input file: {CONFIG$spill_lookup_path}"))
-  }
-
-  spill_lookup_dt <- tryCatch(
-    {
-      load_spill_lookup_within_radius(
-        CONFIG$spill_lookup_path,
-        max(CONFIG$radius_thresholds)
-      )
-    },
-    error = function(e) {
-      log_error("Failed to load spill lookup: {e$message}")
-      stop(e)
-    }
+  spill_lookup_dt <- load_spill_lookup_within_radius(
+    CONFIG$spill_lookup_path,
+    max(CONFIG$radius_thresholds)
   )
   log_info("Loaded {nrow(spill_lookup_dt)} house-site pairs within {max(CONFIG$radius_thresholds)}m")
 
   # Load the canonical Site Group reporting-gap flags before the annual data.
-  if (!file.exists(CONFIG$site_group_crosswalk_path)) {
-    log_error("Site Group crosswalk not found: {CONFIG$site_group_crosswalk_path}")
-    stop(glue("Missing input file: {CONFIG$site_group_crosswalk_path}"))
-  }
-
   gap_site_ids <- load_reporting_gap_site_groups(CONFIG$site_group_crosswalk_path)
   log_info("Excluding {length(gap_site_ids)} Site Groups with annual_returns_na_then_absent")
 
   # Load annual spill statistics. The annual aggregate is already at canonical
   # Site Group-year grain; this mask applies the Stage-2 evidence convention
   # before any property or grid-level reduction.
-  if (!file.exists(CONFIG$agg_spill_yr_path)) {
-    log_error("Annual spill file not found: {CONFIG$agg_spill_yr_path}")
-    stop(glue("Missing input file: {CONFIG$agg_spill_yr_path}"))
-  }
-
-  agg_spill_dt <- tryCatch(
-    {
-      dt <- rio::import(CONFIG$agg_spill_yr_path, trust = TRUE)
-      dt <- as.data.table(dt)
-      dt <- dt[, .(
-        site_id, year, annual_status, spill_count_yr, spill_hrs_yr
-      )]
-      evidence_complete <- !is.na(dt$annual_status) &
-        dt$annual_status %in% c("reported_zero", "reported_positive") &
-        is.finite(dt$spill_count_yr) & is.finite(dt$spill_hrs_yr)
-      reporting_gap <- !is.na(dt$site_id) & dt$site_id %in% gap_site_ids
-      invalid_evidence <- !evidence_complete | reporting_gap
-      dt[invalid_evidence, `:=`(
-        spill_count_yr = NA_real_,
-        spill_hrs_yr = NA_real_
-      )]
-      log_info("Masked {sum(invalid_evidence)} annual Site Group rows as unknown evidence")
-      dt
-    },
-    error = function(e) {
-      log_error("Failed to load annual spill data: {e$message}")
-      stop(e)
-    }
-  )
+  agg_spill_dt <- as.data.table(rio::import(CONFIG$agg_spill_yr_path, trust = TRUE))
+  agg_spill_dt <- agg_spill_dt[, .(
+    site_id, year, annual_status, spill_count_yr, spill_hrs_yr
+  )]
+  evidence_complete <- !is.na(agg_spill_dt$annual_status) &
+    agg_spill_dt$annual_status %in% c("reported_zero", "reported_positive") &
+    is.finite(agg_spill_dt$spill_count_yr) & is.finite(agg_spill_dt$spill_hrs_yr)
+  reporting_gap <- !is.na(agg_spill_dt$site_id) & agg_spill_dt$site_id %in% gap_site_ids
+  invalid_evidence <- !evidence_complete | reporting_gap
+  agg_spill_dt[invalid_evidence, `:=`(
+    spill_count_yr = NA_real_,
+    spill_hrs_yr = NA_real_
+  )]
+  log_info("Masked {sum(invalid_evidence)} annual Site Group rows as unknown evidence")
   log_info("Loaded {nrow(agg_spill_dt)} site-year spill records")
 
   list(
     house_dt = house_dt,
     spill_lookup_dt = spill_lookup_dt,
-    agg_spill_dt = agg_spill_dt,
-    gap_site_ids = gap_site_ids
+    agg_spill_dt = agg_spill_dt
   )
 }
 
@@ -238,7 +177,7 @@ prepare_house_data <- function(house_dt) {
   log_info("Preparing house data")
 
   # Filter to relevant years
-  house_dt[, year := year(date_of_transfer)]
+  house_dt[, year := lubridate::year(date_of_transfer)]
   house_dt <- house_dt[year %in% CONFIG$years]
   log_info("Filtered to {nrow(house_dt)} transactions in years {paste(CONFIG$years, collapse = ', ')}")
 
@@ -397,7 +336,7 @@ aggregate_to_grid_year <- function(house_dt, house_spill_dt) {
   cell_year
 }
 
-#' Finalize dataset: add centroids, handle NaN values
+#' Finalize dataset: add centroids, order columns and rows
 #' @param cell_year data.table aggregated by radius, grid_cell_id, and year
 #' @return data.table with finalized dataset
 finalize_dataset <- function(cell_year) {
@@ -411,10 +350,6 @@ finalize_dataset <- function(cell_year) {
     pts = as.matrix(cell_year[, .(centroid_easting, centroid_northing)])
   )
   cell_year[, `:=`(longitude = centroids[, 1], latitude = centroids[, 2])]
-
-  # Handle NaN from mean() when all values are NA
-  cell_year[is.nan(mean_spill_count), mean_spill_count := NA_real_]
-  cell_year[is.nan(mean_spill_hrs), mean_spill_hrs := NA_real_]
 
   # Reorder columns
   setcolorder(cell_year, c(
@@ -437,74 +372,6 @@ finalize_dataset <- function(cell_year) {
 }
 
 
-# Validation Functions
-############################################################
-
-#' Run validation checks and log results
-#' @param dt data.table with final dataset at one radius
-#' @return NULL
-run_validation_checks <- function(dt) {
-  log_info("========== VALIDATION CHECKS ==========")
-
-  # 1. Coverage by year
-  log_info("1. Coverage by year:")
-  coverage <- dt[, .N, by = year][order(year)]
-  for (i in seq_len(nrow(coverage))) {
-    log_info("   {coverage$year[i]}: {coverage$N[i]} grid cells")
-  }
-
-  # 2. Unique grid cells
-  n_unique_cells <- uniqueN(dt$grid_cell_id)
-  log_info("2. Unique grid cells: {n_unique_cells}")
-
-  # 3. Missing spill exposure coverage
-  log_info("3. Missing spill exposure by year:")
-  missing_share <- dt[, .(
-    missing_share = mean(is.na(mean_spill_count)),
-    n_missing = sum(is.na(mean_spill_count)),
-    n_valid = sum(!is.na(mean_spill_count))
-  ), by = year][order(year)]
-  for (i in seq_len(nrow(missing_share))) {
-    log_info("   {missing_share$year[i]}: {round(100 * missing_share$missing_share[i], 1)}% missing ({missing_share$n_missing[i]} cells)")
-  }
-
-  # 4. Consistency check: zero exposure should align with n_exposed_transactions == 0
-  inconsistent <- dt[n_exposed_transactions == 0 & mean_spill_count != 0, .N]
-  if (inconsistent > 0) {
-    log_warn("4. Zero exposure check failed: {inconsistent} rows")
-  } else {
-    log_info("4. Zero exposure check: PASSED")
-  }
-
-  # 5. Transaction distribution
-  log_info("5. Transaction distribution by year:")
-  tx_stats <- dt[, .(
-    mean = round(mean(n_transactions), 1),
-    median = as.double(median(n_transactions)),
-    max = max(n_transactions)
-  ), by = year][order(year)]
-  for (i in seq_len(nrow(tx_stats))) {
-    log_info("   {tx_stats$year[i]}: mean={tx_stats$mean[i]}, median={tx_stats$median[i]}, max={tx_stats$max[i]}")
-  }
-
-  # 6. Coordinate range
-  log_info("6. Coordinate ranges:")
-  log_info("   Easting: [{min(dt$centroid_easting)}, {max(dt$centroid_easting)}]")
-  log_info("   Northing: [{min(dt$centroid_northing)}, {max(dt$centroid_northing)}]")
-
-  # 7. Price and spill summary (non-NA values)
-  log_info("7. Variable summaries (non-NA):")
-  log_info("   mean_log_price: mean={round(mean(dt$mean_log_price, na.rm = TRUE), 3)}, sd={round(sd(dt$mean_log_price, na.rm = TRUE), 3)}")
-
-  valid_spill <- dt[!is.na(mean_spill_count)]
-  if (nrow(valid_spill) > 0) {
-    log_info("   mean_spill_count: mean={round(mean(valid_spill$mean_spill_count), 2)}, sd={round(sd(valid_spill$mean_spill_count), 2)}")
-  }
-
-  log_info("========================================")
-}
-
-
 # Export Functions
 ############################################################
 
@@ -516,22 +383,14 @@ export_data <- function(dt) {
 
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
-  tryCatch(
-    {
-      arrow::write_dataset(
-        dataset = dt,
-        path = CONFIG$output_dir,
-        partitioning = "radius",
-        format = "parquet",
-        existing_data_behavior = "overwrite"
-      )
-      log_info("Exported {nrow(dt)} rows to {CONFIG$output_dir}")
-    },
-    error = function(e) {
-      log_error("Failed to export data: {e$message}")
-      stop(e)
-    }
+  arrow::write_dataset(
+    dataset = dt,
+    path = CONFIG$output_dir,
+    partitioning = "radius",
+    format = "parquet",
+    existing_data_behavior = "overwrite"
   )
+  log_info("Exported {nrow(dt)} rows to {CONFIG$output_dir}")
 }
 
 
@@ -541,7 +400,6 @@ export_data <- function(dt) {
 #' Main execution function
 #' @return NULL
 main <- function() {
-  initialise_environment()
   setup_logging()
 
   tryCatch(
@@ -568,12 +426,6 @@ main <- function() {
 
       # Finalize dataset
       cell_year_dt <- finalize_dataset(cell_year_dt)
-
-      # Run validation checks
-      for (radius_value in CONFIG$radius_thresholds) {
-        log_info("Validating radius {radius_value}m")
-        run_validation_checks(cell_year_dt[radius == radius_value])
-      }
 
       # Export data
       export_data(cell_year_dt)

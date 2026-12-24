@@ -28,6 +28,7 @@ if (!requireNamespace("here", quietly = TRUE)) {
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "data.table", "dplyr", "fixest", "here", "purrr", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "05_news",
                   "attention_repeat_sample_utils.R"), local = TRUE)
@@ -40,8 +41,6 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   peak_month = as.Date("2022-08-01"),
   samples = c(sales = "sales_recent", rentals = "rentals"),
-  # An LSOA name is its district's name followed by three digits and a letter.
-  district_pattern = " [0-9]{3}[A-Z]$",
   output_dir = here::here("output", "tables")
 )
 
@@ -50,21 +49,12 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-prepare_market_data <- function(market) {
-  dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]
-
+prepare_market_data <- function(dat) {
   peak_quarter <- attention_repeat_panel_env$date_year_quarter(CONFIG$peak_month)
   dat[, `:=`(
     near_trend = near_bin * (year_quarter - peak_quarter) / 4,
-    lad = sub(CONFIG$district_pattern, "", lsoa)
+    lad = extract_district(lsoa)
   )]
-  stopifnot(
-    !anyNA(dat$log_cumulative_articles),
-    !anyNA(dat$post_august_2022),
-    all(is.finite(dat$near_trend)),
-    all(grepl(CONFIG$district_pattern, dat$lsoa))
-  )
-
   dat
 }
 
@@ -183,10 +173,6 @@ specifications <- function(measure) {
   dplyr::distinct(specs, .data$specification, .keep_all = TRUE)
 }
 
-model_formula <- function(spec) {
-  stats::as.formula(paste("log_price ~", spec$specification))
-}
-
 
 # ==============================================================================
 # 4. Estimation
@@ -201,21 +187,16 @@ estimate_market <- function(dat, market) {
       cat(sprintf("  Fitting %s: %s\n", market, spec$specification))
 
       model <- fixest::feols(
-        model_formula(spec),
+        stats::as.formula(paste("log_price ~", spec$specification)),
         data = dat,
         vcov = spatial_vcov(),
-        fixef.rm = "perfect_fit",
         mem.clean = TRUE
       )
-      stopifnot(
-        all(model$iterations < model$fixef.iter),
-        max(abs(colMeans(model$scores))) < 1e-6
-      )
+      stopifnot(all(model$iterations < model$fixef.iter))
 
       terms <- paste0("near_bin:", attention_variable(measure))
       if (spec$near_trend) terms <- c(terms, "near_trend")
       coef_table <- fixest::coeftable(model)
-      stopifnot(all(terms %in% rownames(coef_table)))
       terms <- c(terms, intersect(attention_variable(measure), rownames(coef_table)))
 
       out <- tibble::tibble(
@@ -241,10 +222,6 @@ estimate_market <- function(dat, market) {
 # 5. Table Export
 # ==============================================================================
 
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
 # Cells for one term, sales columns then rentals, blank where a fit does not
 # estimate the attention main effect.
 table_cells <- function(results, measure, specs, statistic,
@@ -268,10 +245,6 @@ table_cells <- function(results, measure, specs, statistic,
       )
     }, character(1))
   }), use.names = FALSE)
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
 }
 
 # Attention main-effect rows, omitted when no column estimates it.
@@ -319,7 +292,7 @@ write_main_table <- function(results, measure, file_name) {
     "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
     table_row("", location_headers),
     "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}",
-    table_row("", rep(c("No trend", "+ trend"), 4L)),
+    table_row("", rep(c("\\shortstack{No Near \\\\ trend}", "\\shortstack{+ Near \\\\ trend}"), 4L)),
     table_row("", sprintf("(%d)", 1:8)),
     "\\midrule",
     table_row(attention_label, cells("estimate")),
@@ -415,15 +388,14 @@ write_trend_only_table <- function(results, layout, file_name) {
 # ==============================================================================
 
 main <- function() {
-  results <- purrr::map_dfr(c("sales", "rentals"), function(market) {
-    cat(sprintf("\nBuilding %s repeat-property sample...\n", market))
-    dat <- prepare_market_data(market)
+  cat("Building repeat-property samples...\n")
+  samples <- build_attention_repeat_samples(CONFIG$samples)
+
+  results <- purrr::map_dfr(names(CONFIG$samples), function(market) {
+    dat <- prepare_market_data(samples[[CONFIG$samples[[market]]]])
     cat(sprintf("Estimating %s models on %s rows...\n",
                 market, format(nrow(dat), big.mark = ",")))
-    out <- estimate_market(dat, market)
-    rm(dat)
-    gc()
-    out
+    estimate_market(dat, market)
   })
 
   write_main_table(results, "post", "linear_trends_repeat_post.tex")

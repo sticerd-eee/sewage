@@ -2,8 +2,12 @@
 # Extensive-Margin Cumulative Articles by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal
-#          and All Inland, separately for sales and rentals. These groups overlap.
+# Purpose: Estimate whether cumulative media coverage changes the price gap
+#          between properties nearer to versus farther from bathing water,
+#          coastal, and inland overflows.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-09-02
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -18,7 +22,6 @@
 #   - output/regs/did_articles_prior_extensive_salience_groups.rds
 #   - output/logs/did_articles_prior_extensive_salience_groups_{results,cell_counts}.csv
 #
-# Run from the repository root with Rscript in the rv environment (R 4.6.0).
 # Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
@@ -113,23 +116,15 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
 # 3. Estimation
 # ==============================================================================
 
-fit_salience_extensive <- function(
-  data, market = c("sales", "rentals"),
-  attention = c("post", "log_cumulative_articles")
-) {
-  market <- match.arg(market)
-  attention <- match.arg(attention)
+fit_salience_extensive <- function(data, market) {
   controls <- if (market == "sales") "property_type + old_new + duration" else
     "property_type + bedrooms + bathrooms"
-  term <- paste0("near_bin:", attention)
   formula <- spec_formulas(
-    "log_price", paste("near_bin +", attention, "+", term, "+ near_bin:trend"), controls
+    "log_price",
+    paste0("near_bin + ", CONFIG$attention, " + near_bin:", CONFIG$attention, " + near_bin:trend"),
+    controls
   )[[HEADLINE_COLUMN]]
-  model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-  if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
-    stop("Unidentified attention effect: ", market, " / ", term, call. = FALSE)
-  }
-  model
+  fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
 
 estimate_groups <- function(data, market) {
@@ -139,7 +134,7 @@ estimate_groups <- function(data, market) {
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))
-    fit_salience_extensive(sample, market, CONFIG$attention)
+    fit_salience_extensive(sample, market)
   })
   names(models) <- CONFIG$groups
   counts$nobs <- vapply(models, stats::nobs, numeric(1))
@@ -164,26 +159,28 @@ export_table <- function(result) {
   coefficient_map[paste0("near_bin:", CONFIG$attention)] <- "{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}"
   coefficient_map["near_bin:trend"] <- "{Near bin \\\\ $\\times$ trend}"
   coefficient_map[CONFIG$attention] <- "$\\log (\\text{Articles})$"
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between proximity to sewage ",
     "overflows, public attention, and property values, estimated separately within each ",
     "salience group. The sample includes properties whose nearest mapped overflow lies either ",
-    "within 0-1000m (near bin) or 1000-2000m (far bin), excluding Greater London. The sample ",
+    "within ", comparison$near_band_label, " (near bin) or ", comparison$far_band_label,
+    " (far bin), excluding Greater London. The sample ",
     "covers 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental ",
     "data are available). Treatment is proximity to a mapped overflow rather than measured spill ",
     "activity, so annual reporting gaps do not affect treatment classification. ",
-    salience_group_notes("nearest", CONFIG$coast_rule_m),
+    salience_group_notes(CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
-    "Near bin is an indicator equal to one for properties in the 0-1000m band and zero for ",
-    "properties in the 1000-2000m band. ",
+    "Near bin is an indicator equal to one for properties in the ", comparison$near_band_label,
+    " band and zero for properties in the ", comparison$far_band_label, " band. ",
     "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
     "of sewage spills from LexisNexis from March 1989 through the end of the quarter ",
     "before the transaction quarter. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",
-    "All regressions include a linear trend, in years, interacted with Near bin. ",
+    spec_trend_note(), " ", near_trend_note(), " ",
     spatial_se_note(), " ",
     "Each column reports a separate regression; differences between groups are not tested. ",
     "*** $p<0.01$, ** $p<0.05$, * $p<0.1$."
@@ -235,9 +232,5 @@ main <- function() {
 }
 
 if (sys.nframe() == 0L) {
-  if (length(commandArgs(trailingOnly = TRUE))) {
-    stop("This paper script accepts no arguments. Run the QMD for exploratory/reproduction analyses.",
-         call. = FALSE)
-  }
   main()
 }

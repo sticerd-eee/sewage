@@ -2,17 +2,9 @@
 # Upstream/Downstream Regression Analysis: Nearest Upstream and Downstream Site
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures (spill count and hours) at the
-#          nearest upstream and the nearest downstream overflow, entered as two
-#          regressors and controlling for the along-river distance to each.
-#          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). For each main coefficient table, a second table reports
-#          t-tests that the upstream and downstream coefficients are equal.
-#
-#          The analysis is run for every along-river distance in RIVER_DISTS
-#          and exposure window in WINDOWS (see Configuration); each writes
-#          its own suffixed tables.
+# Purpose: Estimate whether sewage spills at a property's nearest upstream
+#          overflow affect its value differently from spills at its nearest
+#          downstream overflow.
 #
 # Author: Alina Zeltikova
 # Date: 2026-10-06
@@ -51,11 +43,11 @@ RAD          <- 1000L
 LATERAL_DIST <- 250L
 
 # Layouts of the spill-count tables, with the file-name and title suffix of each
-COUNT_LAYOUT_FILES  <- c(main = "", lsoa = "_lsoa", district_year = "_district_year")
-COUNT_LAYOUT_TITLES <- c(
-  main = "",
-  lsoa = ": LSOA Fixed Effects",
-  district_year = ": District-by-Year Fixed Effects"
+COUNT_TABLES <- tibble::tribble(
+  ~layout        , ~file_suffix    , ~title_suffix                      ,
+  "main"         , ""              , ""                                 ,
+  "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
+  "district_year", "_district_year", ": District-by-Year Fixed Effects"
 )
 
 # Exposure windows, each with its pair datasets, first transaction year,
@@ -88,27 +80,23 @@ WINDOWS <- list(
 # 2. Package Management
 # ==============================================================================
 
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "purrr",
-  "here",
-  "janitor",
-  "modelsummary",
-  "sandwich",
-  "fixest",
-  "marginaleffects"
-)
+source(here::here("scripts", "R", "utils", "script_setup.R"))
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "marginaleffects",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
@@ -118,11 +106,6 @@ source(here::here("scripts", "R", "utils", "district_utils.R"))
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
-}
-
-exported_files <- character()
-record_export <- function(path) {
-  exported_files <<- c(exported_files, basename(path))
 }
 
 # tabularray layout shared by every table
@@ -171,12 +154,11 @@ footer_rows <- function(rows, layout = "main") {
 # ==============================================================================
 
 # House price data for property characteristics and LSOA
-sales <- import(
+sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
   select(
-    -any_of("transaction_id"),
     -date_of_transfer,
     -quality,
     -paon,
@@ -196,7 +178,7 @@ sales <- import(
   )
 
 # Rental price data for property characteristics and LSOA
-rentals <- import(
+rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
@@ -215,12 +197,20 @@ rentals <- import(
   )
 
 # Upstream/downstream spill site pairs
-ud_sales_raw <- import(
+ud_sales <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
-)
-ud_rentals_raw <- import(
+) |>
+  mutate(
+    direction = ifelse(direction == 1, 1, 0),
+    dist_river_m = abs(signed_dist_m)
+  )
+ud_rentals <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_rental_signed.csv")
-)
+) |>
+  mutate(
+    direction = ifelse(direction == 1, 1, 0),
+    dist_river_m = abs(signed_dist_m)
+  )
 
 # Goodness of fit map (river-distance-independent)
 gof_map <- tibble::tribble(
@@ -239,7 +229,7 @@ gof_map_ttest <- tibble::tribble(
 # ==============================================================================
 # 4. Per-river-distance analysis
 # ==============================================================================
-run_for_river_dist <- function(RIVER_DIST, window) {
+run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals) {
 
   cat("\n====================== River distance:", RIVER_DIST, "m, exposure", window$exposure, "======================\n")
 
@@ -250,19 +240,8 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   # Panel A: Sales
   # ============================================================================
 
-  # Cross-section data with spill metrics, at the Euclidean radius
-  dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
-  ) |>
-    filter(radius == RAD) |>
-    collect()
-
   # Upstream/downstream pairs within the distance limits
-  upstream_downstream_sales <- ud_sales_raw |>
-    mutate(
-      direction = ifelse(direction == 1, 1, 0),
-      dist_river_m = abs(signed_dist_m)
-    ) |>
+  upstream_downstream_sales <- ud_sales |>
     filter(
       spill_lateral_m <= LATERAL_DIST,
       house_lateral_m <= LATERAL_DIST,
@@ -282,7 +261,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     ungroup() |>
     select(
       house_id,
-      site_id_up = site_id,
       count_up = spill_count_weekly_avg,
       hrs_up = spill_hrs_weekly_avg,
       dist_river_up_m = dist_river_m
@@ -296,7 +274,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     ungroup() |>
     select(
       house_id,
-      site_id_down = site_id,
       count_down = spill_count_weekly_avg,
       hrs_down = spill_hrs_weekly_avg,
       dist_river_down_m = dist_river_m
@@ -339,19 +316,8 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   # Panel B: Rentals
   # ============================================================================
 
-  # Cross-section data with spill metrics, at the Euclidean radius
-  dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
-  ) |>
-    filter(radius == RAD) |>
-    collect()
-
   # Upstream/downstream pairs within the distance limits
-  upstream_downstream_rentals <- ud_rentals_raw |>
-    mutate(
-      direction = ifelse(direction == 1, 1, 0),
-      dist_river_m = abs(signed_dist_m)
-    ) |>
+  upstream_downstream_rentals <- ud_rentals |>
     filter(
       spill_lateral_m <= LATERAL_DIST,
       rental_lateral_m <= LATERAL_DIST,
@@ -371,7 +337,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     ungroup() |>
     select(
       rental_id,
-      site_id_up = site_id,
       count_up = spill_count_weekly_avg,
       hrs_up = spill_hrs_weekly_avg,
       dist_river_up_m = dist_river_m
@@ -385,7 +350,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     ungroup() |>
     select(
       rental_id,
-      site_id_down = site_id,
       count_down = spill_count_weekly_avg,
       hrs_down = spill_hrs_weekly_avg,
       dist_river_down_m = dist_river_m
@@ -427,7 +391,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   # ============================================================================
   cat("Estimating spill count models...\n")
 
-  models_count <- purrr::map(
+  panels_count <- purrr::map(
     purrr::set_names(window$layouts),
     function(layout) {
       estimate_panels(
@@ -443,7 +407,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   # ============================================================================
   cat("Estimating spill hrs models...\n")
 
-  models_hrs <- estimate_panels(
+  panels_hrs <- estimate_panels(
     "hrs_up + hrs_down + dist_river_up_m + dist_river_down_m",
     dat_pair_sales, dat_pair_rentals
   )
@@ -462,7 +426,8 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   )
 
   for (layout in window$layouts) {
-    panels <- models_count[[layout]]
+    count_table <- COUNT_TABLES[COUNT_TABLES$layout == layout, ]
+    panels <- panels_count[[layout]]
     n_columns <- length(panels[[1]])
 
     # Add rows for fixed effects and controls; the district-year columns report
@@ -476,7 +441,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
     # Notes
     custom_notes <- paste0(
-      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is the average number of spill events per week (12/24 count) recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type, new-build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is the average number of spill events per week (12/24 count) recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
     # Export table
@@ -496,19 +461,18 @@ run_for_river_dist <- function(RIVER_DIST, window) {
       title = paste0(
         "Effect of Sewage Spills (Count) on Property Values, Nearest Upstream ",
         "and Nearest Downstream Site, Controlling for River Distance (river ",
-        RIVER_DIST, "m)", window$title, COUNT_LAYOUT_TITLES[[layout]]
+        RIVER_DIST, "m)", window$title, count_table$title_suffix
       )
     )
 
     table_latex <- postprocess_table(
       table_latex,
-      label = paste0("tbl:ud-both-dir-count-dist-river-", label_suffix, gsub("_", "-", COUNT_LAYOUT_FILES[[layout]])),
+      label = paste0("tbl:ud-both-dir-count-dist-river-", label_suffix, gsub("_", "-", count_table$file_suffix)),
       notes = custom_notes
     )
 
-    output_path <- file.path(output_dir, paste0("ud_both_dir_count_dist_river_", file_suffix, COUNT_LAYOUT_FILES[[layout]], ".tex"))
+    output_path <- file.path(output_dir, paste0("ud_both_dir_count_dist_river_", file_suffix, count_table$file_suffix, ".tex"))
     writeLines(table_latex, output_path)
-    record_export(output_path)
   }
 
 
@@ -522,7 +486,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   # Combined t-tests for joint table
   panels <- purrr::map_depth(
-    models_count$main, 2,
+    panels_count$main, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
   )
 
@@ -544,7 +508,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     "$p$-value, upstream $=$ downstream" = p_cells,
     "River distance to each site" = "Yes"
   ))
-  attr(add_rows, "position") <- 2 + seq_len(nrow(add_rows))
+  attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes <- paste0(
@@ -580,7 +544,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   output_path <- file.path(output_dir, paste0("ud_both_dir_count_dist_river_", file_suffix, "_ttest.tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 
 
   # ============================================================================
@@ -596,7 +559,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
   )
 
   # Combined models for joint table
-  panels <- models_hrs
+  panels <- panels_hrs
 
   # Add rows for fixed effects and controls
   add_rows <- footer_rows(
@@ -606,7 +569,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is the average total spill hours per week recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type, new-build status, and tenure for sales; and type, bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is the average total spill hours per week recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -638,7 +601,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   output_path <- file.path(output_dir, paste0("ud_both_dir_hrs_dist_river_", file_suffix, ".tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 
 
   # ============================================================================
@@ -651,7 +613,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   # Combined t-tests for joint table
   panels <- purrr::map_depth(
-    models_hrs, 2,
+    panels_hrs, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
   )
 
@@ -673,7 +635,7 @@ run_for_river_dist <- function(RIVER_DIST, window) {
     "$p$-value, upstream $=$ downstream" = p_cells,
     "River distance to each site" = "Yes"
   ))
-  attr(add_rows, "position") <- 2 + seq_len(nrow(add_rows))
+  attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes <- paste0(
@@ -709,7 +671,6 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 
   output_path <- file.path(output_dir, paste0("ud_both_dir_hrs_dist_river_", file_suffix, "_ttest.tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 }
 
 
@@ -717,14 +678,24 @@ run_for_river_dist <- function(RIVER_DIST, window) {
 # 5. Run for all river distances and exposure windows
 # ==============================================================================
 for (window in WINDOWS) {
-  purrr::walk(RIVER_DISTS, run_for_river_dist, window = window)
-}
+  # Cross-section data with spill metrics, at the Euclidean radius
+  dat_cs_sales <- arrow::open_dataset(
+    here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
+  ) |>
+    filter(radius == RAD) |>
+    collect()
 
+  dat_cs_rentals <- arrow::open_dataset(
+    here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
+  ) |>
+    filter(radius == RAD) |>
+    collect()
 
-# ==============================================================================
-# 6. Summary
-# ==============================================================================
-cat("\nLaTeX tables exported to:", output_dir, "\n")
-for (file in exported_files) {
-  cat("  - ", file, "\n", sep = "")
+  purrr::walk(
+    RIVER_DISTS,
+    run_for_river_dist,
+    window = window,
+    dat_cs_sales = dat_cs_sales,
+    dat_cs_rentals = dat_cs_rentals
+  )
 }

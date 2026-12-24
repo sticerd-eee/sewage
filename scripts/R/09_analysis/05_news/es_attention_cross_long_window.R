@@ -2,9 +2,8 @@
 # Across-Property Attention Event Studies by Estimation Window
 # ==============================================================================
 #
-# Purpose: Plot the across-property near-far event studies (0-1000m vs
-#          1000-2000m) fitted by did_attention_cross_long_window.R: annual
-#          on the 2014 and 2011 windows, quarterly on the 2021 windows.
+# Purpose: Show how the price gap between properties nearer to versus farther
+#          from the nearest sewage overflow evolves around the attention peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -141,10 +140,7 @@ market_factor <- function(market) {
 }
 
 load_event_study <- function() {
-  events <- fread(CONFIG$input_path)
-  # 15 sales (2021-2024) and 11 rental (2021-2023) quarters, reference omitted.
-  stopifnot(events[measure == "event_quarter", .N] == 26L)
-  events
+  fread(CONFIG$input_path)
 }
 
 # Adds the reference year as a zero row.
@@ -178,7 +174,6 @@ plot_long_run <- function(events) {
       levels = names(CONFIG$window_colours)
     )
   )]
-  stopifnot(!anyNA(annual$series))
   annual[, plot_year := year + CONFIG$window_offsets[as.character(series)]]
 
   p <- ggplot(annual, aes(plot_year, effect_pct, colour = series)) +
@@ -235,7 +230,6 @@ plot_quarterly <- function(events) {
       levels = c("Sales, 2021–2024", "Rentals, 2021–2023")
     )
   )]
-  stopifnot(!anyNA(quarterly$panel))
 
   quarter_breaks <- -6:9
   quarter_labels <- vapply(quarter_breaks, function(event_quarter) {

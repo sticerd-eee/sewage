@@ -2,9 +2,8 @@
 # Twelve-Month Prior-to-Sale Exposure Builder
 # ==============================================================================
 #
-# Purpose: Build and publish the twelve-month Fixed-Window Spill Exposure
-#          before each sale, by radius and by Site Group, for sales with a
-#          Site Group within 250m, 500m, or 1km.
+# Purpose: How much sewage was spilled near each sale in the twelve months
+#          before it?
 #
 # Author: Jacopo Olivieri
 # Date: 2026-11-19

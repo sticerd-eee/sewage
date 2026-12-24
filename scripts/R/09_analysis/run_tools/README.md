@@ -5,7 +5,7 @@ Runs R analysis scripts side by side, each in its own R process with data.table 
     python3 scripts/R/09_analysis/run_tools/run_parallel.py <variant> scripts/R/09_analysis/run_tools/jobs_public_attention.tsv
     python3 scripts/R/09_analysis/run_tools/run_parallel.py <variant> scripts/R/09_analysis/run_tools/jobs_public_attention.tsv --only did_trends_prior,did_articles_prior
 
-- `<variant>` names the output folder under `temp/analysis_runs/`. `SEWAGE_TIME_FE` sets the time fixed effects of the long-run trend tables and annual event study in `did_attention_cross_long_window.R` and of the within-property scripts other than `did_attention_repeat_extensive.R`. It defaults to `calendar_quarter`. Prefix the command with `SEWAGE_TIME_FE=year_quarter` to run the year-quarter alternative. The five-column tables and the main within-property table do not read it.
+- `<variant>` names the output folder under `temp/analysis_runs/`. `SEWAGE_TIME_FE` sets the time fixed effects of the long-run trend tables and annual event study in `did_attention_cross_long_window.R`, of the Post tables of `did_attention_repeat_trend.R`, and of the other within-property scripts except `did_attention_repeat_extensive.R`. It defaults to `calendar_quarter`. Prefix the command with `SEWAGE_TIME_FE=year_quarter` to run the year-quarter alternative. The five-column tables and the main within-property table do not read it.
 - Each jobs file lists scripts with their run mode, phase, and memory weight:
   - `jobs_hedonic.tsv`: the hedonic tables in `02_hedonic/`. It leaves out `hedonic_radius.R`, `hedonic_spatial_fes.R`, and `hedonic_time_series.R`.
   - `jobs_public_attention.tsv`: every analysis script in `05_news/`.

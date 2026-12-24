@@ -2,16 +2,10 @@
 # Upstream/Downstream Regression Analysis: Cumulative Spill Exposure (Weighted)
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures (spill count and hours) summed
-#          separately over upstream and downstream overflows on the same river,
-#          each overflow weighted by the inverse of its along-river distance.
-#          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices). For each main coefficient table, a second table reports
-#          t-tests that the upstream and downstream coefficients are equal.
-#
-#          The analysis is run for every radius in RADII and exposure window
-#          in WINDOWS (see Configuration); each writes its own suffixed tables.
+# Purpose: Estimate whether sewage spills at upstream overflows affect property
+#          values differently from spills at downstream overflows on the same
+#          river, weighting each overflow by the inverse of its distance along
+#          the river.
 #
 # Author: Alina Zeltikova
 # Date: 2026-10-06
@@ -50,11 +44,11 @@ LATERAL_DIST <- 250L
 ALPHA        <- 1  # inverse river distance weight, d^(-ALPHA)
 
 # Layouts of the spill-count tables, with the file-name and title suffix of each
-COUNT_LAYOUT_FILES  <- c(main = "", lsoa = "_lsoa", district_year = "_district_year")
-COUNT_LAYOUT_TITLES <- c(
-  main = "",
-  lsoa = ": LSOA Fixed Effects",
-  district_year = ": District-by-Year Fixed Effects"
+COUNT_TABLES <- tibble::tribble(
+  ~layout        , ~file_suffix    , ~title_suffix                      ,
+  "main"         , ""              , ""                                 ,
+  "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
+  "district_year", "_district_year", ": District-by-Year Fixed Effects"
 )
 
 # Exposure windows, each with its pair datasets, first transaction year,
@@ -87,27 +81,23 @@ WINDOWS <- list(
 # 2. Package Management
 # ==============================================================================
 
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "purrr",
-  "here",
-  "janitor",
-  "modelsummary",
-  "sandwich",
-  "fixest",
-  "marginaleffects"
-)
+source(here::here("scripts", "R", "utils", "script_setup.R"))
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "marginaleffects",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
@@ -117,11 +107,6 @@ source(here::here("scripts", "R", "utils", "district_utils.R"))
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
-}
-
-exported_files <- character()
-record_export <- function(path) {
-  exported_files <<- c(exported_files, basename(path))
 }
 
 # Model and Table Helpers ------------------------------------------------------
@@ -159,12 +144,11 @@ footer_rows <- function(rows, layout = "main") {
 # ==============================================================================
 
 # House price data for property characteristics and LSOA
-sales <- import(
+sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
   select(
-    -any_of("transaction_id"),
     -date_of_transfer,
     -quality,
     -paon,
@@ -184,7 +168,7 @@ sales <- import(
   )
 
 # Rental price data for property characteristics and LSOA
-rentals <- import(
+rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
@@ -203,12 +187,20 @@ rentals <- import(
   )
 
 # Upstream/downstream spill site pairs
-ud_sales_raw <- import(
+ud_sales <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
-)
-ud_rentals_raw <- import(
+) |>
+  mutate(
+    direction = ifelse(direction == 1, 1, 0),
+    dist_river_m = abs(signed_dist_m)
+  )
+ud_rentals <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_rental_signed.csv")
-)
+) |>
+  mutate(
+    direction = ifelse(direction == 1, 1, 0),
+    dist_river_m = abs(signed_dist_m)
+  )
 
 # Goodness of fit map (radius-independent)
 gof_map <- tibble::tribble(
@@ -252,11 +244,7 @@ run_for_radius <- function(RAD, window) {
     collect()
 
   # Upstream/downstream pairs within the lateral and along-river cuts
-  upstream_downstream_sales <- ud_sales_raw |>
-    mutate(
-      direction = ifelse(direction == 1, 1, 0),
-      dist_river_m = abs(signed_dist_m)
-    ) |>
+  upstream_downstream_sales <- ud_sales |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
         house_lateral_m <= LATERAL_DIST &
@@ -269,10 +257,13 @@ run_for_radius <- function(RAD, window) {
     filter(is.na(spill_count_weekly_avg) | is.na(spill_hrs_weekly_avg)) |>
     distinct(house_id)
 
-  # Sentence added to every table note
-  na_note <- paste0(
-    "Properties with any storm overflow within ", RAD, "m whose spill record is ",
-    "missing are dropped in full, as in the hedonic tables. "
+  # Sentences added to every table note
+  sample_note <- paste0(
+    "Properties are excluded where any overflow within the radius has an ",
+    "incomplete spill record over the exposure window, since measured spill ",
+    "exposure would otherwise be understated. Overflows snapped to the same ",
+    "point on the river as the property are neither upstream nor downstream ",
+    "and are dropped. "
   )
 
   # Prepare Sales Data ---------------------------------------------------------
@@ -285,13 +276,13 @@ run_for_radius <- function(RAD, window) {
 
   # Exposure summed by direction, weighted by inverse river distance
   dat_sales_clean <- dat_sales_pairs |>
-    group_by(house_id) |>
     mutate(inv_dist_weight = dist_river_m^(-ALPHA)) |>
+    group_by(house_id) |>
     summarise(
-      upstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 1), na.rm = TRUE),
-      downstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 0), na.rm = TRUE),
-      upstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 1), na.rm = TRUE),
-      downstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 0), na.rm = TRUE)
+      upstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 1)),
+      downstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 0)),
+      upstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 1)),
+      downstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 0))
     ) |>
     ungroup() |>
     inner_join(sales, by = "house_id") |>
@@ -331,11 +322,7 @@ run_for_radius <- function(RAD, window) {
     collect()
 
   # Upstream/downstream pairs within the lateral and along-river cuts
-  upstream_downstream_rentals <- ud_rentals_raw |>
-    mutate(
-      direction = ifelse(direction == 1, 1, 0),
-      dist_river_m = abs(signed_dist_m)
-    ) |>
+  upstream_downstream_rentals <- ud_rentals |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
         rental_lateral_m <= LATERAL_DIST &
@@ -358,13 +345,13 @@ run_for_radius <- function(RAD, window) {
 
   # Exposure summed by direction, weighted by inverse river distance
   dat_rental_clean <- dat_rental_pairs |>
-    group_by(rental_id) |>
     mutate(inv_dist_weight = dist_river_m^(-ALPHA)) |>
+    group_by(rental_id) |>
     summarise(
-      upstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 1), na.rm = TRUE),
-      downstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 0), na.rm = TRUE),
-      upstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 1), na.rm = TRUE),
-      downstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 0), na.rm = TRUE)
+      upstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 1)),
+      downstream_count_exposure = sum(inv_dist_weight * spill_count_weekly_avg * (direction == 0)),
+      upstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 1)),
+      downstream_hrs_exposure = sum(inv_dist_weight * spill_hrs_weekly_avg * (direction == 0))
     ) |>
     ungroup() |>
     inner_join(rentals, by = "rental_id") |>
@@ -392,7 +379,7 @@ run_for_radius <- function(RAD, window) {
   # ============================================================================
   cat("Estimating spill count models...\n")
 
-  models_count <- purrr::map(
+  panels_count <- purrr::map(
     purrr::set_names(window$layouts),
     function(layout) {
       estimate_panels(
@@ -408,7 +395,7 @@ run_for_radius <- function(RAD, window) {
   # ============================================================================
   cat("Estimating spill hrs models...\n")
 
-  models_hrs <- estimate_panels(
+  panels_hrs <- estimate_panels(
     "upstream_hrs_exposure + downstream_hrs_exposure",
     dat_sales_clean, dat_rental_clean
   )
@@ -427,7 +414,8 @@ run_for_radius <- function(RAD, window) {
   )
 
   for (layout in window$layouts) {
-    panels <- models_count[[layout]]
+    count_table <- COUNT_TABLES[COUNT_TABLES$layout == layout, ]
+    panels <- panels_count[[layout]]
     n_columns <- length(panels[[1]])
 
     # Add rows for fixed effects and controls; the district-year columns report
@@ -438,7 +426,7 @@ run_for_radius <- function(RAD, window) {
 
     # Notes
     custom_notes <- paste0(
-      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in meters and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+      "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
     # Export table
@@ -455,18 +443,17 @@ run_for_radius <- function(RAD, window) {
       add_rows = add_rows,
       notes = " ",
       escape = FALSE,
-      title = paste0("Effect of Sewage Spills (Weighted Count) on Property Values by Direction", window$title, COUNT_LAYOUT_TITLES[[layout]])
+      title = paste0("Effect of Sewage Spills (Weighted Count) on Property Values by Direction", window$title, count_table$title_suffix)
     )
 
     table_latex <- fit_tblr_latex(
       table_latex,
-      label = paste0("tbl:ud-full-count-weighted-", label_suffix, gsub("_", "-", COUNT_LAYOUT_FILES[[layout]])),
+      label = paste0("tbl:ud-full-count-weighted-", label_suffix, gsub("_", "-", count_table$file_suffix)),
       notes = custom_notes
     )
 
-    output_path <- file.path(output_dir, paste0("ud_full_count_weighted_", file_suffix, COUNT_LAYOUT_FILES[[layout]], ".tex"))
+    output_path <- file.path(output_dir, paste0("ud_full_count_weighted_", file_suffix, count_table$file_suffix, ".tex"))
     writeLines(table_latex, output_path)
-    record_export(output_path)
   }
 
 
@@ -480,7 +467,7 @@ run_for_radius <- function(RAD, window) {
 
   # Combined t-tests for joint table
   panels <- purrr::map_depth(
-    models_count$main, 2,
+    panels_count$main, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
   )
 
@@ -499,11 +486,11 @@ run_for_radius <- function(RAD, window) {
 
   # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list("$p$-value, upstream $=$ downstream" = p_cells))
-  attr(add_rows, "position") <- 2 + seq_len(nrow(add_rows))
+  attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", na_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in meters and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -531,7 +518,6 @@ run_for_radius <- function(RAD, window) {
 
   output_path <- file.path(output_dir, paste0("ud_full_count_weighted_", file_suffix, "_ttest.tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 
 
   # ============================================================================
@@ -547,7 +533,7 @@ run_for_radius <- function(RAD, window) {
   )
 
   # Combined models for joint table
-  panels <- models_hrs
+  panels <- panels_hrs
 
   # Add rows for fixed effects and controls
   add_rows <- footer_rows(list("Spill hours per week (avg.)" = ""))
@@ -555,7 +541,7 @@ run_for_radius <- function(RAD, window) {
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", na_note, "The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in meters and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill hour at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill hour at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -572,7 +558,7 @@ run_for_radius <- function(RAD, window) {
     add_rows = add_rows,
     notes = " ",
     escape = FALSE,
-    title = paste0("Effect of Sewage Spills (Weighted hours) on Property Values by Direction", window$title)
+    title = paste0("Effect of Sewage Spills (Weighted Hours) on Property Values by Direction", window$title)
   )
 
   table_latex <- fit_tblr_latex(
@@ -583,7 +569,6 @@ run_for_radius <- function(RAD, window) {
 
   output_path <- file.path(output_dir, paste0("ud_full_hrs_weighted_", file_suffix, ".tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 
 
   # ============================================================================
@@ -596,7 +581,7 @@ run_for_radius <- function(RAD, window) {
 
   # Combined t-tests for joint table
   panels <- purrr::map_depth(
-    models_hrs, 2,
+    panels_hrs, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
   )
 
@@ -615,11 +600,11 @@ run_for_radius <- function(RAD, window) {
 
   # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list("$p$-value, upstream $=$ downstream" = p_cells))
-  attr(add_rows, "position") <- 2 + seq_len(nrow(add_rows))
+  attr(add_rows, "position") <- "coef_end"
 
   # Notes
   custom_notes <- paste0(
-    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", na_note, "Spill exposure is the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in meters and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   # Export table
@@ -647,7 +632,6 @@ run_for_radius <- function(RAD, window) {
 
   output_path <- file.path(output_dir, paste0("ud_full_hrs_weighted_", file_suffix, "_ttest.tex"))
   writeLines(table_latex, output_path)
-  record_export(output_path)
 }
 
 
@@ -656,13 +640,4 @@ run_for_radius <- function(RAD, window) {
 # ==============================================================================
 for (window in WINDOWS) {
   purrr::walk(RADII, run_for_radius, window = window)
-}
-
-
-# ==============================================================================
-# 6. Summary
-# ==============================================================================
-cat("\nLaTeX tables exported to:", output_dir, "\n")
-for (file in exported_files) {
-  cat("  - ", file, "\n", sep = "")
 }

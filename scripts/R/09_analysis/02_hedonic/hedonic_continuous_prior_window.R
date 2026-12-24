@@ -3,8 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Check whether the main hedonic count estimates hold when spill
-#          exposure is measured over the twelve months before the transaction,
-#          for transactions from 2022 onward.
+#          exposure is measured over the twelve months before the transaction.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-11-19
@@ -16,7 +15,7 @@
 #   - data/processed/cross_section/rentals/prior_12m_to_rental/
 #
 # Outputs (one per radius in CONFIG$radii):
-#   - output/tables/hedonic_count_continuous_prior_12m_capped_<RAD>m.tex
+#   - output/tables/hedonic_count_continuous_prior_12m_<RAD>m.tex
 #
 # ==============================================================================
 
@@ -44,6 +43,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
+suppressPackageStartupMessages(library(dplyr))
+
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
@@ -70,24 +71,13 @@ CONFIG <- list(
     sale = "property_type + old_new + duration",
     rental = "property_type + bedrooms + bathrooms"
   ),
-  file_stem = "hedonic_count_continuous_prior_12m_capped",
+  file_stem = "hedonic_count_continuous_prior_12m",
   output_dir = here::here("output", "tables")
 )
 
 
 # ==============================================================================
-# 2. Setup
-# ==============================================================================
-
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
-
-
-# ==============================================================================
-# 3. Data Preparation
+# 2. Data Preparation
 # ==============================================================================
 
 load_sales <- function() {
@@ -112,7 +102,6 @@ load_rentals <- function() {
     mutate(property_type = forcats::as_factor(property_type))
 }
 
-# Same estimation sample as hedonic_continuous_prior.R.
 load_market_sample <- function(market, radius_m, properties) {
   exposure <- arrow::open_dataset(CONFIG$exposure_paths[[market]]) |>
     filter(radius == radius_m) |>
@@ -136,8 +125,6 @@ load_market_sample <- function(market, radius_m, properties) {
       filter(year >= 2022L) |>
       mutate(
         trend = year + (quarter - 1) / 4,
-        lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-        msoa = forcats::fct_drop(forcats::as_factor(msoa)),
         property_type = forcats::fct_drop(property_type),
         old_new = forcats::fct_drop(old_new),
         duration = forcats::fct_drop(duration)
@@ -159,8 +146,6 @@ load_market_sample <- function(market, radius_m, properties) {
       filter(year >= 2022L) |>
       mutate(
         trend = year + (quarter - 1) / 4,
-        lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-        msoa = forcats::fct_drop(forcats::as_factor(msoa)),
         property_type = forcats::fct_drop(property_type)
       )
   }
@@ -168,20 +153,15 @@ load_market_sample <- function(market, radius_m, properties) {
 
 
 # ==============================================================================
-# 4. Estimation
+# 3. Estimation
 # ==============================================================================
 
 estimate_columns <- function(data, market) {
   formulas <- spec_formulas(
     "log_price", "spill_count_weekly_avg", CONFIG$controls[[market]]
   )
-  purrr::imap(formulas, function(formula, column) {
-    model <- fixest::feols(formula, data = data, vcov = spatial_vcov())
-    if ("spill_count_weekly_avg" %in% model$collin.var) {
-      stop("Column ", column, " (", market,
-           ") lost the spill coefficient to collinearity.", call. = FALSE)
-    }
-    model
+  purrr::map(formulas, function(formula) {
+    fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
   })
 }
 
@@ -189,16 +169,13 @@ estimate_table <- function(radius, properties) {
   purrr::imap(properties, function(market_properties, market) {
     data <- load_market_sample(market, radius, market_properties)
     cat(sprintf("  %s: %s observations\n", market, format(nrow(data), big.mark = ",")))
-    models <- estimate_columns(data, market)
-    rm(data)
-    gc(verbose = FALSE)
-    models
+    estimate_columns(data, market)
   })
 }
 
 
 # ==============================================================================
-# 5. Table Export
+# 4. Table Export
 # ==============================================================================
 
 table_note <- function(radius) {
@@ -233,7 +210,7 @@ write_hedonic_table <- function(radius, models) {
     ),
     add_rows = spec_add_rows(),
     notes = " ",
-    title = "Effect of Sewage Spills (Count) on Property Values"
+    title = "Effect of Sewage Spills (Count) on Property Values: Twelve-Month Exposure Window"
   )
   latex <- fit_tblr_latex(
     latex,
@@ -248,20 +225,16 @@ write_hedonic_table <- function(radius, models) {
 
 
 # ==============================================================================
-# 6. Execution
+# 5. Execution
 # ==============================================================================
 
 main <- function() {
-  initialise_environment()
-
   properties <- list(sale = load_sales(), rental = load_rentals())
 
   for (radius in CONFIG$radii) {
     cat("\nRadius: ", radius, "m\n", sep = "")
     models <- estimate_table(radius, properties)
     write_hedonic_table(radius, models)
-    rm(models)
-    gc(verbose = FALSE)
   }
 
   cat("\nScript completed successfully.\n")

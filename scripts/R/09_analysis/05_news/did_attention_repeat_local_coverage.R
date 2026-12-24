@@ -83,10 +83,9 @@ load_exposure <- function() {
   )]
 }
 
-# Load the pre-pruned repeat-property sample (0-1000m vs 1000-2000m), attach
-# each property's district and prior-quarter stocks, and verify complete joins.
-prepare_market_data <- function(market, districts, exposure) {
-  dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]
+# Attach each property's district and prior-quarter stocks to the pre-pruned
+# repeat-property sample (0-1000m vs 1000-2000m), and verify complete joins.
+prepare_market_data <- function(dat, districts, exposure) {
   dat[districts, on = "lsoa", LAD25CD := i.LAD25CD]
   dat[
     exposure, on = .(LAD25CD, year_quarter),
@@ -104,9 +103,8 @@ prepare_market_data <- function(market, districts, exposure) {
 # Property fixed effects absorb the Near main effect; own and elsewhere vary by
 # district and quarter, so both main effects stay identified under the baseline
 # fixed effects. Inference uses 1 km Conley standard errors via spatial_vcov().
-estimate_market <- function(market, districts, exposure) {
-  cat(sprintf("\nBuilding %s repeat-property sample...\n", market))
-  dat <- prepare_market_data(market, districts, exposure)
+estimate_market <- function(market, dat, districts, exposure) {
+  dat <- prepare_market_data(dat, districts, exposure)
   cat(sprintf("Estimating %s model on %s rows...\n",
               market, format(nrow(dat), big.mark = ",")))
 
@@ -131,11 +129,6 @@ estimate_market <- function(market, districts, exposure) {
   data.table::data.table(
     market = market,
     term = terms,
-    time_fe = if ("year_quarter" %in% model$fixef_vars) {
-      "Year-quarter"
-    } else {
-      "Calendar quarter"
-    },
     estimate = coef_table[, "Estimate"],
     std_error = coef_table[, "Std. Error"],
     p_value = coef_table[, "Pr(>|t|)"],
@@ -150,14 +143,6 @@ estimate_market <- function(market, districts, exposure) {
 # ==============================================================================
 # 4. Table Export
 # ==============================================================================
-
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
-}
 
 coefficient_rows <- function(label, coefficients) {
   c(
@@ -188,7 +173,7 @@ write_table <- function(results) {
     coefficient_rows("log(1 + Articles not assigned to own district)",
                      results[term == "elsewhere"]),
     table_row("Property FE", yes),
-    table_row("Time FE", own$time_fe),
+    table_row("Time FE", rep(time_fe_label(area_year = TRUE), nrow(own))),
     table_row("MSOA $\\times$ year FE", yes),
     table_row("Observations", sprintf("\\num{%d}", as.integer(own$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", own$adj_r2)),
@@ -210,8 +195,11 @@ write_table <- function(results) {
 main <- function() {
   districts <- lsoa_districts()
   exposure <- load_exposure()
-  results <- data.table::rbindlist(lapply(
-    names(CONFIG$samples), estimate_market, districts = districts, exposure = exposure
+  cat("Building repeat-property samples...\n")
+  samples <- build_attention_repeat_samples(CONFIG$samples)
+  results <- data.table::rbindlist(Map(
+    estimate_market, names(CONFIG$samples), samples,
+    MoreArgs = list(districts = districts, exposure = exposure)
   ))
   write_table(results)
 

@@ -2,8 +2,8 @@
 # Shared helper: regression table formatting
 # ==============================================================================
 # Centralizes modelsummary precision, the tabularray post-processing, the
-# spatial standard errors and the public-attention time effects used by the
-# analysis scripts.
+# hand-written table cells, the spatial standard errors, the public-attention
+# time effects, and the main-table columns used by the analysis scripts.
 
 fmt_table <- modelsummary::fmt_decimal(3)
 
@@ -35,13 +35,11 @@ fit_tblr_latex <- function(latex,
                            width = NULL,
                            hspan = NULL,
                            notes = NULL,
-                           label = NULL,
-                           dp = 3) {
+                           label = NULL) {
   if (!is.character(latex)) {
     latex <- as.character(latex)
   }
   latex <- paste(latex, collapse = "\n")
-  force(dp)
 
   latex <- sub("\\\\begin\\{table\\}", "\\\\begin{table}[H]", latex)
 
@@ -113,6 +111,15 @@ fit_tblr_latex <- function(latex,
   latex
 }
 
+# Cells and rows of the tables written line by line.
+significance_stars <- function(p_value) {
+  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
+}
+
+table_row <- function(label, values) {
+  paste0(paste(c(label, values), collapse = " & "), " \\\\")
+}
+
 # ------------------------------------------------------------------------------
 # Property-Level Inference
 # ------------------------------------------------------------------------------
@@ -181,11 +188,6 @@ time_fe_cell <- function(area_year = FALSE) {
   time_fe_label(area_year)
 }
 
-time_fe_note <- function(area_year = FALSE) {
-  if (time_fe_setting() == "year_quarter") return("year-quarter fixed effects")
-  if (area_year) "calendar-quarter fixed effects" else "year and calendar-quarter fixed effects"
-}
-
 # ------------------------------------------------------------------------------
 # Main-Table Columns
 # ------------------------------------------------------------------------------
@@ -193,8 +195,8 @@ time_fe_note <- function(area_year = FALSE) {
 # columns, with MSOA or LSOA location effects, and `district_year` sets the
 # year-effects column beside district x year and calendar-quarter effects. The
 # estimation data must carry `trend` (in years, moving by quarter), `year`,
-# `quarter`, `lad` and the location columns. See "Main-Table Columns" in
-# CONCEPTS.md.
+# `quarter`, the location columns, and, for `district_year` only, `lad`. See
+# "Main-Table Columns" in CONCEPTS.md.
 
 # Headline column of the `main` and `lsoa` layouts, read by the tables that show
 # one specification per sample.
@@ -247,23 +249,19 @@ spec_formulas <- function(lhs, rhs, controls, layout = "main") {
 # and labelled (1), (2), ... for modelsummary's `add_rows`.
 spec_add_rows <- function(layout = "main", panels = 2L) {
   columns <- spec_columns(layout)
-  time_labels <- c("No", quarter = "Calendar quarter", year = "Year")
+  time_labels <- c("No", "Calendar quarter", "Year")
   cells <- list(
     "Property controls" = ifelse(columns$controls, "Yes", "No"),
     "Location FE" = ifelse(nzchar(columns$location), toupper(columns$location), "No"),
-    "Linear time trend" = ifelse(columns$trend, "Yes", "No"),
-    "Time FE" = unname(time_labels[match(columns$time_fe, c("", "quarter", "year"))]),
-    "District $\\times$ year FE" = ifelse(columns$district_year, "Yes", "No")
+    "Linear time trend" = if (layout != "district_year") ifelse(columns$trend, "Yes", "No"),
+    "Time FE" = time_labels[match(columns$time_fe, c("", "quarter", "year"))],
+    "District $\\times$ year FE" = if (layout == "district_year") {
+      ifelse(columns$district_year, "Yes", "No")
+    }
   )
-  cells <- if (layout == "district_year") {
-    cells[names(cells) != "Linear time trend"]
-  } else {
-    cells[names(cells) != "District $\\times$ year FE"]
-  }
   rows <- do.call(rbind, lapply(cells, rep, times = panels))
   colnames(rows) <- paste0("(", seq_len(ncol(rows)), ")")
-  rows <- tibble::as_tibble(rows)
-  rows <- tibble::add_column(rows, term = names(cells), .before = 1L)
+  rows <- tibble::as_tibble(rows, rownames = "term")
   attr(rows, "position") <- "coef_end"
   rows
 }
@@ -273,5 +271,8 @@ spec_trend_note <- function() {
 }
 
 near_trend_note <- function() {
-  "All regressions include the interaction of Near bin with this trend."
+  paste(
+    "All regressions include the interaction of Near bin with this trend.",
+    "The trend is zero in 2021 Q1."
+  )
 }

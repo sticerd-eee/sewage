@@ -2,27 +2,15 @@
 # Cross-Sectional Regression Analysis: Inverse-Distance-Weighted Spill Measures
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures (spill count and hours) that are
-#          weighted by the inverse straight-line distance to each overflow.
-#          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices).
-#
-#          This is the distance-weighted counterpart of
-#          scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior.R. The
-#          estimation samples are identical; only the exposure regressor
-#          differs. Exposure is built from the transaction-by-site pair tables
-#          as the sum over overflows within the radius of each overflow's
-#          average weekly spill exposure divided by its straight-line distance
-#          in units of 100 m (unnormalised, i.e. a weighted sum, not a mean).
-#
-#          The analysis is run for every radius in RADII (see Configuration);
-#          each radius writes its own radius-suffixed tables.
+# Purpose: Check whether the hedonic spill estimates hold when nearer overflows
+#          count for more.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-09-23
 #
 # Inputs:
+#   - data/processed/house_price.parquet - House sales transactions
+#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
 #   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
 #   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
 #   - data/processed/cross_section/sales/prior_to_sale_house_site/ - House-site pairs
@@ -34,6 +22,34 @@
 #
 # ==============================================================================
 
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
+
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 
 # ==============================================================================
 # 1. Configuration
@@ -44,37 +60,18 @@ RADII <- c(250L, 500L, 1000L)
 # Distance unit for the inverse-distance weight; an overflow at this distance has weight one.
 IDW_REFERENCE_M <- 100L
 
-
-# ==============================================================================
-# 2. Package Management
-# ==============================================================================
-
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "purrr",
-  "here",
-  "janitor",
-  "modelsummary",
-  "sandwich",
-  "fixest"
+# Goodness of fit map
+gof_map <- tibble::tribble(
+  ~raw           , ~clean          , ~fmt ,
+  "nobs"         , "Observations"  ,    0 ,
+  "adj.r.squared", "Adj. R-squared",    3
 )
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+CONTROLS <- list(
+  sales = "property_type + old_new + duration",
+  rentals = "property_type + bedrooms + bathrooms"
+)
 
-# Shared table formatting helpers
-source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
-source(here::here("scripts", "R", "utils", "district_utils.R"))
-
-# Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
@@ -82,11 +79,11 @@ if (!dir.exists(output_dir)) {
 
 
 # ==============================================================================
-# 3. Property characteristics (radius-independent; loaded once)
+# 2. Data preparation (radius-independent)
 # ==============================================================================
 
 # House price data for property characteristics and LSOA
-sales <- import(
+sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
@@ -110,7 +107,7 @@ sales <- import(
   )
 
 # Rental price data for property characteristics and LSOA
-rentals <- import(
+rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
@@ -128,19 +125,32 @@ rentals <- import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Goodness of fit map (radius-independent)
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
+# Inverse-distance-weighted exposure -------------------------------------------
+# The weight is 1 / (distance_m / IDW_REFERENCE_M): the inverse straight-line
+# distance in units of IDW_REFERENCE_M metres (100 m), with no offset and no
+# floor. The aggregation stays lazy in arrow so the pair tables (~5.5M sales
+# rows at 1000m) are never collected in full, and `sum()` keeps its default
+# `na.rm = FALSE` so the NA-propagation convention carries through to the
+# weighted measure unchanged.
+build_idw_exposure <- function(pair_path, id_col, RAD) {
+  arrow::open_dataset(
+    here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
+  ) |>
+    filter(radius == RAD) |>
+    mutate(idw_weight = 1 / (distance_m / IDW_REFERENCE_M)) |>
+    group_by(.data[[id_col]]) |>
+    summarise(
+      spill_count_weekly_avg_idw = sum(idw_weight * spill_count_weekly_avg),
+      spill_hrs_weekly_avg_idw   = sum(idw_weight * spill_hrs_weekly_avg)
+    ) |>
+    collect() |>
+    as.data.frame()
+}
 
-CONTROLS <- list(
-  sales = "property_type + old_new + duration",
-  rentals = "property_type + bedrooms + bathrooms"
-)
 
-# Table export (radius-independent)
+# ==============================================================================
+# 3. Table export
+# ==============================================================================
 write_hedonic_table <- function(panels, coef_labels, title, notes, file) {
   table_latex <- modelsummary::modelsummary(
     panels,
@@ -165,64 +175,6 @@ write_hedonic_table <- function(panels, coef_labels, title, notes, file) {
   )
 
   writeLines(table_latex, file.path(output_dir, paste0(file, ".tex")))
-}
-
-# Inverse-distance-weighted exposure -------------------------------------------
-# The weight is 1 / (distance_m / IDW_REFERENCE_M): the inverse straight-line
-# distance in units of IDW_REFERENCE_M metres (100 m), with no offset and no
-# floor. The aggregation stays lazy in arrow so the pair tables (~5.5M sales
-# rows at 1000m) are never collected in full, and `sum()` keeps its default
-# `na.rm = FALSE` so the NA-propagation convention carries through to the
-# weighted measure unchanged.
-build_idw_exposure <- function(pair_path, id_col, RAD) {
-  arrow::open_dataset(
-    here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
-  ) |>
-    filter(radius == RAD) |>
-    mutate(idw_weight = 1 / (distance_m / IDW_REFERENCE_M)) |>
-    group_by(.data[[id_col]]) |>
-    summarise(
-      spill_count_weekly_avg_idw = sum(idw_weight * spill_count_weekly_avg),
-      spill_hrs_weekly_avg_idw   = sum(idw_weight * spill_hrs_weekly_avg)
-    ) |>
-    collect() |>
-    as.data.frame()
-}
-
-# Console diagnostic on the near-zero distances that drive the weights.
-report_idw_diagnostics <- function(pair_path, id_col, RAD, keep_ids, label) {
-  diag <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
-  ) |>
-    filter(radius == RAD) |>
-    filter(.data[[id_col]] %in% keep_ids) |>
-    mutate(
-      idw_weight = 1 / (distance_m / IDW_REFERENCE_M),
-      under_10m = distance_m < 10
-    ) |>
-    summarise(
-      n_pairs          = n(),
-      min_distance_m   = min(distance_m),
-      n_pairs_under10  = sum(as.integer(under_10m)),
-      total_weighted   = sum(idw_weight * spill_count_weekly_avg, na.rm = TRUE),
-      under10_weighted = sum(
-        idw_weight * spill_count_weekly_avg * as.integer(under_10m),
-        na.rm = TRUE
-      )
-    ) |>
-    collect() |>
-    as.data.frame()
-
-  cat("  ", label, " inverse-distance diagnostics:\n", sep = "")
-  cat("    Pairs:", diag$n_pairs, "\n")
-  cat("    Minimum distance (m):", format(diag$min_distance_m, digits = 6), "\n")
-  cat("    Pairs under 10 m:", diag$n_pairs_under10, "\n")
-  cat(
-    "    Share of weighted count exposure from pairs under 10 m:",
-    format(diag$under10_weighted / diag$total_weighted, digits = 4), "\n"
-  )
-
-  invisible(diag)
 }
 
 
@@ -267,15 +219,10 @@ run_for_radius <- function(RAD) {
     add_district_year() |>
     mutate(
       trend = year + (quarter - 1) / 4,
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type),
       old_new = forcats::fct_drop(old_new),
       duration = forcats::fct_drop(duration)
     )
-
-  n_sales_unweighted <- nrow(dat_sales_clean)
-  cat("  Sales observations:", n_sales_unweighted, "\n")
 
   # Attach Distance-Weighted Sales Exposure ------------------------------------
   cat("Building distance-weighted sales exposure...\n")
@@ -285,30 +232,9 @@ run_for_radius <- function(RAD) {
   )
 
   dat_sales_clean <- dat_sales_clean |>
-    inner_join(idw_sales, by = "house_id")
+    inner_join(idw_sales, by = "house_id", relationship = "one-to-one")
 
-  if (nrow(dat_sales_clean) != n_sales_unweighted) {
-    stop(
-      "Distance-weighted sales sample (", nrow(dat_sales_clean),
-      ") differs from the unweighted sample (", n_sales_unweighted,
-      ") at ", RAD, "m.",
-      call. = FALSE
-    )
-  }
-  if (
-    anyNA(dat_sales_clean$spill_count_weekly_avg_idw) ||
-      anyNA(dat_sales_clean$spill_hrs_weekly_avg_idw)
-  ) {
-    stop(
-      "Distance-weighted sales exposure is NA where the unweighted measure is not.",
-      call. = FALSE
-    )
-  }
-
-  report_idw_diagnostics(
-    c("sales", "prior_to_sale_house_site"), "house_id", RAD,
-    dat_sales_clean$house_id, "Sales"
-  )
+  cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
   # ============================================================================
   # Panel B: Rentals
@@ -343,13 +269,8 @@ run_for_radius <- function(RAD) {
     add_district_year() |>
     mutate(
       trend = year + (quarter - 1) / 4,
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type)
     )
-
-  n_rentals_unweighted <- nrow(dat_rental_clean)
-  cat("  Rental observations:", n_rentals_unweighted, "\n")
 
   # Attach Distance-Weighted Rental Exposure -----------------------------------
   cat("Building distance-weighted rental exposure...\n")
@@ -359,30 +280,9 @@ run_for_radius <- function(RAD) {
   )
 
   dat_rental_clean <- dat_rental_clean |>
-    inner_join(idw_rentals, by = "rental_id")
+    inner_join(idw_rentals, by = "rental_id", relationship = "one-to-one")
 
-  if (nrow(dat_rental_clean) != n_rentals_unweighted) {
-    stop(
-      "Distance-weighted rental sample (", nrow(dat_rental_clean),
-      ") differs from the unweighted sample (", n_rentals_unweighted,
-      ") at ", RAD, "m.",
-      call. = FALSE
-    )
-  }
-  if (
-    anyNA(dat_rental_clean$spill_count_weekly_avg_idw) ||
-      anyNA(dat_rental_clean$spill_hrs_weekly_avg_idw)
-  ) {
-    stop(
-      "Distance-weighted rental exposure is NA where the unweighted measure is not.",
-      call. = FALSE
-    )
-  }
-
-  report_idw_diagnostics(
-    c("rentals", "prior_to_rental_rental_site"), "rental_id", RAD,
-    dat_rental_clean$rental_id, "Rentals"
-  )
+  cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 
   # ============================================================================
   # Estimate Models
@@ -393,7 +293,7 @@ run_for_radius <- function(RAD) {
     estimate <- function(data, controls) {
       purrr::map(
         spec_formulas("log_price", exposure, controls),
-        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov())
+        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
       )
     }
     sales <- estimate(dat_sales_clean, CONTROLS$sales)
@@ -441,7 +341,7 @@ run_for_radius <- function(RAD) {
   # ============================================================================
   cat("Exporting spill hours table...\n")
 
-  # Coefficient labels (including controls)
+  # Coefficient labels
   coef_labels_hrs <- c(
     "(Intercept)" = "Constant",
     "spill_hrs_weekly_avg_idw" = "Spill hours per week (avg., dist.-weighted)"

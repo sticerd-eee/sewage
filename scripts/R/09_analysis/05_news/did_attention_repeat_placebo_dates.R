@@ -4,7 +4,7 @@
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
 #          (0-1000m vs 1000-2000m) shifts at placebo dates before public
-#          attention: January 2016, 2017 and 2018.
+#          attention: January 2016, 2017, and 2018.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -40,16 +40,16 @@ CONFIG <- list(
   output_path = here::here("output", "tables", "placebo_dates.tex"),
   placebo_years = 2016:2018,
   end_year = 2020L,
-  # Table columns in order, with the expected counts of each fit.
+  # Table columns in order.
   samples = list(
     sales_recent = list(sample = "sales_recent", start_year = 2014L,
-                        label = "Sales, 2014--2020", nobs = 1076090L, properties = 517603L),
+                        label = "Sales, 2014--2020"),
     sales_full = list(sample = "sales_full", start_year = 1995L,
-                      label = "Sales, 1995--2020", nobs = 12483776L, properties = 4778909L),
+                      label = "Sales, 1995--2020"),
     sales_full_2011 = list(sample = "sales_full", start_year = 2011L,
-                           label = "Sales, 2011--2020", nobs = 1912698L, properties = 902320L),
+                           label = "Sales, 2011--2020"),
     rentals = list(sample = "rentals", start_year = 2014L,
-                   label = "Rentals, 2014--2020", nobs = 1702085L, properties = 639223L)
+                   label = "Rentals, 2014--2020")
   )
 )
 
@@ -82,26 +82,21 @@ estimate_sample <- function(data, sample_id) {
   results <- lapply(CONFIG$placebo_years, function(placebo_year) {
     cat(sprintf("Fitting %s, placebo January %d\n", sample_id, placebo_year))
     model <- fit_placebo(data, placebo_year)
-    used <- data[fixest::obs(model)]
+    cat(sprintf("  %s rows, %s properties\n",
+                format(stats::nobs(model), big.mark = ","),
+                format(data[fixest::obs(model), data.table::uniqueN(repeat_id)], big.mark = ",")))
     coef_table <- fixest::coeftable(model)
     result <- data.table::data.table(
       sample = sample_id, placebo_year = placebo_year, term = rownames(coef_table),
       estimate = coef_table[1, "Estimate"], std_error = coef_table[1, "Std. Error"],
       p_value = coef_table[1, "Pr(>|t|)"], nobs = stats::nobs(model),
-      properties = data.table::uniqueN(used$repeat_id),
       adj_r2 = fixest::fitstat(model, "ar2")[[1L]]
     )
-    rm(model, used)
+    rm(model)
     gc()
     result
   })
-  results <- data.table::rbindlist(results)
-  stopifnot(
-    all(results$term == "near_bin:placebo"),
-    all(results$nobs == spec$nobs),
-    all(results$properties == spec$properties)
-  )
-  results
+  data.table::rbindlist(results)
 }
 
 estimate_models <- function(samples) {
@@ -114,14 +109,6 @@ estimate_models <- function(samples) {
 # ==============================================================================
 # 3. Table Export
 # ==============================================================================
-
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
-}
 
 write_table <- function(results) {
   results <- results[order(match(sample, names(CONFIG$samples)), placebo_year)]

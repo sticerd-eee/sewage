@@ -34,7 +34,6 @@ write_radius_robustness_table <- function(models_by_radius,
                                           label,
                                           title,
                                           output_path,
-                                          fmt = fmt_table,
                                           escape = TRUE) {
   rad_names <- paste0(radii, "m")
   n_rad <- length(radii)
@@ -58,7 +57,7 @@ write_radius_robustness_table <- function(models_by_radius,
     estimate = "{estimate}{stars}",
     statistic = "({std.error})",
     stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt,
+    fmt = fmt_table,
     coef_map = coef_map,
     gof_map = tibble::tribble(
       ~raw  , ~clean         , ~fmt,

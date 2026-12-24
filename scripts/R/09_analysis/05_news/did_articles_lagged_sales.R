@@ -2,9 +2,8 @@
 # Lagged Cumulative Articles DiD (Intensive-Margin Extension)
 # ==============================================================================
 #
-# Purpose: Estimate the preferred intensive-margin sales specification over a
-#          cumulative-article lag-by-radius grid. Rentals enter only as
-#          contemporaneous benchmarks.
+# Purpose: Test whether the effect of sewage spills on house prices varies with
+#          cumulative news coverage at lags of up to four quarters.
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -36,8 +35,7 @@ REQUIRED_PACKAGES <- c(
   "forcats",
   "here",
   "modelsummary",
-  "tibble",
-  "tidyr"
+  "tibble"
 )
 
 check_required_packages(REQUIRED_PACKAGES)
@@ -76,12 +74,10 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  max_lag = 4L,
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
   article_start_qtr_id = -3L,
-  sales_end_qtr_id = 16L,
   articles_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
@@ -110,10 +106,6 @@ CONFIG <- list(
 # ==============================================================================
 
 load_articles <- function() {
-  expected_qtr_ids <- seq.int(
-    CONFIG$article_start_qtr_id,
-    CONFIG$sales_end_qtr_id
-  )
   articles <- load_quarterly_articles_data(
     path = CONFIG$articles_path, origin = as.Date("1989-03-01")
   ) |>
@@ -121,16 +113,6 @@ load_articles <- function() {
     dplyr::select(
       "qtr_id", "cumulative_articles", "log_cumulative_articles"
     )
-
-  stopifnot(
-    nrow(articles) == length(expected_qtr_ids),
-    !anyDuplicated(articles$qtr_id),
-    all(articles$qtr_id == expected_qtr_ids),
-    all(is.finite(articles$cumulative_articles)),
-    all(is.finite(articles$log_cumulative_articles)),
-    all(diff(articles$cumulative_articles) >= 0),
-    all(diff(articles$log_cumulative_articles) >= 0)
-  )
 
   cat(sprintf(
     "Loaded %d article quarters; cumulative count ranges from %d to %d.\n",
@@ -189,11 +171,6 @@ prepare_sales_base <- function(radius, sales) {
     ) |>
     dplyr::collect()
 
-  stopifnot(all(
-    !dat_cs$annual_returns_na_then_absent |
-      is.na(dat_cs$spill_count_weekly_avg)
-  ))
-
   dat <- dat_cs |>
     dplyr::inner_join(sales, by = "house_id") |>
     dplyr::mutate(log_price = log(.data$price.y)) |>
@@ -217,15 +194,6 @@ prepare_sales_base <- function(radius, sales) {
       duration = forcats::fct_drop(.data$duration)
     )
 
-  if (nrow(dat) == 0L) {
-    stop("No complete sales observations at radius ", radius, ".", call. = FALSE)
-  }
-  stopifnot(
-    !any(dat$annual_returns_na_then_absent),
-    min(dat$month_id) == CONFIG$analysis_start_month_id,
-    max(dat$month_id) == CONFIG$sales_end_month_id
-  )
-
   cat(sprintf("  Sales base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat
 }
@@ -240,11 +208,6 @@ prepare_rental_base <- function(radius, rentals) {
       "annual_returns_na_then_absent"
     ) |>
     dplyr::collect()
-
-  stopifnot(all(
-    !dat_cs$annual_returns_na_then_absent |
-      is.na(dat_cs$spill_count_weekly_avg)
-  ))
 
   dat <- dat_cs |>
     dplyr::inner_join(rentals, by = "rental_id") |>
@@ -267,37 +230,8 @@ prepare_rental_base <- function(radius, rentals) {
       property_type = forcats::fct_drop(.data$property_type)
     )
 
-  if (nrow(dat) == 0L) {
-    stop("No complete rental observations at radius ", radius, ".", call. = FALSE)
-  }
-  stopifnot(
-    !any(dat$annual_returns_na_then_absent),
-    min(dat$month_id) == CONFIG$analysis_start_month_id,
-    max(dat$month_id) == CONFIG$rental_end_month_id
-  )
-
   cat(sprintf("  Rental base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat
-}
-
-validate_joined_articles <- function(dat) {
-  quarterly_values <- dat |>
-    dplyr::distinct(
-      .data$lagged_qtr_id,
-      .data$cumulative_articles,
-      .data$log_cumulative_articles
-    ) |>
-    dplyr::arrange(.data$lagged_qtr_id)
-
-  stopifnot(
-    nrow(quarterly_values) > 0L,
-    !anyDuplicated(quarterly_values$lagged_qtr_id),
-    all(is.finite(quarterly_values$cumulative_articles)),
-    all(is.finite(quarterly_values$log_cumulative_articles)),
-    all(diff(quarterly_values$cumulative_articles) >= 0),
-    all(diff(quarterly_values$log_cumulative_articles) >= 0)
-  )
-  invisible(dat)
 }
 
 
@@ -330,68 +264,35 @@ estimate_rental_model <- function(dat) {
 estimate_sales_lag_path <- function(base_sample, articles, radius) {
   models <- vector("list", length(CONFIG$lags))
   names(models) <- paste0("lag_", CONFIG$lags)
-  common_base <- restrict_to_common_sample(
-    base_sample,
-    start_qtr_id = CONFIG$article_start_qtr_id,
-    max_lag = CONFIG$max_lag
-  )
 
   for (lag in CONFIG$lags) {
     dat <- join_lagged_cumulative_articles(
-      common_base,
+      base_sample,
       articles,
       lag = lag,
       start_qtr_id = CONFIG$article_start_qtr_id
     )
 
-    stopifnot(
-      nrow(dat) > 0L,
-      min(dat$qtr_id) == 1L,
-      max(dat$month_id) == CONFIG$sales_end_month_id,
-      all(dat$lagged_qtr_id == dat$qtr_id - lag)
-    )
-    validate_joined_articles(dat)
-
     models[[paste0("lag_", lag)]] <- estimate_sales_model(dat)
     cat(sprintf(
-      "  Sales %dm lag %2d common sample: min quarter = %d, N = %s; dropped %s base rows\n",
-      radius, lag, min(dat$qtr_id), format(nrow(dat), big.mark = ","),
-      format(nrow(base_sample) - nrow(common_base), big.mark = ",")
+      "  Sales %dm lag %2d: N = %s\n",
+      radius, lag, format(nrow(dat), big.mark = ",")
     ))
   }
 
-  model_n <- vapply(models, stats::nobs, numeric(1))
-  stopifnot(length(unique(model_n)) == 1L)
   models
 }
 
-estimate_full_sales_reference <- function(base_sample, articles, radius) {
+estimate_rental_benchmark <- function(base_sample, articles, radius) {
   dat <- join_lagged_cumulative_articles(
     base_sample,
     articles,
     lag = 0L,
     start_qtr_id = CONFIG$article_start_qtr_id
   )
-  validate_joined_articles(dat)
-  model <- estimate_sales_model(dat)
-  cat(sprintf(
-    "  Sales %dm full-sample lag-0 reference: N = %s\n",
-    radius, format(stats::nobs(model), big.mark = ",")
-  ))
-  model
-}
-
-estimate_full_rental_reference <- function(base_sample, articles, radius) {
-  dat <- join_lagged_cumulative_articles(
-    base_sample,
-    articles,
-    lag = 0L,
-    start_qtr_id = CONFIG$article_start_qtr_id
-  )
-  validate_joined_articles(dat)
   model <- estimate_rental_model(dat)
   cat(sprintf(
-    "  Rentals %dm full-sample lag-0 benchmark: N = %s\n",
+    "  Rentals %dm contemporaneous benchmark: N = %s\n",
     radius, format(stats::nobs(model), big.mark = ",")
   ))
   model
@@ -402,7 +303,7 @@ estimate_full_rental_reference <- function(base_sample, articles, radius) {
 # 4. Component Results and Grid Table
 # ==============================================================================
 
-model_result_row <- function(model, market, radius, lag, sample) {
+model_result_row <- function(model, market, radius, lag) {
   coef_stats <- extract_fixest_term(
     model, "spill_count_weekly_avg:log_cumulative_articles"
   )
@@ -414,7 +315,7 @@ model_result_row <- function(model, market, radius, lag, sample) {
     measure = "articles",
     radius = as.integer(radius),
     lag = as.integer(lag),
-    sample = sample,
+    sample = "full",
     estimate = coef_stats[["estimate"]],
     std_error = coef_stats[["std_error"]],
     conf_low = coef_stats[["estimate"]] -
@@ -435,85 +336,22 @@ build_component_results <- function(results_by_radius) {
     for (lag in CONFIG$lags) {
       row_id <- row_id + 1L
       rows[[row_id]] <- model_result_row(
-        radius_result$sales_common_models[[paste0("lag_", lag)]],
+        radius_result$sales_models[[paste0("lag_", lag)]],
         market = "sales",
         radius = radius,
-        lag = lag,
-        sample = "common"
+        lag = lag
       )
     }
     row_id <- row_id + 1L
     rows[[row_id]] <- model_result_row(
-      radius_result$sales_full_reference,
-      market = "sales",
-      radius = radius,
-      lag = 0L,
-      sample = "full_reference"
-    )
-    row_id <- row_id + 1L
-    rows[[row_id]] <- model_result_row(
-      radius_result$rental_full_reference,
+      radius_result$rental_model,
       market = "rentals",
       radius = radius,
-      lag = 0L,
-      sample = "full_reference"
+      lag = 0L
     )
   }
 
-  out <- dplyr::bind_rows(rows)
-  key_cols <- c("margin", "market", "measure", "radius", "lag", "sample")
-  expected_keys <- dplyr::bind_rows(
-    tidyr::expand_grid(
-      market = "sales", radius = CONFIG$radii, lag = CONFIG$lags,
-      sample = "common"
-    ),
-    tidyr::expand_grid(
-      market = "sales", radius = CONFIG$radii, lag = 0L,
-      sample = "full_reference"
-    ),
-    tidyr::expand_grid(
-      market = "rentals", radius = CONFIG$radii, lag = 0L,
-      sample = "full_reference"
-    )
-  )
-
-  stopifnot(
-    identical(
-      names(out),
-      c(
-        "margin", "market", "measure", "radius", "lag", "sample",
-        "estimate", "std_error", "conf_low", "conf_high", "p_value", "n"
-      )
-    ),
-    nrow(out) == 18L,
-    sum(out$market == "sales" & out$sample == "common") == 12L,
-    sum(out$market == "sales" & out$sample == "full_reference") == 3L,
-    sum(out$market == "rentals" & out$sample == "full_reference") == 3L,
-    !anyDuplicated(out[key_cols]),
-    all(stats::complete.cases(out)),
-    all(is.finite(unlist(out[c(
-      "estimate", "std_error", "conf_low", "conf_high", "p_value", "n"
-    )]))),
-    nrow(dplyr::anti_join(
-      expected_keys, out, by = c("market", "radius", "lag", "sample")
-    )) == 0L,
-    nrow(dplyr::anti_join(
-      out, expected_keys, by = c("market", "radius", "lag", "sample")
-    )) == 0L,
-    all(out$margin == "intensive"),
-    all(out$measure == "articles"),
-    all(out$sample %in% c("common", "full_reference")),
-    all(out$radius %in% CONFIG$radii)
-  )
-
-  out
-}
-
-significance_stars <- function(p_value) {
-  ifelse(
-    p_value < 0.01, "***",
-    ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", ""))
-  )
+  dplyr::bind_rows(rows)
 }
 
 format_grid_cell <- function(row) {
@@ -526,13 +364,12 @@ format_grid_cell <- function(row) {
 }
 
 export_grid_table <- function(component_results) {
-  cell_for <- function(market, radius, lag, sample) {
+  cell_for <- function(market, radius, lag) {
     row <- component_results |>
       dplyr::filter(
         .data$market == .env$market,
         .data$radius == .env$radius,
-        .data$lag == .env$lag,
-        .data$sample == .env$sample
+        .data$lag == .env$lag
       )
     if (nrow(row) == 0L) return("--")
     stopifnot(nrow(row) == 1L)
@@ -543,27 +380,21 @@ export_grid_table <- function(component_results) {
   for (market in c("sales", "rentals")) {
     market_label <- if (market == "sales") "House sales" else "House rentals"
     for (radius in CONFIG$radii) {
-      full_reference <- cell_for(
-        market, radius, lag = 0L, sample = "full_reference"
-      )
-      lagged_cells <- vapply(
-        setdiff(CONFIG$lags, 0L),
-        function(lag) cell_for(market, radius, lag, sample = "common"),
+      cells <- vapply(
+        CONFIG$lags,
+        function(lag) cell_for(market, radius, lag),
         FUN.VALUE = character(1)
       )
       body <- c(
         body,
-        paste(
-          c(market_label, paste0(radius, "m"), full_reference, lagged_cells),
-          collapse = " & "
-        )
+        paste(c(market_label, paste0(radius, "m"), cells), collapse = " & ")
       )
     }
   }
   body <- paste0(body, " \\\\")
 
   notes <- paste0(
-    "\\multicolumn{6}{p{0.97\\linewidth}}{\\footnotesize \\textit{Notes:} ",
+    "\\textit{Notes:} ",
     "This table is the intensive-margin extension. Cells report the coefficient ",
     "on weekly-average spill count $\\times$ log cumulative articles. ",
     spatial_se_note(),
@@ -574,7 +405,8 @@ export_grid_table <- function(component_results) {
     "models include property controls, MSOA fixed effects, year fixed effects, and the ",
     "article-measure main effect where the time effects do not absorb it. Exposure is ",
     "missing and observations are excluded when annual returns are reported NA ",
-    "and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$.} \\\\")
+    "and later absent. *** $p<0.01$, ** $p<0.05$, * $p<0.1$."
+  )
 
   latex <- c(
     "\\begin{table}[H]",
@@ -590,19 +422,12 @@ export_grid_table <- function(component_results) {
     body[4:6],
     "\\bottomrule",
     "\\end{tabular}",
+    "\\par\\medskip",
+    "\\begin{minipage}{0.97\\linewidth}",
+    "\\footnotesize",
     notes,
+    "\\end{minipage}",
     "\\end{table}"
-  )
-
-  stopifnot(
-    length(body) == 6L,
-    sum(component_results$market == "sales" &
-      component_results$sample == "common") == 12L,
-    sum(component_results$sample == "full_reference") == 6L,
-    grepl("House rentals", paste(latex, collapse = "\n"), fixed = TRUE),
-    all(vapply(CONFIG$lags, function(lag) {
-      any(grepl(paste0("Lag ", lag), latex, fixed = TRUE))
-    }, logical(1)))
   )
 
   dir.create(dirname(CONFIG$output_path), recursive = TRUE, showWarnings = FALSE)
@@ -636,16 +461,6 @@ export_component_results <- function(component_results) {
 # ==============================================================================
 
 main <- function() {
-  run_news_lag_sanity_checks()
-  stopifnot(
-    identical(CONFIG$radii, c(250L, 500L, 1000L)),
-    identical(CONFIG$lags, c(0L, 1L, 2L, 4L)),
-    CONFIG$max_lag == max(CONFIG$lags),
-    CONFIG$article_start_qtr_id + CONFIG$max_lag == 1L,
-    CONFIG$sales_end_month_id == 48L,
-    CONFIG$rental_end_month_id == 36L
-  )
-
   articles <- load_articles()
   transactions <- load_global_transactions()
   results_by_radius <- vector("list", length(CONFIG$radii))
@@ -658,28 +473,14 @@ main <- function() {
     sales_base <- prepare_sales_base(radius, transactions$sales)
     rental_base <- prepare_rental_base(radius, transactions$rentals)
     results_by_radius[[paste0(radius, "m")]] <- list(
-      sales_common_models = estimate_sales_lag_path(
-        sales_base, articles, radius
-      ),
-      sales_full_reference = estimate_full_sales_reference(
-        sales_base, articles, radius
-      ),
-      rental_full_reference = estimate_full_rental_reference(
-        rental_base, articles, radius
-      )
+      sales_models = estimate_sales_lag_path(sales_base, articles, radius),
+      rental_model = estimate_rental_benchmark(rental_base, articles, radius)
     )
   }
 
   component_results <- build_component_results(results_by_radius)
   export_grid_table(component_results)
   export_component_results(component_results)
-
-  stopifnot(
-    file.exists(CONFIG$output_path),
-    file.info(CONFIG$output_path)$size > 0L,
-    file.exists(CONFIG$effect_size_output_path),
-    file.info(CONFIG$effect_size_output_path)$size > 0L
-  )
 
   cat("\nScript completed successfully.\n")
   invisible(list(

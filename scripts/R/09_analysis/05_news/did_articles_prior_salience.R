@@ -2,8 +2,12 @@
 # Intensive-Margin Cumulative Articles by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal,
-#          and All Inland, separately for sales and rentals. These groups overlap.
+# Purpose: Estimate whether cumulative media coverage amplifies the capitalization
+#          of sewage spill exposure into property values near bathing water,
+#          coastal, and inland overflows.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-09-03
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -19,7 +23,6 @@
 #   - output/regs/did_articles_prior_salience_groups.rds
 #   - output/logs/did_articles_prior_salience_groups_{results,cell_counts}.csv
 #
-# Run from the repository root with Rscript in the rv environment (R 4.6.0).
 # Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
@@ -78,12 +81,7 @@ load_attention <- function() {
     dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
-prepare_salience_intensive <- function(
-  transactions, exposure, attention_data, market = c("sales", "rentals"),
-  attention = c("post", "log_cumulative_articles")
-) {
-  market <- match.arg(market)
-  attention <- match.arg(attention)
+prepare_salience_intensive <- function(transactions, exposure, attention_data, market) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
   end_month <- if (market == "sales") 48L else 36L
@@ -104,7 +102,7 @@ prepare_salience_intensive <- function(
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
     dplyr::filter(
       .data$month_id >= 1L, .data$month_id <= .env$end_month,
-      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[attention]]),
+      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[CONFIG$attention]]),
       is.finite(.data$log_price),
       dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
                     ~ !is.na(.x))
@@ -120,7 +118,7 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
   spec <- MARKETS[[market]]
   data <- prepare_salience_intensive(
     arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure),
-    attention_data, market, CONFIG$attention
+    attention_data, market
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
@@ -136,23 +134,14 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
 # 3. Estimation
 # ==============================================================================
 
-fit_salience_intensive <- function(
-  data, market = c("sales", "rentals"),
-  attention = c("post", "log_cumulative_articles")
-) {
-  market <- match.arg(market)
-  attention <- match.arg(attention)
+fit_salience_intensive <- function(data, market) {
   controls <- if (market == "sales") "property_type + old_new + duration" else
     "property_type + bedrooms + bathrooms"
-  terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", attention))
+  terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", CONFIG$attention))
   formula <- spec_formulas(
-    "log_price", paste(c(terms, attention), collapse = " + "), controls
+    "log_price", paste(c(terms, CONFIG$attention), collapse = " + "), controls
   )[[HEADLINE_COLUMN]]
-  model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-  if (any(!is.finite(stats::coef(model)[terms])) || any(!is.finite(fixest::se(model)[terms]))) {
-    stop("Unidentified spill/attention effect: ", market, " / ", attention, call. = FALSE)
-  }
-  model
+  fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
 
 estimate_groups <- function(data, market) {
@@ -162,7 +151,7 @@ estimate_groups <- function(data, market) {
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))
-    fit_salience_intensive(sample, market, CONFIG$attention)
+    fit_salience_intensive(sample, market)
   })
   names(models) <- CONFIG$groups
   counts$nobs <- vapply(models, stats::nobs, numeric(1))
@@ -195,7 +184,7 @@ export_table <- function(result) {
     "available). Properties are excluded where any overflow within the radius has an ",
     "incomplete spill record over the exposure window, since measured spill exposure would ",
     "otherwise be understated. ",
-    salience_group_notes("nearest", CONFIG$coast_rule_m),
+    salience_group_notes(CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
@@ -257,9 +246,5 @@ main <- function() {
 }
 
 if (sys.nframe() == 0L) {
-  if (length(commandArgs(trailingOnly = TRUE))) {
-    stop("This paper script accepts no arguments. Run the QMD for exploratory/reproduction analyses.",
-         call. = FALSE)
-  }
   main()
 }

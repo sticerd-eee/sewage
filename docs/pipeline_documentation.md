@@ -572,11 +572,11 @@ For each prefix P:
 | `output/logs/P_results.csv` | Exposure/attention estimates, SEs, 95% CIs, p-values and N. |
 
 Each script contains configuration, preparation, estimation, export and execution
-sections. Shared nearest-site selection, companion joins, group membership,
+sections. Shared nearest-site selection, group membership,
 sample audits and table formatting live in
 `scripts/R/utils/salience_group_utils.R`. Estimation remains in each script.
 No exploratory variants or historical model dependencies remain in these
-entry points. They do not accept the retired `--reproduce` option.
+entry points.
 
 #### Inputs
 

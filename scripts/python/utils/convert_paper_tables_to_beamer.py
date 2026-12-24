@@ -347,7 +347,7 @@ def header_row_count(
         if (
             is_data_row(row)
             or is_panel_label_row(index, span_map, ncols)
-            or is_group_heading_row(row)
+            or (index > 1 and is_group_heading_row(row))
         ):
             return index - 1
     return 0
@@ -520,9 +520,10 @@ def convert_targets(
             text = source_path.read_text(encoding="utf-8")
             # Some scripts write slide-ready tabular files, copied as they are.
             if text.lstrip().startswith(r"\begin{tabular}"):
-                output = text
+                table = text
             else:
-                output = make_output_header(target.source_name) + convert_table(text)
+                table = convert_table(text)
+            output = make_output_header(target.source_name) + table
         except Exception as exc:  # noqa: BLE001
             errors.append((target.target_name, str(exc)))
             continue

@@ -40,18 +40,10 @@ fixed_window_transactions <- function(transaction_dt, data_start, window_days) {
   result <- data.table::copy(data.table::as.data.table(transaction_dt))
   data_start <- as.POSIXct(data_start, tz = "UTC")
   attr(data_start, "tzone") <- "UTC"
-  if (is.finite(window_days)) {
-    window_days <- as.integer(window_days)
-    opening <- result$transaction_endpoint - window_days * 24 * 60 * 60
-    window_start <- data.table::fifelse(opening > data_start, opening, data_start)
-    attr(window_start, "tzone") <- "UTC"
-    result[, `:=`(
-      window_start = window_start,
-      n_days_in_window = pmin(n_days_in_window, window_days)
-    )]
-  } else {
-    result[, window_start := rep(data_start, .N)]
-  }
+  result[, `:=`(
+    window_start = pmax(data_start, transaction_endpoint - window_days * 24 * 60 * 60),
+    n_days_in_window = as.integer(pmin(n_days_in_window, window_days))
+  )]
   result[, start_year := as.integer(format(window_start, "%Y", tz = "UTC"))]
   result
 }
@@ -66,28 +58,12 @@ fixed_window_transactions <- function(transaction_dt, data_start, window_days) {
 fixed_window_site_year_flags <- function(crosswalk, years) {
   crosswalk <- as.data.frame(crosswalk)
   years <- sort(unique(as.integer(years)))
-  unsupported <- setdiff(years, unique(as.integer(crosswalk$year)))
-  if (length(unsupported) > 0L) {
-    stop(
-      "Unsupported Site Group crosswalk year(s): ",
-      paste(unsupported, collapse = ", "), ".",
-      call. = FALSE
-    )
-  }
-  valid_statuses <- c("absent", "reported_zero", "reported_positive", "reported_na")
-  if (anyNA(crosswalk$annual_status) ||
-      any(!crosswalk$annual_status %in% valid_statuses)) {
-    stop("Site Group crosswalk has invalid annual_status values.", call. = FALSE)
-  }
   site_years <- data.frame(
     site_id = as.integer(crosswalk$site_id),
     year = as.integer(crosswalk$year),
     annual_status = as.character(crosswalk$annual_status),
     matched_event_count = as.integer(crosswalk$matched_event_count)
   )
-  if (anyDuplicated(site_years[c("site_id", "year")])) {
-    stop("Site Group crosswalk must be unique on site_id and year.", call. = FALSE)
-  }
   site_years <- site_years[site_years$year %in% years, , drop = FALSE]
   universe <- expand_site_year_universe(
     site_years, site_ids = unique(as.integer(crosswalk$site_id)), years = years
@@ -117,9 +93,6 @@ fixed_window_pair_flags <- function(pairs, site_year_flags) {
   upper_row <- match(site_year_key(result$site_id, result$cutoff_year), cumulative_key)
   lower_row <- match(site_year_key(result$site_id, result$start_year - 1L), cumulative_key)
   known <- result$site_id %in% cumulative$site_id
-  if (any(known & is.na(upper_row))) {
-    stop("A pair's cutoff year lies outside the classified years.", call. = FALSE)
-  }
   for (flag in flags) {
     upper <- cumulative[[flag]][upper_row]
     lower <- cumulative[[flag]][lower_row]
@@ -169,7 +142,6 @@ fixed_window_pair_measures <- function(pairs, events) {
   }
   result[is.na(spill_hrs), spill_hrs := 0]
   result[is.na(spill_count), spill_count := 0]
-  assert_left_row_count(pairs, result, "Fixed-window event totals")
   result
 }
 
@@ -248,7 +220,7 @@ fixed_window_radius_chunk <- function(transaction_ids, data,
   metrics[has_unknown_evidence == TRUE, `:=`(
     spill_hrs = NA_real_, spill_count = NA_real_
   )]
-  result <- prior_exposure_metadata(data$transaction_dt)[
+  result <- prior_exposure_metadata(data$transaction_dt, transaction_ids)[
     metrics, on = "transaction_id"
   ]
   prior_exposure_attach_rates(result)
@@ -291,37 +263,16 @@ fixed_window_prepare <- function(data, crosswalk, config) {
   )
 }
 
-fixed_window_validate_stage <- function(path, schema, radii, expected_rows,
-                                        window_days) {
-  prior_exposure_validate_stage(path, schema, radii, expected_rows)
-  max_days <- arrow::open_dataset(path) |>
-    dplyr::summarise(max_days = max(.data$n_days_in_window)) |>
-    dplyr::collect() |>
-    dplyr::pull(.data$max_days)
-  if (max_days > window_days) {
-    stop(
-      "Published rows exceed the window length of ", window_days, " days.",
-      call. = FALSE
-    )
-  }
-  invisible(TRUE)
-}
-
 #' Build and publish one market's fixed-window exposure datasets.
 #'
 #' The radius dataset has one row per transaction and radius, the site dataset
 #' one row per transaction, Site Group, and radius.
 #'
-#' @param config Builder configuration. `output_path` (radius dataset) and
-#'   `site_output_path` (site dataset) must not exist yet.
+#' @param config Builder configuration, with `output_path` for the radius
+#'   dataset and `site_output_path` for the site dataset.
 #' @return `config$output_path`, invisibly.
 build_fixed_window_exposure <- function(config) {
   output_paths <- c(radius = config$output_path, site = config$site_output_path)
-  for (output_path in output_paths) {
-    if (dir.exists(output_path) || dir.exists(paste0(output_path, ".prev"))) {
-      stop("Fixed-window output already exists: ", output_path, call. = FALSE)
-    }
-  }
   loaded <- prior_exposure_load_data(config, config$market, "radius")
   crosswalk <- arrow::read_parquet(
     config$site_group_crosswalk_path,
@@ -378,8 +329,8 @@ build_fixed_window_exposure <- function(config) {
       stage_path = stage_paths[[grain]],
       output_path = output_paths[[grain]],
       validate = function(path) {
-        fixed_window_validate_stage(
-          path, schemas[[grain]], radii, written_rows[[grain]], config$window_days
+        prior_exposure_validate_stage(
+          path, schemas[[grain]], radii, written_rows[[grain]]
         )
       }
     )

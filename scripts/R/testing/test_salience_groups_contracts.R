@@ -18,9 +18,6 @@ stopifnot(
   identical(Reduce(`+`, masks), c(2L, 2L, 1L, 1L, 1L, 0L, 1L, 1L)),
   identical(classified$london, c(TRUE, rep(FALSE, 7)))
 )
-radius <- dplyr::rename(fixture, min_coast_dist_m = distance_to_coast_m,
-                         any_bath_2124 = bath_ever_2124)
-stopifnot(identical(salience_group_masks(classify_salience_groups(radius, source = "radius")), masks))
 
 # Ties are deterministic; all eligible sites must join characteristic evidence.
 sites <- tibble::tibble(site_id = c(2L, 10L), distance_to_coast_m = c(100, 5000),
@@ -32,21 +29,6 @@ stopifnot(identical(nearest$site_id, c(2L, 10L)),
           identical(nearest_salience_sites(pairs[3:1, ], sites, "house_id"), nearest))
 error <- tryCatch(nearest_salience_sites(pairs, sites[1, ], "house_id"), error = identity)
 stopifnot(inherits(error, "error"))
-
-# Radius evidence must not multiply transactions. Missing evidence leaves the
-# row present but outside the groups supported by that evidence.
-transactions <- tibble::tibble(house_id = c("a", "b", "c"), region = "South West")
-companion <- tibble::tibble(house_id = c("a", "b", "a"), radius = c(250L, 250L, 500L),
-  min_coast_dist_m = c(100, 5000, 5000), any_bath_2124 = c(TRUE, FALSE, FALSE),
-  bath_unknown_2124 = FALSE)
-joined <- join_salience_group_companion(transactions, companion, "house_id")
-stopifnot(identical(joined$house_id, transactions$house_id),
-          identical(joined$bathing, c(TRUE, FALSE, FALSE)),
-          identical(joined$coastal, c(TRUE, FALSE, FALSE)),
-          identical(joined$inland, c(FALSE, TRUE, FALSE)))
-error <- tryCatch(join_salience_group_companion(transactions,
-  dplyr::bind_rows(companion, companion[1, ]), "house_id"), error = identity)
-stopifnot(inherits(error, "error"), grepl("unique", conditionMessage(error)))
 
 # Sample counts are per group, before estimator removals; shared rows are counted
 # in each selected group. All four extensive Post cells must be supported.

@@ -2,9 +2,8 @@
 # Repeat Sales & Rentals Regression Analysis (Palmquist 1982 Specification)
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          repeat sales/rentals methodology following Palmquist (1982).
-#          Sample: Repeat sales/rentals within 1km of canonical Site Groups.
+# Purpose: Estimate how a change in sewage spills near a property affects its
+#          price or rent between consecutive transactions.
 #
 # Reference: Palmquist, R.B. (1982). "Measuring Environmental Effects on
 #            Property Values without Hedonic Regressions." Journal of Urban
@@ -34,7 +33,6 @@
 # 1. Configuration
 # ==============================================================================
 RAD <- 1000L
-BASE_YEAR <- 2021
 SPILL_WINDOW <- 4L  # Number of quarters for rolling spill window (set to 2 or 4)
 WARMUP_QUARTERS <- SPILL_WINDOW  # Quarters to drop due to rolling window
 WINDOW_WEEKS <- 13 * SPILL_WINDOW
@@ -45,24 +43,31 @@ DEPRECIATION_RATE <- 0.01  # 1% annual depreciation rate (UK literature)
 # 2. Package Management
 # ==============================================================================
 
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
   "data.table",
+  "dplyr",
+  "fixest",
   "here",
   "modelsummary",
-  "fixest"
+  "rio",
+  "tibble"
 )
+check_required_packages(REQUIRED_PACKAGES)
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+suppressPackageStartupMessages({
+  library(data.table)
+  library(dplyr)
+})
 
 # Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
@@ -85,13 +90,13 @@ if (!dir.exists(output_dir)) {
 # 4.1 Load repeat sales with transaction details -------------------------------
 cat("Loading repeat sales data...\n")
 
-repeat_ids <- import(
+repeat_ids <- rio::import(
 
   here::here("data", "processed", "repeated_transactions", "repeated_sales.parquet"),
   trust = TRUE
 )
 
-house_prices <- import(
+house_prices <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
@@ -110,12 +115,12 @@ cat(sprintf("  Found %d transactions from %d repeat-sale properties\n",
 # 4.2 Load repeat rentals with transaction details -----------------------------
 cat("Loading repeat rentals data...\n")
 
-repeat_rental_ids <- import(
+repeat_rental_ids <- rio::import(
   here::here("data", "processed", "repeated_transactions", "repeated_rentals.parquet"),
   trust = TRUE
 )
 
-rental_prices <- import(
+rental_prices <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
@@ -134,7 +139,7 @@ cat(sprintf("  Found %d transactions from %d repeat-rental properties\n",
 # 4.3 Link to nearby canonical Site Groups (1km) -------------------------------
 cat("Loading spill-house lookup...\n")
 
-spill_lookup <- import(
+spill_lookup <- rio::import(
   here::here("data", "processed", "spill_house_lookup.parquet"),
   trust = TRUE
 ) |>
@@ -142,15 +147,11 @@ spill_lookup <- import(
   transmute(house_id, site_group_id = site_id, distance_m) |>
   distinct()
 
-if (anyDuplicated(spill_lookup[c("house_id", "site_group_id")])) {
-  stop("House lookup must be unique on house_id and Site Group.", call. = FALSE)
-}
-
 cat(sprintf("  Found %d house-Site Group pairs within %dm\n", nrow(spill_lookup), RAD))
 
 cat("Loading spill-rental lookup...\n")
 
-spill_rental_lookup <- import(
+spill_rental_lookup <- rio::import(
   here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
   trust = TRUE
 ) |>
@@ -158,38 +159,24 @@ spill_rental_lookup <- import(
   transmute(rental_id, site_group_id = site_id, distance_m) |>
   distinct()
 
-if (anyDuplicated(spill_rental_lookup[c("rental_id", "site_group_id")])) {
-  stop("Rental lookup must be unique on rental_id and Site Group.", call. = FALSE)
-}
-
 cat(sprintf("  Found %d rental-Site Group pairs within %dm\n", nrow(spill_rental_lookup), RAD))
 
 # 4.4 Compute 4-quarter rolling canonical exposure -----------------------------
 cat("Computing 4-quarter rolling spill exposure...\n")
 
-site_group_crosswalk <- import(
+gap_site_ids <- load_reporting_gap_site_groups(
   here::here(
     "data", "processed", "matched_events_annual_data",
     "site_group_crosswalk.parquet"
-  ),
-  trust = TRUE
+  )
 )
-
-gap_flags <- derive_site_group_prefix_missing_flags(
-  site_group_crosswalk,
-  base_year = BASE_YEAR,
-  cutoff_years = sort(unique(site_group_crosswalk$year)),
-  include_annual_return_sequence = TRUE
-) |>
-  filter(annual_returns_na_then_absent) |>
-  distinct(site_group_id = site_id)
 
 cat(sprintf(
   "  Excluding %d Site Groups with an annual_returns_na_then_absent reporting gap\n",
-  nrow(gap_flags)
+  length(gap_site_ids)
 ))
 
-agg_spill <- import(
+agg_spill <- rio::import(
   here::here("data", "processed", "agg_spill_stats", "agg_spill_qtr.parquet"),
   trust = TRUE
 ) |>
@@ -206,7 +193,7 @@ agg_spill <- import(
       is.finite(spill_count_qt) & is.finite(spill_hrs_qt),
     spill_count_qt = if_else(evidence_complete, spill_count_qt, NA_real_),
     spill_hrs_qt = if_else(evidence_complete, spill_hrs_qt, NA_real_),
-    reporting_gap = site_group_id %in% gap_flags$site_group_id,
+    reporting_gap = site_group_id %in% gap_site_ids,
     spill_count_qt = if_else(reporting_gap, NA_real_, spill_count_qt),
     spill_hrs_qt = if_else(reporting_gap, NA_real_, spill_hrs_qt)
   )
@@ -234,18 +221,11 @@ agg_spill_clean <- agg_spill_dt[, .(
 cat(sprintf("  Computed rolling exposure for %d Site Group-quarter observations\n",
             nrow(agg_spill_clean)))
 
-# 1.4 Join and aggregate to house-transaction level ----------------------------
+# 4.5 Join and aggregate to house-transaction level ----------------------------
 cat("Building panel dataset...\n")
 
-# First, filter repeat_sales to properties within 1km of any site
-houses_near_sites <- repeat_sales |>
-  semi_join(spill_lookup, by = "house_id")
-
-cat(sprintf("  %d repeat-sale transactions are within %dm of spill sites\n",
-            nrow(houses_near_sites), RAD))
-
 # Join with the canonical Site Group lookup and rolling exposure
-dat_panel <- houses_near_sites |>
+dat_panel <- repeat_sales |>
   inner_join(spill_lookup, by = "house_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
   group_by(house_id, repeat_id, qtr_id, price, latitude, longitude) |>
@@ -253,8 +233,6 @@ dat_panel <- houses_near_sites |>
     # A missing Site Group-quarter is unknown evidence, not zero exposure.
     spill_count_roll = sum(spill_count_roll),
     spill_hrs_roll = sum(spill_hrs_roll),
-    min_dist_m = min(distance_m),
-    n_sites = n_distinct(site_group_id),
     .groups = "drop"
   ) |>
   # Filter out warmup quarters (incomplete rolling window)
@@ -263,18 +241,11 @@ dat_panel <- houses_near_sites |>
 cat(sprintf("  Final panel: %d transactions from %d properties\n",
             nrow(dat_panel), n_distinct(dat_panel$repeat_id)))
 
-# 4.5 Build rental panel -------------------------------------------------------
+# 4.6 Build rental panel -------------------------------------------------------
 cat("Building rental panel dataset...\n")
 
-# Filter repeat_rentals to rentals within 1km of any site
-rentals_near_sites <- repeat_rentals |>
-  semi_join(spill_rental_lookup, by = "rental_id")
-
-cat(sprintf("  %d repeat-rental transactions are within %dm of spill sites\n",
-            nrow(rentals_near_sites), RAD))
-
 # Join with spill lookup and aggregated spills
-dat_panel_rental <- rentals_near_sites |>
+dat_panel_rental <- repeat_rentals |>
   inner_join(spill_rental_lookup, by = "rental_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
   group_by(rental_id, repeat_id, qtr_id, listing_price, latitude, longitude) |>
@@ -282,8 +253,6 @@ dat_panel_rental <- rentals_near_sites |>
     # A missing Site Group-quarter is unknown evidence, not zero exposure.
     spill_count_roll = sum(spill_count_roll),
     spill_hrs_roll = sum(spill_hrs_roll),
-    min_dist_m = min(distance_m),
-    n_sites = n_distinct(site_group_id),
     .groups = "drop"
   ) |>
   # Filter out warmup quarters (incomplete rolling window)
@@ -293,7 +262,7 @@ cat(sprintf("  Final rental panel: %d transactions from %d properties\n",
             nrow(dat_panel_rental), n_distinct(dat_panel_rental$repeat_id)))
 
 # ==============================================================================
-# 4.6 Build Consecutive Sale Pairs (Palmquist 1982)
+# 4.7 Build Consecutive Sale Pairs (Palmquist 1982)
 # ==============================================================================
 cat("\nBuilding consecutive sale pairs...\n")
 
@@ -315,7 +284,7 @@ cat(sprintf("  Created %d consecutive sale pairs from %d properties\n",
             nrow(repeat_pairs), n_distinct(repeat_pairs$repeat_id)))
 
 # ==============================================================================
-# 4.6 Compute Depreciation-Adjusted Log Price Ratio
+# 4.8 Compute Depreciation-Adjusted Log Price Ratio
 # ==============================================================================
 # From Palmquist Eq. (4): r = ln(P_t'/P_t) + δ(A_t' - A_t)
 # where δ is the depreciation rate and A is age
@@ -333,7 +302,7 @@ repeat_pairs <- repeat_pairs |>
   )
 
 # ==============================================================================
-# 4.7 Compute First-Differenced Treatment (Change in Spill Exposure)
+# 4.9 Compute First-Differenced Treatment (Change in Spill Exposure)
 # ==============================================================================
 # From Palmquist Eq. (5): Treatment is N_itt' = (N_t' - N_t)
 
@@ -352,24 +321,8 @@ repeat_pairs <- repeat_pairs |>
     !is.na(lag_qtr_id)
   )
 
-# Summary statistics
-cat("\nSummary of treatment variables (changes in spill exposure):\n")
-cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%.2f, max=%.2f\n",
-            mean(repeat_pairs$delta_spill_count, na.rm = TRUE),
-            sd(repeat_pairs$delta_spill_count, na.rm = TRUE),
-            min(repeat_pairs$delta_spill_count, na.rm = TRUE),
-            max(repeat_pairs$delta_spill_count, na.rm = TRUE)))
-cat(sprintf("  Delta spill hours: mean=%.2f, sd=%.2f, min=%.0f, max=%.0f\n",
-            mean(repeat_pairs$delta_spill_hrs, na.rm = TRUE),
-            sd(repeat_pairs$delta_spill_hrs, na.rm = TRUE),
-            min(repeat_pairs$delta_spill_hrs, na.rm = TRUE),
-            max(repeat_pairs$delta_spill_hrs, na.rm = TRUE)))
-cat(sprintf("  Years between sales: mean=%.2f, sd=%.2f\n",
-            mean(repeat_pairs$years_between, na.rm = TRUE),
-            sd(repeat_pairs$years_between, na.rm = TRUE)))
-
 # ==============================================================================
-# 4.8 Build Consecutive Rental Pairs (Palmquist 1982)
+# 4.10 Build Consecutive Rental Pairs (Palmquist 1982)
 # ==============================================================================
 cat("\nBuilding consecutive rental pairs...\n")
 
@@ -419,24 +372,8 @@ repeat_rental_pairs <- repeat_rental_pairs |>
     !is.na(lag_qtr_id)
   )
 
-# Summary statistics for rentals
-cat("\nSummary of rental treatment variables (changes in spill exposure):\n")
-cat(sprintf("  Delta spill count: mean=%.2f, sd=%.2f, min=%.2f, max=%.2f\n",
-            mean(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
-            sd(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
-            min(repeat_rental_pairs$delta_spill_count, na.rm = TRUE),
-            max(repeat_rental_pairs$delta_spill_count, na.rm = TRUE)))
-cat(sprintf("  Delta spill hours: mean=%.2f, sd=%.2f, min=%.0f, max=%.0f\n",
-            mean(repeat_rental_pairs$delta_spill_hrs, na.rm = TRUE),
-            sd(repeat_rental_pairs$delta_spill_hrs, na.rm = TRUE),
-            min(repeat_rental_pairs$delta_spill_hrs, na.rm = TRUE),
-            max(repeat_rental_pairs$delta_spill_hrs, na.rm = TRUE)))
-cat(sprintf("  Years between rentals: mean=%.2f, sd=%.2f\n",
-            mean(repeat_rental_pairs$years_between, na.rm = TRUE),
-            sd(repeat_rental_pairs$years_between, na.rm = TRUE)))
-
 # ==============================================================================
-# Part 2: Regressions (Palmquist 1982 Specification)
+# 5. Regressions (Palmquist 1982 Specification)
 # ==============================================================================
 cat("\nEstimating Palmquist (1982) regression models...\n")
 
@@ -446,15 +383,8 @@ cat("\nEstimating Palmquist (1982) regression models...\n")
 # Each row has -1 for initial sale quarter, +1 for final sale quarter, 0 elsewhere
 # This is the Bailey-Muth-Nourse approach used by Palmquist
 
-# Ensure numeric quarter IDs
-repeat_pairs <- repeat_pairs |>
-  mutate(
-    qtr_id_num = as.integer(qtr_id),
-    lag_qtr_id_num = as.integer(lag_qtr_id)
-  )
-
 # Get all unique quarters and set reference (earliest quarter omitted)
-all_qtrs <- sort(unique(c(repeat_pairs$qtr_id_num, repeat_pairs$lag_qtr_id_num)))
+all_qtrs <- sort(unique(c(repeat_pairs$qtr_id, repeat_pairs$lag_qtr_id)))
 ref_qtr <- all_qtrs[1]
 cat(sprintf("  Reference quarter (omitted): %d\n", ref_qtr))
 cat(sprintf("  Total time dummies: %d\n", length(all_qtrs) - 1))
@@ -463,8 +393,8 @@ cat(sprintf("  Total time dummies: %d\n", length(all_qtrs) - 1))
 for (q in all_qtrs[-1]) {
   col_name <- paste0("time_", q)
   repeat_pairs[[col_name]] <- case_when(
-    repeat_pairs$qtr_id_num == q ~ 1L,       # +1 for final sale in this quarter
-    repeat_pairs$lag_qtr_id_num == q ~ -1L,  # -1 for initial sale in this quarter
+    repeat_pairs$qtr_id == q ~ 1L,       # +1 for final sale in this quarter
+    repeat_pairs$lag_qtr_id == q ~ -1L,  # -1 for initial sale in this quarter
     TRUE ~ 0L
   )
 }
@@ -495,15 +425,8 @@ cat("  Sales models estimated successfully\n")
 # ==============================================================================
 cat("\nConstructing BMN time dummies for rentals...\n")
 
-# Ensure numeric quarter IDs
-repeat_rental_pairs <- repeat_rental_pairs |>
-  mutate(
-    qtr_id_num = as.integer(qtr_id),
-    lag_qtr_id_num = as.integer(lag_qtr_id)
-  )
-
 # Get all unique quarters for rentals and set reference
-all_qtrs_rental <- sort(unique(c(repeat_rental_pairs$qtr_id_num, repeat_rental_pairs$lag_qtr_id_num)))
+all_qtrs_rental <- sort(unique(c(repeat_rental_pairs$qtr_id, repeat_rental_pairs$lag_qtr_id)))
 ref_qtr_rental <- all_qtrs_rental[1]
 cat(sprintf("  Reference quarter for rentals (omitted): %d\n", ref_qtr_rental))
 cat(sprintf("  Total time dummies for rentals: %d\n", length(all_qtrs_rental) - 1))
@@ -512,8 +435,8 @@ cat(sprintf("  Total time dummies for rentals: %d\n", length(all_qtrs_rental) - 
 for (q in all_qtrs_rental[-1]) {
   col_name <- paste0("time_", q)
   repeat_rental_pairs[[col_name]] <- case_when(
-    repeat_rental_pairs$qtr_id_num == q ~ 1L,
-    repeat_rental_pairs$lag_qtr_id_num == q ~ -1L,
+    repeat_rental_pairs$qtr_id == q ~ 1L,
+    repeat_rental_pairs$lag_qtr_id == q ~ -1L,
     TRUE ~ 0L
   )
 }
@@ -539,7 +462,7 @@ model_rent_hrs <- fixest::feols(
 cat("  Rental models estimated successfully\n")
 
 # ==============================================================================
-# Part 3: Export Tables
+# 6. Export Tables
 # ==============================================================================
 cat("\nExporting regression table...\n")
 
@@ -563,15 +486,12 @@ add_rows <- tibble::tribble(
 )
 attr(add_rows, "position") <- "coef_end"
 
-# Set option to avoid siunitx wrapping
-# options("modelsummary_format_numeric_latex" = "plain")
-
 # Notes
 custom_notes <- paste0(
-  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all canonical Site Groups within 1km during the four quarters preceding each transaction. Site Group-quarters with incomplete annual evidence, including the standard annual_returns_na_then_absent reporting-gap exclusion, remain missing and are excluded from the differenced samples. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all storm overflows within 1km during the four quarters preceding each transaction. Pairs of transactions are excluded where any storm overflow within 1km of the property has an incomplete spill record in the four quarters before either transaction, or stopped reporting and later left the register. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Structure models into panels (like hedonic_daily_avg.R)
+# Structure models into panels
 panels <- list(
   "House Sales" = list(
     "(1)" = model_count,

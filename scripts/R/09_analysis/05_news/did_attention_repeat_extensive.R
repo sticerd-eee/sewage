@@ -63,8 +63,7 @@ CONFIG <- list(
     post_august_2022 = "{Post \\\\ Aug. 2022}"
   ),
   event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01"),
-  fixed_effects = "repeat_id + year",
-  fixef_rm = "perfect_fit"
+  fixed_effects = "repeat_id + year"
 )
 
 MARKETS <- list(
@@ -163,7 +162,7 @@ fit_attention <- function(data, market, measure) {
     data.table::quarter(as.Date(CONFIG$event_months[[measure]])) == 1L
   rhs <- paste(if (year_level) term else paste(term, "+", measure), "+ near_bin:trend")
   formula <- stats::as.formula(paste("log_price ~", rhs, "|", CONFIG$fixed_effects))
-  model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), fixef.rm = CONFIG$fixef_rm)
+  model <- fixest::feols(formula, data = data, vcov = spatial_vcov())
   if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
     stop("Unidentified attention effect: ", market, " / ", term, call. = FALSE)
   }
@@ -233,8 +232,10 @@ export_table <- function(models, comparison) {
     "(columns 1--3) and rentals from January 2014 to December 2023 (columns 4--6) in ",
     "England, with Greater London retained. A property is a group of transactions or ",
     "listings at the same address, and each property is observed on at least two distinct ",
-    "dates. Properties whose type (sales) or type, bedrooms or bathrooms (rentals) take more ",
-    "than one observed value are excluded. ",
+    "dates. Properties whose type (sales) or type, bedrooms, or bathrooms (rentals) take more ",
+    "than one observed value are excluded. Sales of properties of type Other are also ",
+    "excluded, as are observations that are alone in a property, year-quarter, MSOA ",
+    "$\\\\times$ year, or property type $\\\\times$ year-quarter cell. ",
     comparison_note_text(comparison),
     "The dependent variable is the log transaction price for sales or the log asking rent ",
     "for rentals. $\\\\mathrm{Near}_i$ is an indicator equal to one for properties in the ",
@@ -289,20 +290,12 @@ main <- function() {
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   source(here::here("scripts", "R", "09_analysis", "05_news",
                     "attention_repeat_sample_utils.R"), local = TRUE)
-  models <- lapply(names(MARKETS), function(market) {
-    cat(sprintf("\nMarket: %s\n", market))
-    sample <- c(sales = "sales_recent", rentals = "rentals")[[market]]
-    estimate_market(market, build_attention_repeat_samples(sample)[[1L]])
-  })
-  names(models) <- names(MARKETS)
+  samples <- build_attention_repeat_samples(c("sales_recent", "rentals"))
+  models <- Map(estimate_market, names(MARKETS), samples)
   print(fixest::etable(c(models$sales, models$rentals), digits = 4))
   export_table(models, comparison)
 }
 
 if (sys.nframe() == 0L) {
-  if (length(commandArgs(trailingOnly = TRUE))) {
-    stop("This paper script accepts no arguments. ",
-         "Run the QMD for exploratory/reproduction analyses.", call. = FALSE)
-  }
   main()
 }

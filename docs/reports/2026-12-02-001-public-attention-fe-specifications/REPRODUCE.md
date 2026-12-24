@@ -75,7 +75,7 @@ python3 "$report/build_page.py"
   properties sold at least twice from 2014 whether or not earlier sales
   enter the fit. Rebuild the panel for each radius, then prune with property,
   year-quarter, MSOA × year and property type × year-quarter effects.
-  Check the pipeline's original property and observation counts at 1,000 m.
+  Print the property and observation counts at 1,000 m to compare with the pipeline's.
   Individual fits can lose further singletons.
 - Both designs use the log of cumulative UK LexisNexis articles on sewage
   spills from March 1989 through the quarter preceding the transaction.

@@ -2,18 +2,15 @@
 # Cross-Sectional Regression Analysis: Weekly Average Spill Measures
 # ==============================================================================
 #
-# Purpose: Estimate the effect of sewage spills on property values using
-#          continuous weekly average measures (spill count and hours).
-#          Panel A: Sales (log house prices), Panel B: Rentals (log rental
-#          prices).
-#
-#          The analysis is run for every radius in RADII (see Configuration);
-#          each radius writes its own radius-suffixed tables.
+# Purpose: Estimate the effect of average weekly sewage spills before the
+#          transaction on property values.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-24
 #
 # Inputs:
+#   - data/processed/house_price.parquet - House sales transactions
+#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
 #   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
 #   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
 #
@@ -28,6 +25,38 @@
 #
 # ==============================================================================
 
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "forcats",
+  "here",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
+
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(
+  here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.R"),
+  local = TRUE
+)
+source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+
 
 # ==============================================================================
 # 1. Configuration
@@ -35,51 +64,38 @@
 # Radii (m) to run. Each radius writes its own suffixed tables; edit to restrict.
 RADII <- c(250L, 500L, 1000L)
 
-
-# ==============================================================================
-# 2. Package Management
-# ==============================================================================
-
-required_packages <- c(
-  "arrow",
-  "rio",
-  "tidyverse",
-  "purrr",
-  "here",
-  "janitor",
-  "modelsummary",
-  "sandwich",
-  "fixest"
+# Goodness of fit map
+gof_map <- tibble::tribble(
+  ~raw           , ~clean          , ~fmt ,
+  "nobs"         , "Observations"  ,    0 ,
+  "adj.r.squared", "Adj. R-squared",    3
 )
 
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
+# Count tables: the main table and its two companions.
+COUNT_TABLES <- tibble::tribble(
+  ~layout        , ~file_suffix    , ~title_suffix                      ,
+  "main"         , ""              , ""                                 ,
+  "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
+  "district_year", "_district_year", ": District-by-Year Fixed Effects"
+)
 
-# Shared table formatting helpers
-source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
-source(here::here("scripts", "R", "utils", "district_utils.R"))
+CONTROLS <- list(
+  sales = "property_type + old_new + duration",
+  rentals = "property_type + bedrooms + bathrooms"
+)
 
-# Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Shared cross-radius robustness-table builder
-source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.R"))
 
 # ==============================================================================
-# 3. Property characteristics (radius-independent; loaded once)
+# 2. Property characteristics (radius-independent; loaded once)
 # ==============================================================================
 
 # House price data for property characteristics and LSOA
-sales <- import(
+sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
 ) |>
@@ -103,7 +119,7 @@ sales <- import(
   )
 
 # Rental price data for property characteristics and LSOA
-rentals <- import(
+rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
 ) |>
@@ -121,27 +137,10 @@ rentals <- import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Goodness of fit map (radius-independent)
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
 
-# Count tables: the main table and its two companions.
-COUNT_TABLES <- tibble::tribble(
-  ~layout        , ~file_suffix    , ~title_suffix                      ,
-  "main"         , ""              , ""                                 ,
-  "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
-  "district_year", "_district_year", ": District-by-Year Fixed Effects"
-)
-
-CONTROLS <- list(
-  sales = "property_type + old_new + duration",
-  rentals = "property_type + bedrooms + bathrooms"
-)
-
-# Table export (radius-independent)
+# ==============================================================================
+# 3. Table export
+# ==============================================================================
 hedonic_notes <- function(RAD, exposure, layout = "main") {
   n_columns <- nrow(spec_columns(layout))
   paste0(
@@ -219,8 +218,6 @@ run_for_radius <- function(RAD) {
     add_district_year() |>
     mutate(
       trend = year + (quarter - 1) / 4,
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type),
       old_new = forcats::fct_drop(old_new),
       duration = forcats::fct_drop(duration)
@@ -261,8 +258,6 @@ run_for_radius <- function(RAD) {
     add_district_year() |>
     mutate(
       trend = year + (quarter - 1) / 4,
-      lsoa = forcats::fct_drop(forcats::as_factor(lsoa)),
-      msoa = forcats::fct_drop(forcats::as_factor(msoa)),
       property_type = forcats::fct_drop(property_type)
     )
 
@@ -277,7 +272,7 @@ run_for_radius <- function(RAD) {
     estimate <- function(data, controls) {
       purrr::map(
         spec_formulas("log_price", exposure, controls, layout),
-        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov())
+        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
       )
     }
     sales <- estimate(dat_sales_clean, CONTROLS$sales)
@@ -383,7 +378,6 @@ write_radius_robustness_table(
   label            = "tbl:hedonic-count-continuous-prior-radius-robustness",
   title            = "Sewage Spills and Property Values: Robustness to House-to-Site Radius",
   output_path      = file.path(output_dir, "hedonic_count_continuous_prior_radius_robustness.tex"),
-  fmt              = fmt_table,
   escape           = TRUE
 )
 cat("  Wrote: hedonic_count_continuous_prior_radius_robustness.tex\n")

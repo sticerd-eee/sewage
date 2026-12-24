@@ -4,8 +4,6 @@
 #
 # Purpose: Estimate whether recent media coverage changes the price gap between
 #          properties nearer to versus farther from the nearest sewage overflow.
-#          Treatment is configurable proximity to the nearest mapped overflow
-#          rather than realised spill intensity.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-06-22
@@ -21,7 +19,6 @@
 # Outputs:
 #   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex
 #   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_effect_sizes.csv
-#   - output/tables/did_articles_windowed_prior_extensive_effect_sizes.csv
 #   - output/tables/did_articles_windowed_prior_extensive_slide.tex
 #   - output/tables/did_articles_windowed_prior_extensive_slide_effects.csv
 #
@@ -108,17 +105,7 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Package Management
-# ==============================================================================
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
-
-
-# ==============================================================================
-# 3. Helpers
+# 2. Helpers
 # ==============================================================================
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
@@ -154,7 +141,7 @@ extensive_effect_size_path <- function(comparison) {
 
 
 # ==============================================================================
-# 4. Data Preparation
+# 3. Data Preparation
 # ==============================================================================
 
 #' Prepare the sales estimation sample
@@ -244,7 +231,7 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
 
 
 # ==============================================================================
-# 5. Estimation
+# 4. Estimation
 # ==============================================================================
 
 #' Estimate the extensive-margin windowed articles models
@@ -292,12 +279,12 @@ preferred_models <- function(models) {
 
 
 # ==============================================================================
-# 6. Export Table
+# 5. Export Table
 # ==============================================================================
 
 #' Export one measure-stamped regression table
 #'
-#' @param models Named list of fitted models.
+#' @param models List returned by `estimate_models()`.
 #' @param comparison Validated comparison config.
 #' @param measure Salience-measure display label.
 #' @param salience_col Log article-count measure column.
@@ -405,7 +392,6 @@ export_table <- function(models, comparison, measure, salience_col) {
   )
 
   output_path <- extensive_table_path(comparison, measure)
-  ensure_output_dir(output_path)
   writeLines(table_latex, output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
@@ -418,19 +404,6 @@ export_table <- function(models, comparison, measure, salience_col) {
 #' @param effect_inputs Model-level statistics from the effect-size export.
 #' @return One row per market, fixed-effect specification, measure, and effect.
 summarise_slide_effects <- function(effect_inputs) {
-  required_columns <- c(
-    "market", "fixed_effects", "measure", "term", "estimate", "std_error",
-    "p_value", "salience_iqr", "salience_sd", "effect_sample_n"
-  )
-  missing_columns <- setdiff(required_columns, names(effect_inputs))
-  if (length(missing_columns) > 0L) {
-    stop(
-      "Missing slide-effect input columns: ",
-      paste(missing_columns, collapse = ", "),
-      call. = FALSE
-    )
-  }
-
   rows <- list()
   row_id <- 0L
 
@@ -478,13 +451,6 @@ summarise_slide_effects <- function(effect_inputs) {
   dplyr::bind_rows(rows)
 }
 
-significance_stars <- function(p_value) {
-  if (p_value < 0.01) return("***")
-  if (p_value < 0.05) return("**")
-  if (p_value < 0.1) return("*")
-  ""
-}
-
 format_slide_number <- function(value, digits) {
   rounded <- round(value, digits)
   if (abs(rounded) < 0.5 * 10^(-digits)) rounded <- 0
@@ -505,13 +471,6 @@ slide_effect_cells <- function(
         .data$measure == .env$measure,
         .data$effect == .env$effect
       )
-      if (nrow(row) != 1L) {
-        stop(
-          "Expected one slide-effect row for ",
-          paste(market, fixed_effects, measure, effect, sep = "/"),
-          call. = FALSE
-        )
-      }
 
       coefficient_row <- effect == "interaction"
       value_column <- if (coefficient_row) {
@@ -546,16 +505,6 @@ slide_table_row <- function(label, cells) {
 #' @param effect_path Destination for the underlying transformed effects.
 #' @return Output path, invisibly.
 export_slide_table <- function(effects, measure_order, table_path, effect_path) {
-  if (
-    length(measure_order) != 4L || anyDuplicated(measure_order) ||
-      !setequal(unique(effects$measure), measure_order)
-  ) {
-    stop(
-      "`measure_order` must contain each of the table's four measures once.",
-      call. = FALSE
-    )
-  }
-
   label_row <- function(label) {
     slide_table_row(label, rep("", 8L))
   }
@@ -645,8 +594,6 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
     "\\end{table}"
   )
 
-  ensure_output_dir(table_path)
-  ensure_output_dir(effect_path)
   writeLines(table_latex, table_path)
   utils::write.csv(
     effects,
@@ -663,7 +610,7 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
 
 
 # ==============================================================================
-# 7. Per-Window Workflow
+# 6. Per-Window Workflow
 # ==============================================================================
 run_for_comparison <- function(
     comparison, articles, sales, rentals, sales_lookup, rental_lookup) {
@@ -704,17 +651,6 @@ run_for_comparison <- function(
       far_max = comparison$far_max
     )
   )
-  if (comparison$comparison_id == CONFIG$slide_comparison_id) {
-    utils::write.csv(
-      effect_sizes,
-      file.path(
-        CONFIG$output_dir,
-        "did_articles_windowed_prior_extensive_effect_sizes.csv"
-      ),
-      row.names = FALSE,
-      na = ""
-    )
-  }
 
   if (comparison$comparison_id == CONFIG$slide_comparison_id) {
     slide_effects <- summarise_slide_effects(effect_sizes)
@@ -734,11 +670,9 @@ run_for_comparison <- function(
 
 
 # ==============================================================================
-# 8. Main Workflow
+# 7. Main Workflow
 # ==============================================================================
 main <- function() {
-  initialise_environment()
-
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
   articles <- load_quarterly_articles_data(

@@ -538,6 +538,23 @@ derive_site_group_prefix_missing_flags <- function(crosswalk, base_year,
   prefixes
 }
 
+#' Read the Site Groups covered by the standard reporting-gap exclusion.
+#'
+#' @param path Path to `site_group_crosswalk.parquet`.
+#' @return Integer Site Group IDs with an NA-then-absent sequence.
+load_reporting_gap_site_groups <- function(path) {
+  crosswalk <- rio::import(path, trust = TRUE)
+  derive_site_group_prefix_missing_flags(
+    crosswalk,
+    base_year = min(crosswalk$year),
+    cutoff_years = sort(unique(crosswalk$year)),
+    include_annual_return_sequence = TRUE
+  ) |>
+    dplyr::filter(.data$annual_returns_na_then_absent) |>
+    dplyr::distinct(.data$site_id) |>
+    dplyr::pull("site_id")
+}
+
 #' Derive one explicit metadata row per Site Group.
 #'
 #' Location follows the crosswalk's representative-location contract: among
