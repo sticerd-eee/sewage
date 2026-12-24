@@ -316,9 +316,7 @@ repeat_pairs <- repeat_pairs |>
     !is.na(delta_spill_count),
     !is.na(delta_spill_hrs),
     !is.na(latitude),
-    !is.na(longitude),
-    !is.na(qtr_id),
-    !is.na(lag_qtr_id)
+    !is.na(longitude)
   )
 
 # ==============================================================================
@@ -367,9 +365,7 @@ repeat_rental_pairs <- repeat_rental_pairs |>
     !is.na(delta_spill_count),
     !is.na(delta_spill_hrs),
     !is.na(latitude),
-    !is.na(longitude),
-    !is.na(qtr_id),
-    !is.na(lag_qtr_id)
+    !is.na(longitude)
   )
 
 # ==============================================================================
