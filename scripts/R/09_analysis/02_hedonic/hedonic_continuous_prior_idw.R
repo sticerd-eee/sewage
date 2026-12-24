@@ -60,18 +60,6 @@ RADII <- c(250L, 500L, 1000L)
 # Distance unit for the inverse-distance weight; an overflow at this distance has weight one.
 IDW_REFERENCE_M <- 100L
 
-# Goodness of fit map
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
-
-CONTROLS <- list(
-  sales = "property_type + old_new + duration",
-  rentals = "property_type + bedrooms + bathrooms"
-)
-
 output_dir <- here::here("output", "tables")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
@@ -146,37 +134,7 @@ build_idw_exposure <- function(pair_path, id_col, RAD) {
 
 
 # ==============================================================================
-# 3. Table Export
-# ==============================================================================
-write_hedonic_table <- function(panels, coef_labels, title, notes, file) {
-  table_latex <- modelsummary::modelsummary(
-    panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
-    coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = spec_add_rows(),
-    notes = " ",
-    title = title
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
-    label = paste0("tbl:", gsub("_", "-", file)),
-    notes = notes
-  )
-
-  writeLines(table_latex, file.path(output_dir, paste0(file, ".tex")))
-}
-
-
-# ==============================================================================
-# 4. Per-Radius Analysis
+# 3. Per-Radius Analysis
 # ==============================================================================
 run_for_radius <- function(RAD) {
 
@@ -284,28 +242,15 @@ run_for_radius <- function(RAD) {
   # Estimate Models
   # ============================================================================
 
-  # One model per main-table column, numbered across the two panels
-  estimate_panels <- function(exposure) {
-    estimate <- function(data, controls) {
-      purrr::map(
-        spec_formulas("log_price", exposure, controls),
-        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-      )
-    }
-    sales <- estimate(dat_sales_clean, CONTROLS$sales)
-    rentals <- estimate(dat_rental_clean, CONTROLS$rentals)
-    columns <- paste0("(", seq_len(2L * length(sales)), ")")
-    list(
-      "House Sales" = purrr::set_names(sales, head(columns, length(sales))),
-      "House Rentals" = purrr::set_names(rentals, tail(columns, length(rentals)))
-    )
-  }
-
   cat("Estimating spill count models...\n")
-  panels_count <- estimate_panels("spill_count_weekly_avg_idw")
+  panels_count <- estimate_panels(
+    "spill_count_weekly_avg_idw", dat_sales_clean, dat_rental_clean, lean = TRUE
+  )
 
   cat("Estimating spill hours models...\n")
-  panels_hrs <- estimate_panels("spill_hrs_weekly_avg_idw")
+  panels_hrs <- estimate_panels(
+    "spill_hrs_weekly_avg_idw", dat_sales_clean, dat_rental_clean, lean = TRUE
+  )
 
   # ============================================================================
   # Export Tables: Distance-Weighted Spill Count Weekly Average
@@ -324,12 +269,13 @@ run_for_radius <- function(RAD) {
   )
 
   file_count <- paste0("hedonic_count_continuous_prior_idw_", RAD, "m")
-  write_hedonic_table(
+  write_regression_table(
     panels_count,
-    coef_labels_count,
+    coef_map = coef_labels_count,
     title = "Effect of Sewage Spills (Count, Distance-Weighted) on Property Values",
+    label = paste0("tbl:", gsub("_", "-", file_count)),
     notes = custom_notes_count,
-    file = file_count
+    path = file.path(output_dir, paste0(file_count, ".tex"))
   )
 
   # ============================================================================
@@ -349,12 +295,13 @@ run_for_radius <- function(RAD) {
   )
 
   file_hrs <- paste0("hedonic_hrs_continuous_prior_idw_", RAD, "m")
-  write_hedonic_table(
+  write_regression_table(
     panels_hrs,
-    coef_labels_hrs,
+    coef_map = coef_labels_hrs,
     title = "Effect of Sewage Spills (Hours, Distance-Weighted) on Property Values",
+    label = paste0("tbl:", gsub("_", "-", file_hrs)),
     notes = custom_notes_hrs,
-    file = file_hrs
+    path = file.path(output_dir, paste0(file_hrs, ".tex"))
   )
 
   cat("  Wrote:", paste0(c(file_count, file_hrs), ".tex", collapse = " and "), "\n")
@@ -364,7 +311,7 @@ run_for_radius <- function(RAD) {
 
 
 # ==============================================================================
-# 5. Run for All Radii
+# 4. Run for All Radii
 # ==============================================================================
 purrr::walk(RADII, run_for_radius)
 

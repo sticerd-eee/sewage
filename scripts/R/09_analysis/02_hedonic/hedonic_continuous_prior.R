@@ -64,24 +64,12 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 # Radii (m) to run. Each radius writes its own suffixed tables.
 RADII <- c(250L, 500L, 1000L)
 
-# Goodness of fit map
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
-
 # Count tables: the main table and its two companions.
 COUNT_TABLES <- tibble::tribble(
   ~layout        , ~file_suffix    , ~title_suffix                      ,
   "main"         , ""              , ""                                 ,
   "lsoa"         , "_lsoa"         , ": LSOA Fixed Effects"             ,
   "district_year", "_district_year", ": District-by-Year Fixed Effects"
-)
-
-CONTROLS <- list(
-  sales = "property_type + old_new + duration",
-  rentals = "property_type + bedrooms + bathrooms"
 )
 
 output_dir <- here::here("output", "tables")
@@ -139,7 +127,7 @@ rentals <- rio::import(
 
 
 # ==============================================================================
-# 3. Table Export
+# 3. Table Notes
 # ==============================================================================
 hedonic_notes <- function(RAD, exposure, layout = "main") {
   n_columns <- nrow(spec_columns(layout))
@@ -148,32 +136,6 @@ hedonic_notes <- function(RAD, exposure, layout = "main") {
     if (layout != "district_year") paste0(spec_trend_note(), " "),
     spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
-}
-
-write_hedonic_table <- function(panels, layout, coef_labels, title, notes, file) {
-  table_latex <- modelsummary::modelsummary(
-    panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
-    coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = spec_add_rows(layout),
-    notes = " ",
-    title = title
-  )
-
-  table_latex <- fit_tblr_latex(
-    table_latex,
-    label = paste0("tbl:", gsub("_", "-", file)),
-    notes = notes
-  )
-
-  writeLines(table_latex, file.path(output_dir, paste0(file, ".tex")))
 }
 
 
@@ -266,31 +228,18 @@ run_for_radius <- function(RAD) {
   # Estimate Models
   # ============================================================================
 
-  # One model per column of `layout`, numbered across the two panels
-  estimate_panels <- function(exposure, layout = "main") {
-    estimate <- function(data, controls) {
-      purrr::map(
-        spec_formulas("log_price", exposure, controls, layout),
-        \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-      )
-    }
-    sales <- estimate(dat_sales_clean, CONTROLS$sales)
-    rentals <- estimate(dat_rental_clean, CONTROLS$rentals)
-    columns <- paste0("(", seq_len(2L * length(sales)), ")")
-    list(
-      "House Sales" = purrr::set_names(sales, head(columns, length(sales))),
-      "House Rentals" = purrr::set_names(rentals, tail(columns, length(rentals)))
-    )
-  }
-
   cat("Estimating spill count models...\n")
   panels_count <- purrr::map(
     purrr::set_names(COUNT_TABLES$layout),
-    \(layout) estimate_panels("spill_count_weekly_avg", layout)
+    \(layout) estimate_panels(
+      "spill_count_weekly_avg", dat_sales_clean, dat_rental_clean, layout, lean = TRUE
+    )
   )
 
   cat("Estimating spill hours models...\n")
-  panels_hrs <- estimate_panels("spill_hrs_weekly_avg")
+  panels_hrs <- estimate_panels(
+    "spill_hrs_weekly_avg", dat_sales_clean, dat_rental_clean, lean = TRUE
+  )
 
   # ============================================================================
   # Export Tables: Spill Count Weekly Average
@@ -303,18 +252,19 @@ run_for_radius <- function(RAD) {
 
   purrr::pwalk(
     list(COUNT_TABLES$layout, COUNT_TABLES$title_suffix, files_count),
-    \(layout, title_suffix, file) write_hedonic_table(
+    \(layout, title_suffix, file) write_regression_table(
       panels_count[[layout]],
-      layout,
-      coef_labels = c(
+      coef_map = c(
         "(Intercept)" = "Constant",
         "spill_count_weekly_avg" = "Spills per week (avg.)"
       ),
       title = paste0("Effect of Sewage Spills (Count) on Property Values", title_suffix),
+      label = paste0("tbl:", gsub("_", "-", file)),
       notes = hedonic_notes(
         RAD, "the average number of spill events per week (12/24 count)", layout
       ),
-      file = file
+      path = file.path(output_dir, paste0(file, ".tex")),
+      add_rows = spec_add_rows(layout)
     )
   )
 
@@ -325,16 +275,16 @@ run_for_radius <- function(RAD) {
 
   file_hrs <- paste0("hedonic_hrs_continuous_prior_", RAD, "m")
 
-  write_hedonic_table(
+  write_regression_table(
     panels_hrs,
-    "main",
-    coef_labels = c(
+    coef_map = c(
       "(Intercept)" = "Constant",
       "spill_hrs_weekly_avg" = "Spill hours per week (avg.)"
     ),
     title = "Effect of Sewage Spills (Hours) on Property Values",
+    label = paste0("tbl:", gsub("_", "-", file_hrs)),
     notes = hedonic_notes(RAD, "the average total number of spill hours per week"),
-    file = file_hrs
+    path = file.path(output_dir, paste0(file_hrs, ".tex"))
   )
 
   cat("  Wrote:", paste0(c(files_count, file_hrs), ".tex", collapse = ", "), "\n")

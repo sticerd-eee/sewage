@@ -37,7 +37,6 @@ REQUIRED_PACKAGES <- c(
   "forcats",
   "here",
   "modelsummary",
-  "purrr",
   "rio",
   "tibble"
 )
@@ -210,28 +209,15 @@ cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 # 5. Estimate Models
 # ==============================================================================
 
-# One model per main-table column, numbered across the two panels
-estimate_panels <- function(exposure) {
-  estimate <- function(data, controls) {
-    purrr::map(
-      spec_formulas("log_price", exposure, controls),
-      \(formula) fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-    )
-  }
-  sales <- estimate(dat_sales_clean, "property_type + old_new + duration")
-  rentals <- estimate(dat_rental_clean, "property_type + bedrooms + bathrooms")
-  columns <- paste0("(", seq_len(2L * length(sales)), ")")
-  list(
-    "House Sales" = purrr::set_names(sales, head(columns, length(sales))),
-    "House Rentals" = purrr::set_names(rentals, tail(columns, length(rentals)))
-  )
-}
-
 cat("Estimating spill count models...\n")
-panels_count <- estimate_panels("spill_count_weekly_avg")
+panels_count <- estimate_panels(
+  "spill_count_weekly_avg", dat_sales_clean, dat_rental_clean, lean = TRUE
+)
 
 cat("Estimating spill hours models...\n")
-panels_hrs <- estimate_panels("spill_hrs_weekly_avg")
+panels_hrs <- estimate_panels(
+  "spill_hrs_weekly_avg", dat_sales_clean, dat_rental_clean, lean = TRUE
+)
 
 
 # ==============================================================================
@@ -245,43 +231,20 @@ coef_labels_count <- c(
   "spill_count_weekly_avg" = "Spills per week (avg.)"
 )
 
-# Goodness of fit map
-gof_map <- tibble::tribble(
-  ~raw           , ~clean          , ~fmt ,
-  "nobs"         , "Observations"  ,    0 ,
-  "adj.r.squared", "Adj. R-squared",    3
-)
-
 # Notes
 custom_notes_count <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
 # Export table
-table_latex_count <- modelsummary::modelsummary(
+write_regression_table(
   panels_count,
-  shape = "cbind",
-  output = "latex",
-  escape = FALSE,
-  estimate = "{estimate}{stars}",
-  statistic = "({std.error})",
-  stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-  fmt = fmt_table,
   coef_map = coef_labels_count,
-  gof_map = gof_map,
-  add_rows = spec_add_rows(),
-  notes = " ",
-  title = "Effect of Sewage Spills (Count) on Property Values: Full Period"
-)
-
-table_latex_count <- fit_tblr_latex(
-  table_latex_count,
+  title = "Effect of Sewage Spills (Count) on Property Values: Full Period",
   label = "tbl:hedonic-count-continuous-full",
-  notes = custom_notes_count
+  notes = custom_notes_count,
+  path = file.path(output_dir, "hedonic_count_continuous_full.tex")
 )
-
-output_path_count <- file.path(output_dir, "hedonic_count_continuous_full.tex")
-writeLines(table_latex_count, output_path_count)
 
 
 # ==============================================================================
@@ -301,30 +264,14 @@ custom_notes_hrs <- paste0(
 )
 
 # Export table
-table_latex_hrs <- modelsummary::modelsummary(
+write_regression_table(
   panels_hrs,
-  shape = "cbind",
-  output = "latex",
-  escape = FALSE,
-  estimate = "{estimate}{stars}",
-  statistic = "({std.error})",
-  stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-  fmt = fmt_table,
   coef_map = coef_labels_hrs,
-  gof_map = gof_map,
-  add_rows = spec_add_rows(),
-  notes = " ",
-  title = "Effect of Sewage Spills (Hours) on Property Values: Full Period"
-)
-
-table_latex_hrs <- fit_tblr_latex(
-  table_latex_hrs,
+  title = "Effect of Sewage Spills (Hours) on Property Values: Full Period",
   label = "tbl:hedonic-hrs-continuous-full",
-  notes = custom_notes_hrs
+  notes = custom_notes_hrs,
+  path = file.path(output_dir, "hedonic_hrs_continuous_full.tex")
 )
-
-output_path_hrs <- file.path(output_dir, "hedonic_hrs_continuous_full.tex")
-writeLines(table_latex_hrs, output_path_hrs)
 
 
 # ==============================================================================

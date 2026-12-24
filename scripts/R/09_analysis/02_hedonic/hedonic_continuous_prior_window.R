@@ -55,24 +55,39 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
-  rentals_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
-  ),
-  exposure_paths = c(
-    sale = here::here(
-      "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
-    ),
-    rental = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
-    )
-  ),
-  controls = c(
-    sale = "property_type + old_new + duration",
-    rental = "property_type + bedrooms + bathrooms"
-  ),
   file_stem = "hedonic_count_continuous_prior_12m",
   output_dir = here::here("output", "tables")
+)
+
+MARKETS <- list(
+  sale = list(
+    id = "house_id",
+    price = "price",
+    properties = here::here("data", "processed", "house_price.parquet"),
+    exposure = here::here(
+      "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
+    ),
+    required = c("property_type", "old_new", "duration"),
+    factors = c("property_type", "old_new", "duration"),
+    dropped = c(
+      "date_of_transfer", "quality", "paon", "saon", "street", "locality",
+      "town_city", "district", "county", "ppd_category", "record_status"
+    )
+  ),
+  rental = list(
+    id = "rental_id",
+    price = "listing_price",
+    properties = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    exposure = here::here(
+      "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
+    ),
+    required = c("property_type", "bedrooms", "bathrooms"),
+    factors = "property_type",
+    dropped = c(
+      "postcode", "listing_created", "latest_to_rent", "rented", "rented_est",
+      "address_line_01", "address_line_02", "address_line_03"
+    )
+  )
 )
 
 
@@ -80,75 +95,31 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-load_sales <- function() {
-  rio::import(CONFIG$sales_path, trust = TRUE) |>
-    select(
-      -date_of_transfer, -quality, -paon, -saon, -street, -locality,
-      -town_city, -district, -county, -ppd_category, -record_status
-    ) |>
-    mutate(
-      property_type = forcats::as_factor(property_type),
-      old_new = forcats::as_factor(old_new),
-      duration = forcats::as_factor(duration)
-    )
-}
-
-load_rentals <- function() {
-  rio::import(CONFIG$rentals_path, trust = TRUE) |>
-    select(
-      -postcode, -listing_created, -latest_to_rent, -rented, -rented_est,
-      -address_line_01, -address_line_02, -address_line_03
-    ) |>
-    mutate(property_type = forcats::as_factor(property_type))
+load_properties <- function(market) {
+  rio::import(market$properties, trust = TRUE) |>
+    select(-all_of(market$dropped)) |>
+    mutate(across(all_of(market$factors), forcats::as_factor))
 }
 
 load_market_sample <- function(market, radius_m, properties) {
-  exposure <- arrow::open_dataset(CONFIG$exposure_paths[[market]]) |>
+  observed <- c(
+    "spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", market$required
+  )
+
+  arrow::open_dataset(market$exposure) |>
     filter(radius == radius_m) |>
     filter(n_spill_sites > 0) |>
-    collect()
-
-  if (market == "sale") {
-    exposure |>
-      select(-any_of("price")) |>
-      inner_join(properties, by = "house_id") |>
-      mutate(log_price = log(price)) |>
-      filter(
-        !is.na(spill_count_weekly_avg),
-        !is.na(spill_hrs_weekly_avg),
-        !is.na(lsoa),
-        !is.na(property_type),
-        !is.na(old_new),
-        !is.na(duration)
-      ) |>
-      add_district_year() |>
-      filter(year >= 2022L) |>
-      mutate(
-        trend = year + (quarter - 1) / 4,
-        property_type = forcats::fct_drop(property_type),
-        old_new = forcats::fct_drop(old_new),
-        duration = forcats::fct_drop(duration)
-      )
-  } else {
-    exposure |>
-      select(-any_of("listing_price")) |>
-      inner_join(properties, by = "rental_id") |>
-      mutate(log_price = log(listing_price)) |>
-      filter(
-        !is.na(spill_count_weekly_avg),
-        !is.na(spill_hrs_weekly_avg),
-        !is.na(lsoa),
-        !is.na(property_type),
-        !is.na(bedrooms),
-        !is.na(bathrooms)
-      ) |>
-      add_district_year() |>
-      filter(year >= 2022L) |>
-      mutate(
-        trend = year + (quarter - 1) / 4,
-        property_type = forcats::fct_drop(property_type)
-      )
-  }
+    collect() |>
+    select(-any_of(market$price)) |>
+    inner_join(properties, by = market$id) |>
+    mutate(log_price = log(.data[[market$price]])) |>
+    filter(if_all(all_of(observed), ~ !is.na(.x))) |>
+    add_district_year() |>
+    filter(year >= 2022L) |>
+    mutate(
+      trend = year + (quarter - 1) / 4,
+      across(all_of(market$factors), forcats::fct_drop)
+    )
 }
 
 
@@ -156,21 +127,15 @@ load_market_sample <- function(market, radius_m, properties) {
 # 3. Estimation
 # ==============================================================================
 
-estimate_columns <- function(data, market) {
-  formulas <- spec_formulas(
-    "log_price", "spill_count_weekly_avg", CONFIG$controls[[market]]
-  )
-  purrr::map(formulas, function(formula) {
-    fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-  })
-}
-
 estimate_table <- function(radius, properties) {
-  purrr::imap(properties, function(market_properties, market) {
-    data <- load_market_sample(market, radius, market_properties)
-    cat(sprintf("  %s: %s observations\n", market, format(nrow(data), big.mark = ",")))
-    estimate_columns(data, market)
+  samples <- purrr::imap(MARKETS, function(market, name) {
+    data <- load_market_sample(market, radius, properties[[name]])
+    cat(sprintf("  %s: %s observations\n", name, format(nrow(data), big.mark = ",")))
+    data
   })
+  estimate_panels(
+    "spill_count_weekly_avg", samples$sale, samples$rental, lean = TRUE
+  )
 }
 
 
@@ -184,42 +149,21 @@ table_note <- function(radius) {
   )
 }
 
-write_hedonic_table <- function(radius, models) {
-  n <- length(models$sale)
-  sales_models <- stats::setNames(models$sale, sprintf("(%d)", seq_len(n)))
-  rental_models <- stats::setNames(models$rental, sprintf("(%d)", n + seq_len(n)))
+write_hedonic_table <- function(radius, panels) {
   file <- paste0(CONFIG$file_stem, "_", radius, "m")
-
-  latex <- modelsummary::modelsummary(
-    list("House Sales" = sales_models, "House Rentals" = rental_models),
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
+  path <- file.path(CONFIG$output_dir, paste0(file, ".tex"))
+  dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
+  write_regression_table(
+    panels,
     coef_map = c(
       "(Intercept)" = "Constant",
       "spill_count_weekly_avg" = "Spills per week (avg.)"
     ),
-    gof_map = tibble::tribble(
-      ~raw           , ~clean          , ~fmt ,
-      "nobs"         , "Observations"  ,    0 ,
-      "adj.r.squared", "Adj. R-squared",    3
-    ),
-    add_rows = spec_add_rows(),
-    notes = " ",
-    title = "Effect of Sewage Spills (Count) on Property Values: Twelve-Month Exposure Window"
-  )
-  latex <- fit_tblr_latex(
-    latex,
+    title = "Effect of Sewage Spills (Count) on Property Values: Twelve-Month Exposure Window",
     label = paste0("tbl:", gsub("_", "-", file)),
-    notes = table_note(radius)
+    notes = table_note(radius),
+    path = path
   )
-  path <- file.path(CONFIG$output_dir, paste0(file, ".tex"))
-  dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
-  writeLines(latex, path)
   cat(sprintf("LaTeX table exported to: %s\n", path))
 }
 
@@ -229,12 +173,12 @@ write_hedonic_table <- function(radius, models) {
 # ==============================================================================
 
 main <- function() {
-  properties <- list(sale = load_sales(), rental = load_rentals())
+  properties <- purrr::map(MARKETS, load_properties)
 
   for (radius in CONFIG$radii) {
     cat("\nRadius: ", radius, "m\n", sep = "")
-    models <- estimate_table(radius, properties)
-    write_hedonic_table(radius, models)
+    panels <- estimate_table(radius, properties)
+    write_hedonic_table(radius, panels)
   }
 
   cat("\nScript completed successfully.\n")

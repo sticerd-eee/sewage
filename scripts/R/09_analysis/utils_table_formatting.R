@@ -3,7 +3,8 @@
 # ==============================================================================
 # Centralizes modelsummary precision, the tabularray post-processing, the
 # hand-written table cells, the spatial standard errors, the public-attention
-# time effects, and the main-table columns used by the analysis scripts.
+# time effects, the main-table columns, and the estimation and export of the
+# sales and rental tables used by the analysis scripts.
 
 fmt_table <- modelsummary::fmt_decimal(3)
 
@@ -282,4 +283,74 @@ near_trend_note <- function() {
     "All regressions include the interaction of Near bin with this trend.",
     "The trend is zero in 2021 Q1."
   )
+}
+
+# ------------------------------------------------------------------------------
+# Sales and Rental Tables
+# ------------------------------------------------------------------------------
+# Tables with one panel per market, House Sales then House Rentals, and one model
+# per main-table column, numbered across the two panels.
+
+PROPERTY_CONTROLS <- c(
+  sales = "property_type + old_new + duration",
+  rentals = "property_type + bedrooms + bathrooms"
+)
+
+# Models of log price on `rhs` for each column of `layout`. `columns` indexes the
+# columns to estimate. `lean = TRUE` saves memory but drops what fixest_data() and
+# other methods need from a fitted model.
+estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main",
+                            year_trend = FALSE, columns = TRUE,
+                            controls = PROPERTY_CONTROLS, lean = FALSE) {
+  sales <- lapply(
+    spec_formulas("log_price", rhs, controls[["sales"]], layout, year_trend)[columns],
+    function(formula) {
+      fixest::feols(formula, data = dat_sales, vcov = spatial_vcov(), lean = lean)
+    }
+  )
+  rentals <- lapply(
+    spec_formulas("log_price", rhs, controls[["rentals"]], layout, year_trend)[columns],
+    function(formula) {
+      fixest::feols(formula, data = dat_rentals, vcov = spatial_vcov(), lean = lean)
+    }
+  )
+  n_columns <- length(sales)
+  list(
+    "House Sales" = stats::setNames(sales, paste0("(", seq_len(n_columns), ")")),
+    "House Rentals" = stats::setNames(
+      rentals, paste0("(", n_columns + seq_len(n_columns), ")")
+    )
+  )
+}
+
+# Writes the panels to `path` as one LaTeX table. `notes` and the arguments in
+# `...` go to fit_tblr_latex(), and `postprocess` is applied to the final LaTeX
+# string.
+write_regression_table <- function(panels, coef_map, title, label, notes, path,
+                                   add_rows = spec_add_rows(),
+                                   gof_map = tibble::tribble(
+                                     ~raw           , ~clean          , ~fmt ,
+                                     "nobs"         , "Observations"  ,    0 ,
+                                     "adj.r.squared", "Adj. R-squared",    3
+                                   ),
+                                   postprocess = identity,
+                                   ...) {
+  latex <- modelsummary::modelsummary(
+    panels,
+    shape = "cbind",
+    output = "latex",
+    escape = FALSE,
+    estimate = "{estimate}{stars}",
+    statistic = "({std.error})",
+    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
+    fmt = fmt_table,
+    coef_map = coef_map,
+    gof_map = gof_map,
+    add_rows = add_rows,
+    notes = " ",
+    title = title
+  )
+  latex <- fit_tblr_latex(latex, label = label, notes = notes, ...)
+  writeLines(postprocess(latex), path)
+  invisible(path)
 }
