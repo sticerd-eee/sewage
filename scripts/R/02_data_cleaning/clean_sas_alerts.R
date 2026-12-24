@@ -2,14 +2,13 @@
 # Surfers Against Sewage (SAS) Alerts: Cleaning and Notification Reconstruction
 # ==============================================================================
 #
-# Purpose: Clean the SAS spill records and reconstruct which spills triggered a
-#          push notification. Validate against the notifications SAS sent and
-#          its annual counts.
-#          Build the national monthly series used to measure public attention.
+# Purpose: Clean the Surfers Against Sewage (SAS) spill records and work out
+#          which spills triggered a push notification in its Safer Seas and
+#          Rivers Service (SSRS) app, and how many went out each month.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-02
-# Date Modified: 2026-12-07
+# Date Modified: 2026-12-24
 #
 # Inputs:
 #   - data/raw/sas/spilldata.csv
@@ -22,6 +21,7 @@
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_spills.parquet
 #   - data/processed/sas/sas_notifications.parquet
+#   - data/processed/sas/sas_notifications_codebook.parquet
 #   - data/processed/sas/sas_notifications_sent.parquet
 #   - data/processed/sas/sas_location_year.parquet
 #   - data/processed/sas/sas_national_monthly.parquet
@@ -30,13 +30,7 @@
 #   - output/tables/sas_validation_input_annual.csv
 #   - output/log/clean_sas_alerts.log
 #
-# Source:
-#   - Surfers Against Sewage, Safer Seas & Rivers Service (SSRS) extracts
-#
 # ==============================================================================
-
-# Setup
-############################################################
 
 if (!requireNamespace("here", quietly = TRUE)) {
   stop(
@@ -82,22 +76,25 @@ CONFIG <- list(
   processed_dir = here::here("data", "processed", "sas"),
   tables_dir = here::here("output", "tables"),
   base_year = 2021L,
-  # SAS keeps an alert live 48h after a discharge ends (Data HQ)
+  # SAS keeps an alert live for 48 hours after a discharge ends (SAS Data HQ)
   alert_live_hours = 48,
   # Southern Water alerts come from a tidal model, not from discharge times. The
   # 24h window is inferred from its sent alerts: no gap is below 24h, and the
-  # rule reproduces the number sent.
+  # rule closely reproduces the number sent.
   last_notification_hours_by_company = c("Southern Water" = 24),
+  # The codebook counts 48 hours from the last alert sent. Applied to every
+  # location and saved as a robustness series
+  codebook_window_hours = 48,
   # Yorkshire Water alerts only on discharges over 5 minutes (Data HQ). Wessex
   # Water also has thresholds, but they are not published.
   min_duration_minutes_by_company = c("Yorkshire Water" = 5),
-  # End times beyond this date are SAS sentinels (codebook: year 2424)
+  # SAS codes one unknown end time as year 2424 (codebook)
   end_time_cap = as.POSIXct("2100-01-01", tz = "UTC"),
+  # Recorded durations over 30 days mostly contain other spills at the same
+  # location and would silence it for months, so their end is treated as unknown
+  max_duration_hours = 720,
   match_tolerance_hours = 12,
-  # Log company-months with many reconstructed but almost no sent notifications
-  unsent_min_reconstructed = 20L,
-  unsent_max_sent = 5L,
-  # notifications_sent coverage starts here (codebook)
+  # First day of the sent log (codebook)
   sent_start = as.POSIXct("2024-09-24 00:00", tz = "UTC"),
   scopes = list(
     england = "England",
@@ -138,9 +135,9 @@ SENT_NAME_CROSSWALK <- c(
   "weston super mare" = "Weston Main",
   "gt yarmouth pier" = "Great Yarmouth Pier",
   "river fowey at lostwithiel" = "Lostwithiel River Fowey",
-  # Both "West Bay" rows come from Wessex Water, i.e. West Bay in Dorset
+  # Told apart by company: Wessex Water (Dorset) and Southern Water (Westgate)
   "west bay" = "West Bay (West)",
-  "west bay east" = "East Beach at West Bay"
+  "west bay east" = "West Bay (Westgate)"
 )
 
 
@@ -181,13 +178,18 @@ to_month_id <- function(time) {
   (year - CONFIG$base_year) * 12L + month
 }
 
+
+# Notification Rules
+############################################################
+
 # Both notification rules are recursive, so they cannot be written with lag().
 # Worked examples: scripts/R/testing/test_sas_notification_rules.R
 
 #' Flag spills that notify under the time-since-last-notification rule
 #'
 #' A spill notifies if at least `window_hours` have passed since the last
-#' notification (not the last spill). Used for Southern Water.
+#' notification (not the last spill). Used for Southern Water and for the
+#' codebook series.
 #'
 #' @param time Numeric event times in seconds, sorted ascending, one location
 #' @param window_hours Suppression window in hours
@@ -216,7 +218,6 @@ flag_notifications <- function(time, window_hours) {
 #' @return Logical vector, TRUE where a notification is sent
 flag_notifications_end_based <- function(start, end,
                                          window_hours = CONFIG$alert_live_hours) {
-  stopifnot(!anyNA(start), !anyNA(end), !is.unsorted(start), all(end >= start))
   window_sec <- window_hours * 3600
   sent <- logical(length(start))
   live_until <- -Inf
@@ -232,8 +233,8 @@ flag_notifications_end_based <- function(start, end,
 
 #' Apply the end-based rule to the eligible spills of one location
 #'
-#' Spills below a company's duration threshold never reach SAS as alerts, so
-#' they neither notify nor keep an alert live.
+#' Spills below a company's duration threshold trigger no alert, so they neither
+#' notify nor keep an alert live.
 #'
 #' @param start,end POSIXct spill start and end, sorted by start
 #' @param eligible Logical, TRUE for spills that pass the duration threshold
@@ -292,8 +293,7 @@ load_spills <- function(register) {
   )
   logger::log_info("spilldata rows as received: {nrow(raw)}")
 
-  # Exact duplicates on every field (codebook): drop so they cannot count as
-  # separate spills
+  # Exact duplicates on every field would count as separate spills
   spills <- distinct(raw)
   logger::log_info("Dropped {nrow(raw) - nrow(spills)} exact duplicate rows")
 
@@ -302,7 +302,6 @@ load_spills <- function(register) {
   spills <- spills |>
     mutate(
       spill_start = as.POSIXct(spilldate, tz = "UTC", format = "%Y-%m-%d %H:%M"),
-      strdate_gap_hours = (as.numeric(strdate) - as.numeric(spill_start)) / 3600,
       location_key = normalise_location_name(bathing_water),
       water_company = trimws(water_company),
       month_id = to_month_id(spill_start),
@@ -310,38 +309,27 @@ load_spills <- function(register) {
     )
   stopifnot(!anyNA(spills$spill_start))
 
-  logger::log_info(
-    "spilldate vs strdate: {round(100 * mean(spills$strdate_gap_hours != 0), 1)}% differ, ",
-    "{sum(abs(spills$strdate_gap_hours) > 1)} rows by more than 1 hour"
-  )
-
-  # Not every spill has an end time, but the notification rule needs one.
-  # These spills are kept and assumed to end when they start (short spill, see
-  # reconstruct_notifications()).
   spills <- spills |>
     mutate(
-      spill_end = suppressWarnings(
-        as.POSIXct(spillenddate, tz = "UTC", format = "%Y-%m-%d %H:%M")
-      ),
-      strend_time = suppressWarnings(as.numeric(strend)),
-      strend_time = if_else(strend_time > 0, strend_time, NA_real_),
-      strend_gap_hours = (strend_time - as.numeric(spill_end)) / 3600,
+      spill_end = as.POSIXct(spillenddate, tz = "UTC", format = "%Y-%m-%d %H:%M"),
+      strend_time = na_if(as.numeric(strend), 0),
       # SAS gives the end twice, as text and as Unix time: use Unix if no text
       spill_end = coalesce(spill_end, as.POSIXct(strend_time, tz = "UTC")),
-      # SAS codes one unknown end as year 2424
       spill_end = if_else(spill_end > CONFIG$end_time_cap,
                           as.POSIXct(NA, tz = "UTC"), spill_end),
-      # End before start: set to the start
       negative_duration = !is.na(spill_end) & spill_end < spill_start,
       spill_end = if_else(negative_duration, spill_start, spill_end),
-      duration_hours = as.numeric(difftime(spill_end, spill_start, units = "hours"))
+      duration_hours = as.numeric(difftime(spill_end, spill_start, units = "hours")),
+      implausible_end = !is.na(duration_hours) &
+        duration_hours > CONFIG$max_duration_hours,
+      spill_end = if_else(implausible_end, as.POSIXct(NA, tz = "UTC"), spill_end),
+      duration_hours = if_else(implausible_end, NA_real_, duration_hours)
     )
   logger::log_info(
     "Spill end times: {sum(is.na(spills$spill_end))} missing ",
     "({round(100 * mean(is.na(spills$spill_end)), 1)}%), ",
     "{sum(spills$negative_duration)} negative durations set to zero, ",
-    "spillenddate vs strend: {sum(spills$strend_gap_hours == 0, na.rm = TRUE)} agree, ",
-    "{sum(spills$strend_gap_hours != 0, na.rm = TRUE)} differ"
+    "{sum(spills$implausible_end)} ends over {CONFIG$max_duration_hours}h set to missing"
   )
 
   spills <- spills |>
@@ -356,8 +344,7 @@ load_spills <- function(register) {
   spills |>
     select(
       location_key, location_name, country, water_company,
-      spill_start, spill_end, duration_hours, spilldate, spillenddate,
-      strdate_gap_hours, month_id, year
+      spill_start, spill_end, duration_hours, month_id, year
     )
 }
 
@@ -409,16 +396,11 @@ load_annual_summary <- function(register) {
     )
   stopifnot(!anyDuplicated(annual[c("sas_location_id", "year")]))
 
-  unnamed <- annual |> filter(is.na(location_key))
-  logger::log_warn(
-    "Annual summary rows with no location name: {nrow(unnamed)} ",
-    "({sum(unnamed$spills_annual, na.rm = TRUE)} spills, not matched to the register)"
-  )
-
   logger::log_info(
     "Annual summary: {nrow(annual)} location-years, ",
     "{n_distinct(annual$sas_location_id)} locations, ",
-    "{sum(is.na(annual$country))} rows unmatched to register"
+    "{sum(is.na(annual$country))} rows unmatched to register ",
+    "({sum(is.na(annual$location_key))} without a location name)"
   )
   annual
 }
@@ -429,11 +411,13 @@ load_annual_summary <- function(register) {
 
 #' Reconstruct which spills triggered a subscriber notification
 #' @param spills Output of load_spills()
-#' @return spills with logical columns `eligible` (spill passes the company's
-#'   duration threshold) and `notified` (spill triggers a notification)
+#' @return spills with `location_company` (company reporting most spills at the
+#'   location), `eligible` (spill passes the company's duration threshold),
+#'   `notified` (spill triggers a notification), and `notified_codebook` (the
+#'   same under the codebook rule, which has no duration threshold)
 reconstruct_notifications <- function(spills) {
-  # An alert belongs to a location, so each location follows one rule. Six
-  # locations have spills from two companies: use the one with most spills.
+  # An alert belongs to a location, so each location follows the rule of the
+  # company with most spills there.
   location_company <- spills |>
     count(location_key, water_company) |>
     arrange(location_key, desc(n), water_company) |>
@@ -446,8 +430,7 @@ reconstruct_notifications <- function(spills) {
       min_duration_hours = coalesce(
         unname(CONFIG$min_duration_minutes_by_company[location_company]), 0
       ) / 60,
-      # Spills below the company's duration threshold are ineligible. Spills of
-      # unknown or zero duration (end = start) are kept.
+      # Spills of unknown or zero duration (end = start) stay eligible
       eligible = is.na(duration_hours) | duration_hours == 0 |
         duration_hours >= min_duration_hours,
       # Unknown end: assume the spill ends when it starts (live 48h from start)
@@ -464,7 +447,10 @@ reconstruct_notifications <- function(spills) {
         )
       } else {
         flag_end_based_within_location(spill_start, live_from, eligible)
-      }
+      },
+      notified_codebook = flag_notifications(
+        as.numeric(spill_start), CONFIG$codebook_window_hours
+      )
     ) |>
     ungroup()
 
@@ -480,8 +466,8 @@ reconstruct_notifications <- function(spills) {
 #' Compare reconstructed and sent notifications over the overlap window
 #' @param spills Output of reconstruct_notifications()
 #' @param sent Output of load_sent_notifications()
-#' @return List with a monthly x company table, overall match rates and
-#'   counts and match rates by company
+#' @return List with `monthly` (counts by month and company) and `summary`
+#'   (counts and match rates, overall and by company)
 validate_against_sent <- function(spills, sent) {
   window_end <- min(max(spills$spill_start), max(sent$sent_time))
   recon <- spills |>
@@ -502,21 +488,6 @@ validate_against_sent <- function(spills, sent) {
     mutate(across(c(n_reconstructed, n_sent), ~ tidyr::replace_na(.x, 0L))) |>
     arrange(month_id, water_company)
 
-  # Company-months with many spills but almost no sent notification. Cause
-  # unknown, kept in the validation.
-  unsent <- monthly |>
-    filter(
-      n_reconstructed >= CONFIG$unsent_min_reconstructed,
-      n_sent <= CONFIG$unsent_max_sent
-    )
-  if (nrow(unsent) > 0) {
-    logger::log_warn(
-      "Company-months with >= {CONFIG$unsent_min_reconstructed} reconstructed but ",
-      "<= {CONFIG$unsent_max_sent} sent notifications: ",
-      "{paste(unsent$water_company, unsent$month_id, sep = ' m', collapse = ', ')}"
-    )
-  }
-
   # Matched if the other set has a notification at the same location within the
   # tolerance, because sent alerts lag spill starts.
   tol <- CONFIG$match_tolerance_hours * 3600
@@ -527,49 +498,29 @@ validate_against_sent <- function(spills, sent) {
       !is.null(x) && any(abs(x - t) <= tol)
     })
   }
-  match_rate <- c(
-    recall = mean(has_neighbour(sent, recon)),
-    precision = mean(has_neighbour(recon, sent))
-  )
+  recon$matched <- has_neighbour(recon, sent)
+  sent$matched <- has_neighbour(sent, recon)
+  add_total <- function(x) bind_rows(mutate(x, water_company = "All"), x)
+
+  match_summary <- full_join(
+    add_total(recon) |>
+      summarise(n_reconstructed = n(), precision = mean(matched), .by = water_company),
+    add_total(sent) |>
+      summarise(n_sent = n(), recall = mean(matched), .by = water_company),
+    by = "water_company"
+  ) |>
+    mutate(ratio = n_reconstructed / n_sent) |>
+    arrange(water_company != "All", water_company) |>
+    select(water_company, n_reconstructed, n_sent, ratio, recall, precision)
 
   logger::log_info(
     "Validation {format(CONFIG$sent_start)} to {format(window_end)}: ",
     "reconstructed {nrow(recon)} vs sent {nrow(sent)}, within +/-{CONFIG$match_tolerance_hours}h ",
-    "recall {round(100 * match_rate[['recall']], 1)}%, ",
-    "precision {round(100 * match_rate[['precision']], 1)}%"
+    "recall {round(100 * match_summary$recall[1], 1)}%, ",
+    "precision {round(100 * match_summary$precision[1], 1)}%"
   )
 
-  by_company <- monthly |>
-    group_by(water_company) |>
-    summarise(across(c(n_reconstructed, n_sent), sum), .groups = "drop") |>
-    mutate(
-      recall = purrr::map_dbl(water_company, function(co) {
-        s <- filter(sent, water_company == co)
-        if (nrow(s) == 0) NA_real_ else mean(has_neighbour(s, recon))
-      }),
-      precision = purrr::map_dbl(water_company, function(co) {
-        r <- filter(recon, water_company == co)
-        if (nrow(r) == 0) NA_real_ else mean(has_neighbour(r, sent))
-      })
-    )
-
-  list(monthly = monthly, match_rate = match_rate, by_company = by_company)
-}
-
-#' Summarise validation overall and by company in one table
-#' @param validation Output of validate_against_sent()
-#' @return Tibble with one row per company plus "All" (overall)
-summarise_validation <- function(validation) {
-  overall <- tibble(
-    water_company = "All",
-    n_reconstructed = sum(validation$by_company$n_reconstructed),
-    n_sent = sum(validation$by_company$n_sent),
-    recall = validation$match_rate[["recall"]],
-    precision = validation$match_rate[["precision"]]
-  )
-  bind_rows(overall, validation$by_company) |>
-    mutate(ratio = if_else(n_sent > 0, n_reconstructed / n_sent, NA_real_)) |>
-    select(water_company, n_reconstructed, n_sent, ratio, everything())
+  list(monthly = monthly, summary = match_summary)
 }
 
 #' Compare spill events in spilldata with SAS's annual counts
@@ -603,48 +554,26 @@ compare_input_to_annual <- function(spills, annual) {
 #' @param scope_name Label stored in the output
 #' @return Tibble with one row per month_id
 build_national_monthly <- function(spills, countries, scope_name) {
-  in_scope <- spills |> filter(country %in% countries)
-
-  # Locations enter the series the first month SAS records a spill there.
-  first_seen <- in_scope |>
-    group_by(location_key) |>
-    summarise(first_month = min(month_id))
-
-  monthly <- in_scope |>
-    group_by(month_id, year) |>
+  monthly <- spills |>
+    filter(country %in% countries) |>
     summarise(
-      spill_count = n(),
       notif_count = sum(notified),
-      n_locations_spilling = n_distinct(location_key),
-      n_locations_notified = n_distinct(location_key[notified]),
-      .groups = "drop"
+      notif_count_codebook = sum(notified_codebook),
+      .by = month_id
     )
 
   tibble(month_id = seq(min(monthly$month_id), max(monthly$month_id))) |>
-    mutate(year = CONFIG$base_year + (month_id - 1L) %/% 12L) |>
-    left_join(monthly, by = c("month_id", "year")) |>
-    mutate(across(
-      c(spill_count, notif_count, n_locations_spilling, n_locations_notified),
-      ~ tidyr::replace_na(.x, 0L)
-    )) |>
+    left_join(monthly, by = "month_id") |>
     mutate(
-      n_locations_seen = vapply(
-        month_id, function(m) sum(first_seen$first_month <= m), integer(1)
-      ),
-      notif_per_location = notif_count / n_locations_seen,
-      scope = scope_name
-    ) |>
-    arrange(month_id) |>
-    # Cumulative from Jan 2021 (month_id 1), NA before
-    mutate(
-      in_window = month_id >= 1L,
-      cumulative_notif = cumsum(if_else(in_window, notif_count, 0L)),
-      cumulative_notif = if_else(in_window, as.numeric(cumulative_notif), NA_real_),
-      # Last month of the extract is assumed partial
-      partial_month = month_id == max(month_id),
+      year = CONFIG$base_year + (month_id - 1L) %/% 12L,
+      scope = scope_name,
+      across(c(notif_count, notif_count_codebook), ~ coalesce(.x, 0L)),
+      # Cumulative from Jan 2021 (month_id 1), NA before
+      cumulative_notif = cumsum(if_else(month_id >= 1L, notif_count, 0L)),
+      cumulative_notif = if_else(month_id >= 1L, as.numeric(cumulative_notif), NA_real_),
       log_cumulative_notif = if_else(cumulative_notif > 0, log(cumulative_notif), NA_real_)
     ) |>
-    select(-in_window)
+    relocate(year, scope, .after = month_id)
 }
 
 
@@ -659,9 +588,13 @@ write_outputs <- function(register, spills, sent, annual, national,
 
   outputs <- list(
     sas_locations = register,
-    sas_spills = select(spills, -spilldate),
+    sas_spills = spills,
     sas_notifications = spills |>
       filter(notified) |>
+      select(location_key, location_name, country, water_company,
+             notif_time = spill_start, month_id, year),
+    sas_notifications_codebook = spills |>
+      filter(notified_codebook) |>
       select(location_key, location_name, country, water_company,
              notif_time = spill_start, month_id, year),
     sas_notifications_sent = sent,
@@ -679,7 +612,7 @@ write_outputs <- function(register, spills, sent, annual, national,
     file.path(CONFIG$tables_dir, "sas_validation_sent_monthly.csv")
   )
   readr::write_csv(
-    summarise_validation(validation),
+    validation$summary,
     file.path(CONFIG$tables_dir, "sas_validation.csv")
   )
   readr::write_csv(
@@ -700,7 +633,8 @@ main <- function() {
   register <- load_location_register()
   spills <- load_spills(register) |> reconstruct_notifications()
   logger::log_info(
-    "Reconstructed {sum(spills$notified)} notifications from {nrow(spills)} spill events"
+    "Reconstructed {sum(spills$notified)} notifications from {nrow(spills)} spill events ",
+    "({sum(spills$notified_codebook)} under the codebook rule)"
   )
 
   sent <- load_sent_notifications(register)
@@ -718,10 +652,7 @@ main <- function() {
   write_outputs(register, spills, sent, annual, national, validation, input_check)
   logger::log_info("Script finished at {Sys.time()}")
 
-  invisible(list(
-    spills = spills, sent = sent, annual = annual, national = national,
-    validation = validation, input_check = input_check
-  ))
+  invisible(NULL)
 }
 
 if (sys.nframe() == 0) {

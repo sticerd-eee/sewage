@@ -1,21 +1,21 @@
 # ==============================================================================
-# SSRS Location to Site Group Link (via EDM bathing-water names)
+# SSRS Location to Site Group Link
 # ==============================================================================
 #
-# Purpose: Link Site Groups to Safer Seas and Rivers Service (SSRS) locations
-#          through the bathing-water names in the Annual Return EDM, and build
-#          the SSRS location-year coverage mask.
+# Purpose: Link Site Groups to Safer Seas and Rivers Service (SSRS) locations,
+#          and record the years in which each location is on the platform.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-16
-# Date Modified: 2026-12-07
+# Date Modified: 2026-12-24
 #
 # Inputs:
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_spills.parquet
-#   - data/raw/sas/alerts_since_2019_annual_summary.xlsx
+#   - data/processed/sas/sas_location_year.parquet
 #   - data/processed/annual_return_edm.parquet
 #   - data/processed/annual_return_lookup.parquet
+#   - data/processed/unique_spill_sites.parquet
 #   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
 #
 # Outputs:
@@ -42,7 +42,6 @@ REQUIRED_PACKAGES <- c(
   "here",
   "purrr",
   "readr",
-  "readxl",
   "sf",
   "tibble",
   "tidyr"
@@ -53,6 +52,7 @@ check_required_packages(REQUIRED_PACKAGES)
 
 # Configuration
 ############################################################
+
 SAS_DIR <- here::here("data", "processed", "sas")
 
 CONFIG <- list(
@@ -63,6 +63,9 @@ CONFIG <- list(
   # A name pair is accepted only if an overflow of that bathing water and
   # company lies within this distance of the SSRS location
   plausible_m = 10000,
+  # A Site Group is linked only if one of its overflows is within this distance
+  # of the SSRS location, because a distant Site Group can list the same name
+  max_link_m = 50000,
   # Spelling variants that the exact and loose matches miss, paired by hand
   manual_pairs = tibble::tribble(
     ~bw_name,                                              ~location_name,
@@ -78,11 +81,10 @@ CONFIG <- list(
   # Input file paths
   locations_path = file.path(SAS_DIR, "sas_locations.parquet"),
   spills_path = file.path(SAS_DIR, "sas_spills.parquet"),
-  annual_summary_path = here::here(
-    "data", "raw", "sas", "alerts_since_2019_annual_summary.xlsx"
-  ),
+  location_year_path = file.path(SAS_DIR, "sas_location_year.parquet"),
   edm_path = here::here("data", "processed", "annual_return_edm.parquet"),
   lookup_path = here::here("data", "processed", "annual_return_lookup.parquet"),
+  unique_sites_path = here::here("data", "processed", "unique_spill_sites.parquet"),
   crosswalk_path = here::here(
     "data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"
   ),
@@ -96,6 +98,7 @@ CONFIG <- list(
 
 # Setup Functions
 ############################################################
+
 initialise_environment <- function() {
   invisible(lapply(c("dplyr", "tidyr"), function(pkg) {
     suppressPackageStartupMessages(library(pkg, character.only = TRUE))
@@ -106,13 +109,14 @@ initialise_environment <- function() {
 # Name Normalisation
 ############################################################
 
-#' Lower case, '&' -> 'and', drop everything but letters and digits
+# Exact match key: lower-case letters and digits, with "&" read as "and".
 norm_strict <- function(x) {
   gsub("[^a-z0-9]", "", tolower(gsub("&", " and ", x)))
 }
 
-#' Also drop generic words ("Par Sands Beach" vs "PAR SANDS"). Bracketed text is
-#' kept, because it often names a different beach ("Paignton (Preston Sands)").
+# Loose match key: also drops generic words ("Par Sands Beach" vs "PAR SANDS").
+# Bracketed text is kept, because it often names a different beach ("Paignton
+# (Preston Sands)").
 norm_loose <- function(x) {
   x <- tolower(x)
   x <- gsub("&", " and ", x)
@@ -120,17 +124,16 @@ norm_loose <- function(x) {
   gsub("[^a-z0-9]", "", x)
 }
 
-#' Compass words in a name, sorted ("Druridge Bay South" -> "south")
+# Compass words in a name, sorted ("Druridge Bay South" gives "south").
 compass_words <- function(x) {
   x <- tolower(x)
   words <- regmatches(x, gregexpr("\\b(north|south|east|west)\\b", x))
   vapply(words, function(w) paste(sort(unique(w)), collapse = ","), character(1))
 }
 
-#' Split one EDM bathing_water entry into candidate names
-#'
-#' One overflow can list several bathing waters. The full string is kept too,
-#' because some single names contain a comma ("Wharfe at Cromwheel, Ilkley").
+# Split one EDM bathing-water entry into candidate names, because one overflow
+# can list several. The full string is kept too, because some single names
+# contain a comma ("Wharfe at Cromwheel, Ilkley").
 split_bathing_water <- function(x) {
   parts <- strsplit(x, "\\s*(/|;|,|\\n|\\b(?i:and)\\b)\\s*", perl = TRUE)[[1]]
   out <- unique(trimws(c(x, parts)))
@@ -138,24 +141,16 @@ split_bathing_water <- function(x) {
 }
 
 
-# EDM Rows to Site Groups
+# Bathing-Water Names by Site Group
 ############################################################
 
-#' Annual Return EDM rows (study years) with their Site Group
-#'
-#' Maps each row's year-specific site ID to its Site Group.
-#'
-#' @return Tibble: site_id (Site Group), year, water_company, bathing_water.
+# Annual Return EDM rows in the study years with their Site Group, mapped
+# through each row's year-specific site ID.
 load_edm_site_groups <- function() {
-  builder <- new.env(parent = globalenv())
-  source(
-    here::here("scripts", "R", "03_data_enrichment", "create_unique_spill_sites.R"),
-    local = builder
-  )
   lookup <- arrow::read_parquet(CONFIG$lookup_path)
-  crosswalk <- arrow::read_parquet(CONFIG$crosswalk_path)
-  membership <- builder$build_canonical_membership(crosswalk, lookup) |>
-    select("site_id", "site_id_canonical")
+  membership <- arrow::read_parquet(
+    CONFIG$unique_sites_path, col_select = c("site_id", "site_id_canonical")
+  )
 
   year_cols <- paste0("site_id_", CONFIG$years)
   edm <- arrow::read_parquet(
@@ -164,7 +159,6 @@ load_edm_site_groups <- function() {
   ) |>
     filter(.data$year %in% CONFIG$years)
 
-  # Map each EDM row's own-year site ID to the canonical site
   canonical <- purrr::map_dfr(CONFIG$years, function(y) {
     col <- paste0("site_id_", y)
     edm |>
@@ -190,24 +184,47 @@ load_edm_site_groups <- function() {
 
   rows |>
     filter(!is.na(.data$site_id)) |>
-    # Non-breaking spaces ("St Annes ") survive trimws()
+    # trimws() keeps non-breaking spaces
     mutate(bathing_water = trimws(gsub("\u00a0", " ", .data$bathing_water, fixed = TRUE))) |>
-    select("site_id", "year", "water_company", "bathing_water")
+    mutate(
+      bw_class = case_when(
+        tolower(coalesce(.data$bathing_water, "")) %in% CONFIG$not_designated ~ "not_designated",
+        tolower(.data$bathing_water) %in% CONFIG$unknown_values ~ "unknown",
+        TRUE ~ "named"
+      )
+    ) |>
+    select("site_id", "year", "water_company", "bathing_water", "bw_class")
+}
+
+# One row per bathing-water name, Site Group, and water company.
+split_named_waters <- function(edm_rows) {
+  edm_rows |>
+    filter(.data$bw_class == "named") |>
+    distinct(.data$site_id, .data$water_company, .data$bathing_water) |>
+    mutate(bw_name = purrr::map(.data$bathing_water, split_bathing_water)) |>
+    tidyr::unnest("bw_name") |>
+    distinct(.data$bw_name, .data$site_id, .data$water_company)
+}
+
+add_site_group_coordinates <- function(named_waters) {
+  # All coordinates of each Site Group, because members can sit far apart
+  group_xy <- arrow::read_parquet(CONFIG$crosswalk_path,
+                                  col_select = c("site_id", "easting", "northing")) |>
+    filter(!is.na(.data$easting)) |>
+    distinct()
+  inner_join(named_waters, group_xy, by = "site_id", relationship = "many-to-many")
 }
 
 
 # SSRS Locations and Name Crosswalk
 ############################################################
 
-#' English SSRS locations that appear in the SAS spill extract
-#'
-#' @return Tibble with location_key, location_name, company, easting, northing.
+# English SSRS locations that appear in the SAS spill extract, with the company
+# reporting most spills at each.
 load_feed_locations <- function() {
   feed <- arrow::read_parquet(CONFIG$spills_path,
                               col_select = c("location_key", "location_company")) |>
-    count(.data$location_key, .data$location_company) |>
-    slice_max(.data$n, by = "location_key", with_ties = FALSE) |>
-    select("location_key", company = "location_company")
+    distinct(.data$location_key, company = .data$location_company)
 
   locations <- arrow::read_parquet(CONFIG$locations_path) |>
     filter(.data$country == "England") |>
@@ -221,16 +238,11 @@ load_feed_locations <- function() {
     select("location_key", "location_name", "company", "easting", "northing")
 }
 
-#' Match SSRS location names to EDM bathing-water names
-#'
-#' Exact key first, then the loose key for names without an exact match (compass
-#' words must agree), plus `CONFIG$manual_pairs`. A pair is accepted only if the
-#' company agrees and an overflow of that bathing water is within `plausible_m`,
-#' which rejects namesakes ("St Marys Bay" in Kent and Devon).
-#'
-#' @param locations Tibble from `load_feed_locations()`.
-#' @param bw_groups Tibble: bw_name, site_id, water_company, easting, northing.
-#' @return Tibble of candidate pairs with `accepted`.
+# Match SSRS location names to EDM bathing-water names: exact key first, then
+# the loose key for names without an exact match (compass words must agree),
+# then the manual pairs. A pair is accepted only if the company agrees and an
+# overflow of that bathing water is within plausible_m, which rejects namesakes
+# ("St Marys Bay" in Kent and Devon).
 match_bathing_water_names <- function(locations, bw_groups) {
   bw_names <- distinct(bw_groups, .data$bw_name) |>
     mutate(k_strict = norm_strict(.data$bw_name), k_loose = norm_loose(.data$bw_name),
@@ -249,7 +261,6 @@ match_bathing_water_names <- function(locations, bw_groups) {
     filter(.data$k_loose != "", .data$compass == .data$bw_compass,
            !.data$bw_name %in% exact$bw_name) |>
     mutate(match_type = "loose")
-  # Still subject to the company and distance check below
   manual <- CONFIG$manual_pairs |>
     filter(.data$bw_name %in% bw_names$bw_name) |>
     inner_join(ssrs, by = "location_name") |>
@@ -259,29 +270,26 @@ match_bathing_water_names <- function(locations, bw_groups) {
     select("location_key", "location_name", "company", "easting", "northing",
            "bw_name", "match_type")
 
-  # Nearest same-company Site Group of each bathing water, from the SSRS point
+  # Distance from the SSRS location to the nearest same-company overflow
   checked <- pairs |>
     inner_join(
       select(bw_groups, "bw_name", "water_company", sg_e = "easting", sg_n = "northing"),
       by = "bw_name", relationship = "many-to-many"
     ) |>
     mutate(
-      # Bristol Water only supplies water, the sewers there are Wessex Water's
+      # Bristol Water only supplies water. Wessex Water runs the sewers there
       same_company = .data$water_company ==
-        dplyr::if_else(.data$company == "Bristol Water", "Wessex Water", .data$company),
+        if_else(.data$company == "Bristol Water", "Wessex Water", .data$company),
       d = sqrt((.data$sg_e - .data$easting)^2 + (.data$sg_n - .data$northing)^2)
     ) |>
     summarise(
-      min_dist_same_company_m = suppressWarnings(min(.data$d[.data$same_company])),
+      min_dist_same_company_m = min(.data$d[.data$same_company], Inf),
       companies = paste(sort(unique(.data$water_company)), collapse = "; "),
       .by = c("location_key", "location_name", "company", "bw_name", "match_type")
     ) |>
     mutate(
-      accepted = is.finite(.data$min_dist_same_company_m) &
-        .data$min_dist_same_company_m <= CONFIG$plausible_m,
-      min_dist_same_company_m = round(dplyr::if_else(
-        is.finite(.data$min_dist_same_company_m), .data$min_dist_same_company_m, NA_real_
-      ))
+      accepted = .data$min_dist_same_company_m <= CONFIG$plausible_m,
+      min_dist_same_company_m = round(na_if(.data$min_dist_same_company_m, Inf))
     )
 
   unmatched <- locations |>
@@ -297,46 +305,38 @@ match_bathing_water_names <- function(locations, bw_groups) {
 # Site Group Status and Link
 ############################################################
 
-#' Classify Site Groups and list their SSRS locations
-#'
-#' Status over the 2021-2024 EDM rows, as the Ever-Observed Designated-Water
-#' Indicator (CONCEPTS.md), in this order:
-#'   linked: names a bathing water with an SSRS location
-#'   no_ssrs: names only bathing waters without an SSRS location
-#'   unknown: names none, and a row is TBC or a year has no row
-#'   not_designated: blank, "0" or "Not Applicable" in every year
-#'
-#' @return List with `link` (site_id, location_key) and `status`.
-build_site_group_link <- function(edm_rows, crosswalk_pairs) {
+# Classify Site Groups by bathing-water status and list their SSRS locations.
+# One named year is enough, as in the Ever-Observed Bathing-Water Association
+# (CONCEPTS.md). Statuses, in order:
+#   linked: names a bathing water with an SSRS location within max_link_m
+#   no_ssrs: names bathing waters, but none with an SSRS location that close
+#   unknown: names none, and a row is TBC or a year has no row
+#   not_designated: blank, "0", "no", or "not applicable" in every year
+build_site_group_link <- function(edm_rows, bw_groups, locations, crosswalk_pairs) {
   accepted <- filter(crosswalk_pairs, .data$accepted) |>
     distinct(.data$bw_name, .data$location_key)
 
-  rows <- edm_rows |>
-    mutate(
-      bw = trimws(.data$bathing_water),
-      bw_class = dplyr::case_when(
-        tolower(dplyr::coalesce(.data$bw, "")) %in% CONFIG$not_designated ~ "not_designated",
-        tolower(.data$bw) %in% CONFIG$unknown_values ~ "unknown",
-        TRUE ~ "named"
-      )
-    )
-
-  link <- rows |>
-    filter(.data$bw_class == "named") |>
-    distinct(.data$site_id, .data$bw) |>
-    mutate(bw_name = purrr::map(.data$bw, split_bathing_water)) |>
-    tidyr::unnest("bw_name") |>
+  link <- bw_groups |>
     inner_join(accepted, by = "bw_name", relationship = "many-to-many") |>
-    distinct(.data$site_id, .data$location_key)
+    inner_join(
+      select(locations, "location_key", loc_e = "easting", loc_n = "northing"),
+      by = "location_key"
+    ) |>
+    summarise(
+      min_dist_m = min(sqrt((.data$easting - .data$loc_e)^2 + (.data$northing - .data$loc_n)^2)),
+      .by = c("site_id", "location_key")
+    ) |>
+    filter(.data$min_dist_m <= CONFIG$max_link_m) |>
+    select("site_id", "location_key")
 
-  status <- rows |>
+  status <- edm_rows |>
     summarise(
       any_named = any(.data$bw_class == "named"),
       any_unknown = any(.data$bw_class == "unknown") |
-        dplyr::n_distinct(.data$year) < length(CONFIG$years),
+        n_distinct(.data$year) < length(CONFIG$years),
       .by = "site_id"
     ) |>
-    mutate(bw_status = dplyr::case_when(
+    mutate(bw_status = case_when(
       .data$site_id %in% link$site_id ~ "linked",
       .data$any_named ~ "no_ssrs",
       .data$any_unknown ~ "unknown",
@@ -344,98 +344,58 @@ build_site_group_link <- function(edm_rows, crosswalk_pairs) {
     )) |>
     select("site_id", "bw_status")
 
-  # Site Groups with no EDM row in the study years
+  # Site Groups with no EDM row in the study years are unknown
   all_groups <- arrow::read_parquet(CONFIG$crosswalk_path, col_select = "site_id") |>
     distinct()
   status <- all_groups |>
     left_join(status, by = "site_id") |>
-    mutate(bw_status = dplyr::coalesce(.data$bw_status, "unknown"))
+    mutate(bw_status = coalesce(.data$bw_status, "unknown"))
 
   stopifnot(!anyDuplicated(status$site_id), all(link$site_id %in% status$site_id))
   list(link = link, status = status)
 }
 
 
-# SSRS Coverage Mask
+# SSRS Coverage by Year
 ############################################################
 
-#' SSRS location-years on the platform
-#'
-#' Covered if the SAS annual summary has a row that year (rows exist even with
-#' zero spills) or the spill extract has a spill there. Outside coverage,
-#' notifications are unknown, not zero.
-#'
-#' @param locations Feed locations to cover (from `load_feed_locations()`).
-#' @return Tibble: location_key, year.
+# SSRS location-years on the platform. A location is covered if the SAS annual
+# summary has a row that year (rows exist even with zero spills) or the extract
+# has a spill there. Outside coverage, notifications are unknown, not zero.
 build_coverage <- function(locations) {
-  annual <- readxl::read_excel(CONFIG$annual_summary_path, sheet = "Alerts Per Location") |>
-    transmute(k = norm_strict(.data$Column1), year = as.integer(.data$year)) |>
-    distinct()
-  from_summary <- locations |>
-    transmute(.data$location_key, k = norm_strict(.data$location_name)) |>
-    inner_join(annual, by = "k", relationship = "many-to-many") |>
-    select("location_key", "year")
-
-  from_spills <- arrow::read_parquet(CONFIG$spills_path,
-                                     col_select = c("location_key", "spill_start")) |>
-    filter(.data$location_key %in% locations$location_key) |>
-    transmute(.data$location_key, year = as.integer(format(.data$spill_start, "%Y"))) |>
-    filter(!is.na(.data$year))
-
-  coverage <- bind_rows(from_summary, from_spills) |>
+  bind_rows(
+    arrow::read_parquet(CONFIG$location_year_path, col_select = c("location_key", "year")),
+    arrow::read_parquet(CONFIG$spills_path, col_select = c("location_key", "year"))
+  ) |>
+    filter(.data$location_key %in% locations$location_key, .data$year %in% CONFIG$years) |>
     distinct() |>
-    filter(.data$year >= min(CONFIG$years), .data$year <= max(CONFIG$years)) |>
     arrange(.data$location_key, .data$year)
-
-  cat(sprintf("  Feed locations found in the annual summary: %d of %d\n",
-              n_distinct(from_summary$location_key), nrow(locations)))
-  cat("  Covered feed locations by year:\n")
-  print(count(coverage, .data$year))
-  coverage
 }
 
 
 # Main Workflow
 ############################################################
+
 main <- function() {
   initialise_environment()
 
   cat("Loading EDM rows and Site Groups...\n")
   edm_rows <- load_edm_site_groups()
-
-  # All coordinates of each Site Group, because members can sit far apart
-  group_xy <- arrow::read_parquet(CONFIG$crosswalk_path,
-                                  col_select = c("site_id", "easting", "northing")) |>
-    filter(!is.na(.data$easting)) |>
-    distinct()
-  bw_groups <- edm_rows |>
-    filter(!is.na(.data$bathing_water),
-           !tolower(trimws(.data$bathing_water)) %in%
-             c(CONFIG$not_designated, CONFIG$unknown_values)) |>
-    distinct(.data$site_id, .data$water_company, .data$bathing_water) |>
-    mutate(bw_name = purrr::map(.data$bathing_water, split_bathing_water)) |>
-    tidyr::unnest("bw_name") |>
-    distinct(.data$bw_name, .data$site_id, .data$water_company) |>
-    inner_join(group_xy, by = "site_id", relationship = "many-to-many")
+  named_waters <- split_named_waters(edm_rows)
 
   cat("Matching SSRS locations to bathing-water names...\n")
   locations <- load_feed_locations()
+  bw_groups <- add_site_group_coordinates(named_waters)
   crosswalk_pairs <- match_bathing_water_names(locations, bw_groups)
-  n_linked_locations <- n_distinct(crosswalk_pairs$location_key[crosswalk_pairs$accepted])
-  cat(sprintf("  SSRS feed locations (England): %d, matched to a bathing water: %d (%.0f%%)\n",
-              nrow(locations), n_linked_locations, 100 * n_linked_locations / nrow(locations)))
-  print(count(distinct(crosswalk_pairs, .data$location_key, .data$match_type, .data$accepted),
-              .data$match_type, .data$accepted))
+  cat(sprintf("  SSRS feed locations (England): %d, matched to a bathing water: %d\n",
+              nrow(locations),
+              n_distinct(crosswalk_pairs$location_key[crosswalk_pairs$accepted])))
 
   cat("Linking Site Groups to SSRS locations...\n")
-  linked <- build_site_group_link(edm_rows, crosswalk_pairs)
-  cat("  Site Groups by bathing-water status:\n")
+  linked <- build_site_group_link(edm_rows, bw_groups, locations, crosswalk_pairs)
   print(count(linked$status, .data$bw_status))
-  cat(sprintf("  Site Group -> SSRS pairs: %d (%d Site Groups, %d SSRS locations)\n",
-              nrow(linked$link), n_distinct(linked$link$site_id),
-              n_distinct(linked$link$location_key)))
 
-  cat("Building SSRS coverage mask...\n")
+  cat("Building SSRS coverage by year...\n")
   coverage <- build_coverage(locations)
 
   dir.create(SAS_DIR, recursive = TRUE, showWarnings = FALSE)

@@ -13,10 +13,10 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 
 # time_fe_setting() refuses year_quarter while output/ is the shared folder, so
 # the year-quarter layout is checked with the setting stubbed
-load_spec_utils <- function(setting = time_fe_setting) {
+load_spec_utils <- function(time_effects = time_fe) {
   env <- new.env()
   env$build_quarterly_article_series <- build_quarterly_article_series
-  env$time_fe_setting <- setting
+  env$time_fe <- time_effects
   sys.source(file.path(news_dir, "sas_spec_utils.R"), envir = env)
   env
 }
@@ -73,7 +73,7 @@ for (window in list(NULL, 4L)) {
 
 # 3. Trend and calendar variables ----------------------------------------------
 tx <- tibble::tibble(lsoa = "Leeds 001A", month_id = 1:48, qtr_id = (1:48 - 1L) %/% 3L + 1L)
-tv <- spec$add_time_vars(tx, 48L)
+tv <- spec$add_time_vars(tx)
 stopifnot(
   identical(tv$quarter[c(1, 3, 4, 12, 13)], c(1L, 1L, 2L, 4L, 1L)),
   identical(as.character(tv$lad[1]), "Leeds"),
@@ -88,7 +88,7 @@ stopifnot(
   identical(fe_strings(spec), c("", "", "| msoa", "| lsoa", "| lsoa + lad^year",
                                 "| lsoa + quarter + lad^year"))
 )
-spec_yq <- load_spec_utils(function() "year_quarter")
-stopifnot(identical(fe_strings(spec_yq)[6], "| lsoa + yq + lad^year"))
+spec_yq <- load_spec_utils(function(...) "qtr_id")
+stopifnot(identical(fe_strings(spec_yq)[6], "| lsoa + qtr_id + lad^year"))
 
 cat("All quarterly SAS attention checks passed.\n")

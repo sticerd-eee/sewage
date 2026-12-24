@@ -2,19 +2,20 @@
 # Surfers Against Sewage (SAS) Alerts: Descriptive Statistics
 # ==============================================================================
 #
-# Purpose: Describe the SAS notifications behind the public-attention measure:
-#          sent by company and month (from 24 Sep 2024), reconstructed vs sent,
-#          the reconstructed series, and SSRS locations with their subscribers.
+# Purpose: Describe the SAS notifications behind the public-attention measure,
+#          how closely the reconstructed series tracks the notifications sent,
+#          and where app subscribers are.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-02
-# Date Modified: 2026-12-07
+# Date Modified: 2026-12-23
 #
 # Inputs:
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_notifications.parquet
 #   - data/processed/sas/sas_notifications_sent.parquet
 #   - data/processed/sas/sas_national_monthly.parquet
+#   - data/raw/shapefiles/UK_Nations/CTRY_DEC_2024_UK_BGC.shp
 #   - output/tables/sas_validation.csv
 #
 # Outputs:
@@ -23,11 +24,14 @@
 #   - output/tables/sas_validation_by_company.tex
 #   - output/tables/sas_notifications_by_year.tex
 #   - output/tables/sas_subscribers_by_country.tex
-#   - output/figures/sas_subscribers_map.pdf
 #   - output/figures/sas_sent_monthly.pdf
+#   - output/figures/sas_sent_monthly_slide.pdf
 #   - output/figures/sas_validation_monthly.pdf
+#   - output/figures/sas_validation_monthly_slide.pdf
 #   - output/figures/sas_notifications_series.pdf
-#   - output/figures/*_slide.pdf (smaller copies of each figure)
+#   - output/figures/sas_notifications_series_slide.pdf
+#   - output/figures/sas_subscribers_map.pdf
+#   - output/figures/sas_subscribers_map_slide.pdf
 #
 # ==============================================================================
 
@@ -58,13 +62,13 @@ REQUIRED_PACKAGES <- c(
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
+
 # Geographic scope of the main national series (see clean_sas_alerts.R)
 SCOPE <- "england"
 SCOPE_COUNTRIES <- "England"
-# Sent log starts 24 Sep 2024 and ends 2 Sep 2026: whole months are Oct 2024
-# (month_id 46) to Aug 2026 (month_id 68)
+# Whole months in the sent log: Oct 2024 to Aug 2026
 SENT_MONTHS <- 46:68
-SERIES_MONTHS <- 1:48  # Jan 2021 - Dec 2024, the regression period
+SERIES_MONTHS <- 1:48  # Jan 2021 - Dec 2024
 
 PATH_SAS_DIR <- here::here("data", "processed", "sas")
 PATH_NATIONS <- here::here(
@@ -84,22 +88,15 @@ SAS_COLORS <- c(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Setup
 # ==============================================================================
+
 check_required_packages(REQUIRED_PACKAGES)
 
-initialise_environment <- function() {
-  invisible(
-    lapply(
-      REQUIRED_PACKAGES,
-      function(pkg) suppressPackageStartupMessages(
-        library(pkg, character.only = TRUE)
-      )
-    )
-  )
-}
-
-initialise_environment()
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+})
 
 showtext::showtext_auto()
 showtext::showtext_opts(dpi = 300)
@@ -110,6 +107,7 @@ sysfonts::font_add_google("Libertinus Serif", "Libertinus Serif", db_cache = FAL
 # ==============================================================================
 # 3. Helper Functions
 # ==============================================================================
+
 fmt_int <- function(x) {
   ifelse(is.na(x), "--", formatC(round(as.numeric(x)), format = "d", big.mark = ","))
 }
@@ -124,8 +122,8 @@ month_date <- function(month_id) {
   ))
 }
 
-#' Wrap body rows in the project's talltblr layout, with an optional rule
-#' above the last (total) row
+# Write body rows in the project's talltblr layout, with an optional rule above
+# the total row.
 write_talltblr <- function(path, caption, label, note, colspec, header, rows,
                            total_row = FALSE) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
@@ -160,8 +158,8 @@ write_talltblr <- function(path, caption, label, note, colspec, header, rows,
   cat("Wrote: ", path, "\n", sep = "")
 }
 
-#' Save the paper figure plus a smaller `_slide` copy so text stays legible
-#' when the figure is shown on a beamer slide
+# Save the paper figure and a smaller _slide copy, whose text stays legible on a
+# beamer slide.
 save_figure <- function(plot, name, height = PLOT_HEIGHT, slide_size = c(16, 9),
                         width = PLOT_WIDTH) {
   dir.create(FIGURES_DIR, recursive = TRUE, showWarnings = FALSE)
@@ -191,6 +189,7 @@ theme_pref <- theme_minimal() +
 # ==============================================================================
 # 4. Data Loading
 # ==============================================================================
+
 cat("Loading processed SAS data...\n")
 
 sent <- arrow::read_parquet(file.path(PATH_SAS_DIR, "sas_notifications_sent.parquet")) |>
@@ -208,46 +207,35 @@ cat(sprintf("  %d sent and %d reconstructed notifications in scope\n",
 
 
 # ==============================================================================
-# 5. Table: Notifications Sent by Water Company
+# 5. Notifications Sent by Water Company
 # ==============================================================================
+
 cat("\nBuilding sent-notification table...\n")
 
 sent_window <- sent |> filter(month_id %in% SENT_MONTHS)
 
-# First month with a sent notification. Some companies start late despite
-# having spills (cause unknown).
+# Some companies start late despite having spills (cause unknown)
 first_month <- sent |>
   group_by(water_company) |>
   summarise(first_month = min(month_id), .groups = "drop")
 
-by_company <- sent_window |>
-  group_by(water_company) |>
+by_company <- bind_rows(sent_window, mutate(sent_window, water_company = "Total")) |>
   summarise(
     notifications = n(),
     locations = n_distinct(location_key),
-    .groups = "drop"
+    .by = water_company
   ) |>
   left_join(first_month, by = "water_company") |>
   mutate(
     per_location = notifications / locations,
-    share = 100 * notifications / sum(notifications)
+    share = 100 * notifications / nrow(sent_window)
   ) |>
-  arrange(desc(notifications))
+  arrange(water_company == "Total", desc(notifications))
 
-cat(sprintf("  %d companies, %d notifications sent
-",
-            nrow(by_company), sum(by_company$notifications)))
+cat(sprintf("  %d companies, %d notifications sent\n",
+            nrow(by_company) - 1L, nrow(sent_window)))
 
-total_row <- tibble(
-  water_company = "Total",
-  notifications = nrow(sent_window),
-  locations = n_distinct(sent_window$location_key),
-  first_month = NA_integer_,
-  share = 100
-) |>
-  mutate(per_location = notifications / locations)
-
-company_rows <- with(bind_rows(by_company, total_row), paste0(
+company_rows <- with(by_company, paste0(
   water_company, " & ", fmt_int(notifications), " & ", fmt_int(locations), " & ",
   fmt_dec(per_location, 1), " & ", fmt_dec(share, 1), " & ",
   ifelse(is.na(first_month), "", format(month_date(first_month), "%b %Y")), " \\\\"
@@ -276,8 +264,9 @@ write_talltblr(
 
 
 # ==============================================================================
-# 6. Figure: Notifications Sent per Month
+# 6. Notifications Sent per Month
 # ==============================================================================
+
 cat("\nCreating sent-notification figure...\n")
 
 sent_monthly <- sent_window |>
@@ -300,13 +289,13 @@ save_figure(p_sent, "sas_sent_monthly.pdf")
 
 
 # ==============================================================================
-# 7. Validation: Reconstructed vs Sent
+# 7. Validation against Sent Notifications
 # ==============================================================================
+
 cat("\nBuilding validation outputs...\n")
 
 # 7.1 Overall table (all SSRS locations in the sent log) ----------------------
 overall <- filter(validation, water_company == "All")
-stopifnot(nrow(overall) == 1L)
 
 validation_rows <- with(overall, paste0(
   fmt_int(n_reconstructed), " & ", fmt_int(n_sent), " & ", fmt_dec(ratio), " & ",
@@ -388,32 +377,27 @@ save_figure(p_val, "sas_validation_monthly.pdf", slide_size = c(12, 9))
 
 
 # ==============================================================================
-# 8. Reconstructed Series Used in the Regressions (2021-2024)
+# 8. Reconstructed Series Used in the Regressions
 # ==============================================================================
+
 cat("\nBuilding reconstructed-series outputs...\n")
 
 series <- national |>
   filter(month_id %in% SERIES_MONTHS) |>
   arrange(month_id)
 
-by_year <- series |>
-  group_by(year) |>
-  summarise(notifications = sum(notif_count), .groups = "drop") |>
-  left_join(
-    reconstructed |>
-      filter(month_id %in% SERIES_MONTHS) |>
-      group_by(year) |>
-      summarise(
-        locations = n_distinct(location_key),
-        southern_share = 100 * mean(water_company == "Southern Water"),
-        .groups = "drop"
-      ),
-    by = "year"
+by_year <- reconstructed |>
+  filter(month_id %in% SERIES_MONTHS) |>
+  summarise(
+    notifications = n(),
+    locations = n_distinct(location_key),
+    southern_share = 100 * mean(water_company == "Southern Water"),
+    .by = year
   ) |>
+  arrange(year) |>
   mutate(cumulative = cumsum(notifications))
 
-cat(sprintf("  %d-%d: %d reconstructed notifications
-",
+cat(sprintf("  %d-%d: %d reconstructed notifications\n",
             min(by_year$year), max(by_year$year), sum(by_year$notifications)))
 
 year_rows <- with(by_year, paste0(
@@ -471,40 +455,29 @@ save_figure(p_series, "sas_notifications_series.pdf", height = 14, slide_size = 
 
 
 # ==============================================================================
-# 9. SSRS Locations and Subscribers (2026 Snapshot)
+# 9. SSRS Locations and Subscribers
 # ==============================================================================
+
 cat("\nBuilding subscriber outputs...\n")
 
 locations <- arrow::read_parquet(file.path(PATH_SAS_DIR, "sas_locations.parquet"))
 
 # 9.1 Table by nation ----------------------------------------------------------
-by_country <- locations |>
-  group_by(country) |>
+by_country <- bind_rows(locations, mutate(locations, country = "Total")) |>
   summarise(
     locations = n(),
     bathing = sum(bathing_water),
     with_subs = sum(subs_2026 > 0),
     subscriptions = sum(subs_2026),
     median_subs = median(subs_2026[subs_2026 > 0]),
-    .groups = "drop"
+    .by = country
   ) |>
-  arrange(desc(subscriptions))
+  arrange(country == "Total", desc(subscriptions))
 
-cat(sprintf("  %d nations, %d locations, %d subscriptions
-",
-            nrow(by_country), sum(by_country$locations), sum(by_country$subscriptions)))
+cat(sprintf("  %d nations, %d locations, %d subscriptions\n",
+            nrow(by_country) - 1L, nrow(locations), sum(locations$subs_2026)))
 
-country_total <- locations |>
-  summarise(
-    country = "Total",
-    locations = n(),
-    bathing = sum(bathing_water),
-    with_subs = sum(subs_2026 > 0),
-    subscriptions = sum(subs_2026),
-    median_subs = median(subs_2026[subs_2026 > 0])
-  )
-
-country_rows <- with(bind_rows(by_country, country_total), paste0(
+country_rows <- with(by_country, paste0(
   country, " & ", fmt_int(locations), " & ", fmt_int(bathing), " & ",
   fmt_int(with_subs), " & ", fmt_int(subscriptions), " & ", fmt_int(median_subs),
   " \\\\"
