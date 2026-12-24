@@ -1,5 +1,5 @@
 # ==============================================================================
-# Cross-Sectional Regression Analysis: Spill Count and Hours
+# Cross-Sectional Regression Analysis: Exposure Quartiles (Full Period)
 # ==============================================================================
 #
 # Purpose: Estimate how property values vary across quartiles of sewage spill
@@ -9,10 +9,10 @@
 # Date: 2024-10-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/cross_section/sales/study_period/ - Study-period exposure
-#   - data/processed/cross_section/rentals/study_period/ - Study-period exposure
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/sales/study_period/
+#   - data/processed/cross_section/rentals/study_period/
 #
 # Outputs:
 #   - output/tables/hedonic_count_bins_full.tex
@@ -66,7 +66,7 @@ if (!dir.exists(output_dir)) {
 }
 
 # Helper Function --------------------------------------------------------------
-# Helper to bucket spill metrics into "0 spills" plus four quartiles
+# Zero spills, then quartiles of strictly positive exposure
 bin_spill_measure <- function(x) {
   breaks <- stats::quantile(x[!is.na(x) & x > 0], probs = 0:4 / 4, names = FALSE)
   quartile <- cut(x, breaks, labels = FALSE, include.lowest = TRUE)
@@ -118,10 +118,9 @@ sales <- rio::import(path_sales, trust = TRUE) |>
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
 
-# Study-period exposure: full-window spill totals per transaction. Exposure is
-# NA when any overflow within the radius has unreported annual data for part of
-# the window (has_missing_site), so binned samples are complete-window sums.
-# Quartiles of the total and of the weekly average coincide within a market.
+# Exposure is NA when any overflow within the radius has unknown evidence (see
+# "NA-Propagation Convention" in CONCEPTS.md). Quartiles of the total and of the
+# weekly average coincide within a market.
 spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   filter(radius == RAD) |>
   select(house_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible) |>

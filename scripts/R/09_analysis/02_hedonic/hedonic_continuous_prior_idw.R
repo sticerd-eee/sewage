@@ -9,12 +9,12 @@
 # Date: 2026-09-23
 #
 # Inputs:
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
-#   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/ - House-site pairs
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/ - Rental-site pairs
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/sales/prior_to_sale/
+#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/cross_section/sales/prior_to_sale_house_site/
+#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/hedonic_count_continuous_prior_idw_<RAD>m.tex
@@ -54,7 +54,7 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-# Radii (m) to run. Each radius writes its own suffixed tables; edit to restrict.
+# Radii (m) to run. Each radius writes its own suffixed tables.
 RADII <- c(250L, 500L, 1000L)
 
 # Distance unit for the inverse-distance weight; an overflow at this distance has weight one.
@@ -79,10 +79,10 @@ if (!dir.exists(output_dir)) {
 
 
 # ==============================================================================
-# 2. Data preparation (radius-independent)
+# 2. Property Characteristics and Distance-Weighted Exposure
 # ==============================================================================
 
-# House price data for property characteristics and LSOA
+# Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
@@ -106,7 +106,7 @@ sales <- rio::import(
     duration = forcats::as_factor(duration)
   )
 
-# Rental price data for property characteristics and LSOA
+# Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
@@ -125,13 +125,10 @@ rentals <- rio::import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Inverse-distance-weighted exposure -------------------------------------------
-# The weight is 1 / (distance_m / IDW_REFERENCE_M): the inverse straight-line
-# distance in units of IDW_REFERENCE_M metres (100 m), with no offset and no
-# floor. The aggregation stays lazy in arrow so the pair tables (~5.5M sales
-# rows at 1000m) are never collected in full, and `sum()` keeps its default
-# `na.rm = FALSE` so the NA-propagation convention carries through to the
-# weighted measure unchanged.
+# Inverse-Distance-Weighted Exposure -------------------------------------------
+# See "Inverse-Distance-Weighted Spill Exposure" in CONCEPTS.md. The aggregation
+# stays lazy in arrow so the large pair tables are never collected in full, and
+# `sum()` keeps NA so that unknown evidence at any overflow carries through.
 build_idw_exposure <- function(pair_path, id_col, RAD) {
   arrow::open_dataset(
     here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
@@ -149,7 +146,7 @@ build_idw_exposure <- function(pair_path, id_col, RAD) {
 
 
 # ==============================================================================
-# 3. Table export
+# 3. Table Export
 # ==============================================================================
 write_hedonic_table <- function(panels, coef_labels, title, notes, file) {
   table_latex <- modelsummary::modelsummary(
@@ -179,7 +176,7 @@ write_hedonic_table <- function(panels, coef_labels, title, notes, file) {
 
 
 # ==============================================================================
-# 4. Per-radius analysis
+# 4. Per-Radius Analysis
 # ==============================================================================
 run_for_radius <- function(RAD) {
 
@@ -193,7 +190,6 @@ run_for_radius <- function(RAD) {
   cat("Loading sales data...\n")
 
   # Cross-section data with spill metrics (prior to sale)
-  ## Filter for houses with at least one spill site within radius
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ) |>
@@ -368,7 +364,7 @@ run_for_radius <- function(RAD) {
 
 
 # ==============================================================================
-# 5. Run for all radii
+# 5. Run for All Radii
 # ==============================================================================
 purrr::walk(RADII, run_for_radius)
 

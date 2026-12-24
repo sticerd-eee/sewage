@@ -15,7 +15,6 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive.tex
@@ -259,7 +258,7 @@ estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
 
 
 # ==============================================================================
-# 4. Export Table
+# 4. Table Export
 # ==============================================================================
 
 #' Export the regression table
@@ -354,7 +353,7 @@ export_table <- function(models, comparison) {
 
 
 # ==============================================================================
-# 5. Cross-radius robustness (vary exposure radius; control fixed at 1000-2000m)
+# 5. Cross-Radius Robustness
 # ==============================================================================
 ROBUSTNESS_RADII <- c(250L, 500L, 1000L)
 
@@ -411,7 +410,7 @@ run_radius_robustness <- function(articles) {
 
 
 # ==============================================================================
-# 6. Main Workflow
+# 6. Execution
 # ==============================================================================
 main <- function() {
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)

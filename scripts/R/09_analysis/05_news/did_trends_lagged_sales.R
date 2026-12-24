@@ -1,10 +1,13 @@
 # ==============================================================================
-# Lagged Google Trends Peak DiD (Intensive-Margin Extension)
+# Lagged Google Trends Peak DiD (Intensive Margin)
 # ==============================================================================
 #
 # Purpose: Test whether the effect of sewage spills on house prices changes after
 #          the August 2022 peak in public attention at lags of up to four
 #          quarters.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-08-06
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
@@ -283,7 +286,7 @@ estimate_rental_benchmark <- function(base_sample, peak_qtr_id, radius) {
 
 
 # ==============================================================================
-# 4. Component Results and Grid Table
+# 4. Table and Results Export
 # ==============================================================================
 
 model_result_row <- function(model, market, radius, lag) {
@@ -439,7 +442,7 @@ export_component_results <- function(component_results) {
 
 
 # ==============================================================================
-# 5. Main Workflow
+# 5. Execution
 # ==============================================================================
 
 main <- function() {
@@ -462,7 +465,7 @@ main <- function() {
   for (radius in CONFIG$radii) {
     cat(sprintf("\n================ Radius: %dm ================\n", radius))
 
-    # Each radius-specific cross-section is built once and reused at every lag.
+    # Build each radius's sample once and reuse the sales one at every lag.
     sales_base <- prepare_sales_sample(radius, transactions$sales)
     rental_base <- prepare_rental_sample(radius, transactions$rentals)
     results_by_radius[[paste0(radius, "m")]] <- list(

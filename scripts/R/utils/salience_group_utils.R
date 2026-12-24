@@ -1,7 +1,5 @@
 # ==============================================================================
-# Salience Group Evidence, Sample Audits and Table Formatting
-# Purpose: Classify published Site Group evidence consistently across sales and
-#          rental analyses. No spatial matches or data builds.
+# Shared helper: Salience Group classification, sample audits, and tables
 # ==============================================================================
 
 #' Select the nearest Site Group and attach its published characteristics
@@ -10,10 +8,10 @@
 #'   `site_id`, `distance_m`, and the property identifier.
 #' @param characteristics Published Site Group characteristics (data frame).
 #' @param id_col Property identifier: `house_id` or `rental_id`.
-#' @return One row per property within 2 km, ordered by property identifier;
-#'   ties use the lowest numeric Site Group ID. The `coverage` attribute audits
-#'   every eligible pair, not just the nearest pair. Missing characteristics
-#'   fail closed; a joined row with missing coast distance is retained.
+#' @return One row per property within 2 km, ordered by property identifier.
+#'   Ties use the lowest numeric Site Group ID. The `coverage` attribute audits
+#'   every eligible pair, not just the nearest pair. A pair without
+#'   characteristics is an error, but a missing coast distance is retained.
 nearest_salience_sites <- function(lookup, characteristics, id_col) {
   if (anyNA(characteristics$site_id) || anyDuplicated(characteristics$site_id)) {
     stop("Site Group characteristics must have unique, nonmissing site_id.", call. = FALSE)
@@ -101,7 +99,7 @@ audit_salience_groups <- function(data, market) {
   }))
 }
 
-# Read the covariance already stored by fixest; never change inference on export.
+# Uses the covariance stored in the fit, so exporting never changes inference.
 salience_group_results <- function(model) {
   table <- model$coeftable
   df <- attr(model$cov.scaled, "df.t")
@@ -119,6 +117,7 @@ salience_group_results <- function(model) {
 
 #' Paper-style sentences defining the Salience Groups for table notes
 #'
+#' @param coast_rule_m Coast-distance threshold in metres.
 #' @return One character string, written in the same register as the parent
 #'   table notes, to be spliced into a script's note text.
 salience_group_notes <- function(coast_rule_m = 2000) {
@@ -135,8 +134,9 @@ salience_group_notes <- function(coast_rule_m = 2000) {
   )
 }
 
-# Formatting only: models, displayed coefficients and specification notes are
-# supplied by each paper script.
+# Models, displayed coefficients, and notes come from the calling script. The
+# footer rows are fixed to the headline column of the main tables, and
+# `linear_trend` adds the common linear trend row.
 export_salience_group_table <- function(models, coefficient_map, title, notes, path,
                                         linear_trend = FALSE) {
   labels <- c(inland = "Inland", coastal = "Coastal", bathing = "Bathing water")

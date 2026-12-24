@@ -13,18 +13,17 @@
 # Date: 2025-12-26
 #
 # Inputs:
-#   - data/processed/repeated_transactions/repeated_sales.parquet - Repeat sales
-#   - data/processed/repeated_transactions/repeated_rentals.parquet - Repeat rentals
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/spill_house_lookup.parquet - House-spill distance lookup
-#   - data/processed/zoopla/spill_rental_lookup.parquet - Rental-spill lookup
-#   - data/processed/agg_spill_stats/agg_spill_qtr.parquet - Quarterly spills
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet -
-#       Annual evidence and reporting-gap flags
+#   - data/processed/repeated_transactions/repeated_sales.parquet
+#   - data/processed/repeated_transactions/repeated_rentals.parquet
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/spill_house_lookup.parquet
+#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/agg_spill_stats/agg_spill_qtr.parquet
+#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - output/tables/repeat_sales.tex - LaTeX regression table
+#   - output/tables/repeat_sales.tex
 #
 # ==============================================================================
 
@@ -136,7 +135,7 @@ repeat_rentals <- repeat_rental_ids |>
 cat(sprintf("  Found %d transactions from %d repeat-rental properties\n",
             nrow(repeat_rentals), n_distinct(repeat_rentals$repeat_id)))
 
-# 4.3 Link to nearby canonical Site Groups (1km) -------------------------------
+# 4.3 Link to nearby Site Groups -----------------------------------------------
 cat("Loading spill-house lookup...\n")
 
 spill_lookup <- rio::import(
@@ -161,7 +160,7 @@ spill_rental_lookup <- rio::import(
 
 cat(sprintf("  Found %d rental-Site Group pairs within %dm\n", nrow(spill_rental_lookup), RAD))
 
-# 4.4 Compute 4-quarter rolling canonical exposure -----------------------------
+# 4.4 Compute rolling spill exposure -------------------------------------------
 cat("Computing 4-quarter rolling spill exposure...\n")
 
 gap_site_ids <- load_reporting_gap_site_groups(
@@ -213,7 +212,6 @@ agg_spill_dt[, `:=`(
   spill_hrs_roll = shift(spill_hrs_roll_raw, n = 1, type = "lag")
 ), by = site_group_id]
 
-# Keep only necessary columns
 agg_spill_clean <- agg_spill_dt[, .(
   site_group_id, qtr_id, spill_count_roll, spill_hrs_roll
 )]
@@ -221,10 +219,9 @@ agg_spill_clean <- agg_spill_dt[, .(
 cat(sprintf("  Computed rolling exposure for %d Site Group-quarter observations\n",
             nrow(agg_spill_clean)))
 
-# 4.5 Join and aggregate to house-transaction level ----------------------------
+# 4.5 Build sales panel --------------------------------------------------------
 cat("Building panel dataset...\n")
 
-# Join with the canonical Site Group lookup and rolling exposure
 dat_panel <- repeat_sales |>
   inner_join(spill_lookup, by = "house_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
@@ -244,7 +241,6 @@ cat(sprintf("  Final panel: %d transactions from %d properties\n",
 # 4.6 Build rental panel -------------------------------------------------------
 cat("Building rental panel dataset...\n")
 
-# Join with spill lookup and aggregated spills
 dat_panel_rental <- repeat_rentals |>
   inner_join(spill_rental_lookup, by = "rental_id", relationship = "many-to-many") |>
   inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
@@ -261,9 +257,7 @@ dat_panel_rental <- repeat_rentals |>
 cat(sprintf("  Final rental panel: %d transactions from %d properties\n",
             nrow(dat_panel_rental), n_distinct(dat_panel_rental$repeat_id)))
 
-# ==============================================================================
-# 4.7 Build Consecutive Sale Pairs (Palmquist 1982)
-# ==============================================================================
+# 4.7 Build consecutive sale pairs (Palmquist 1982) ----------------------------
 cat("\nBuilding consecutive sale pairs...\n")
 
 # Order by property and time, compute consecutive pairs
@@ -277,15 +271,13 @@ repeat_pairs <- dat_panel |>
     lag_spill_count_roll = lag(spill_count_roll),
     lag_spill_hrs_roll = lag(spill_hrs_roll)
   ) |>
-  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Keep only pairs (drops first sale)
+  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Drop first sales and same-quarter pairs
   ungroup()
 
 cat(sprintf("  Created %d consecutive sale pairs from %d properties\n",
             nrow(repeat_pairs), n_distinct(repeat_pairs$repeat_id)))
 
-# ==============================================================================
-# 4.8 Compute Depreciation-Adjusted Log Price Ratio
-# ==============================================================================
+# 4.8 Compute depreciation-adjusted log price ratio ----------------------------
 # From Palmquist Eq. (4): r = ln(P_t'/P_t) + δ(A_t' - A_t)
 # where δ is the depreciation rate and A is age
 
@@ -301,9 +293,7 @@ repeat_pairs <- repeat_pairs |>
     r = log_price_ratio + DEPRECIATION_RATE * years_between
   )
 
-# ==============================================================================
-# 4.9 Compute First-Differenced Treatment (Change in Spill Exposure)
-# ==============================================================================
+# 4.9 Compute change in spill exposure -----------------------------------------
 # From Palmquist Eq. (5): Treatment is N_itt' = (N_t' - N_t)
 
 repeat_pairs <- repeat_pairs |>
@@ -319,9 +309,7 @@ repeat_pairs <- repeat_pairs |>
     !is.na(longitude)
   )
 
-# ==============================================================================
-# 4.10 Build Consecutive Rental Pairs (Palmquist 1982)
-# ==============================================================================
+# 4.10 Build consecutive rental pairs (Palmquist 1982) -------------------------
 cat("\nBuilding consecutive rental pairs...\n")
 
 # Order by property and time, compute consecutive pairs
@@ -335,7 +323,7 @@ repeat_rental_pairs <- dat_panel_rental |>
     lag_spill_count_roll = lag(spill_count_roll),
     lag_spill_hrs_roll = lag(spill_hrs_roll)
   ) |>
-  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Keep only pairs (drops first rental)
+  filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Drop first rentals and same-quarter pairs
   ungroup()
 
 cat(sprintf("  Created %d consecutive rental pairs from %d properties\n",
@@ -373,11 +361,9 @@ repeat_rental_pairs <- repeat_rental_pairs |>
 # ==============================================================================
 cat("\nEstimating Palmquist (1982) regression models...\n")
 
-# ==============================================================================
-# Construct BMN Time Dummies (Palmquist 1982, Eq. 5-6)
-# ==============================================================================
-# Each row has -1 for initial sale quarter, +1 for final sale quarter, 0 elsewhere
-# This is the Bailey-Muth-Nourse approach used by Palmquist
+# 5.1 Sales models -------------------------------------------------------------
+# Bailey-Muth-Nourse (BMN) time dummies (Palmquist 1982, Eq. 5-6): -1 in the
+# quarter of the initial sale, +1 in the quarter of the final sale, 0 elsewhere
 
 # Get all unique quarters and set reference (earliest quarter omitted)
 all_qtrs <- sort(unique(c(repeat_pairs$qtr_id, repeat_pairs$lag_qtr_id)))
@@ -385,7 +371,7 @@ ref_qtr <- all_qtrs[1]
 cat(sprintf("  Reference quarter (omitted): %d\n", ref_qtr))
 cat(sprintf("  Total time dummies: %d\n", length(all_qtrs) - 1))
 
-# Create BMN time dummy columns (+1 for final sale, -1 for initial sale)
+# Create BMN time dummy columns
 for (q in all_qtrs[-1]) {
   col_name <- paste0("time_", q)
   repeat_pairs[[col_name]] <- case_when(
@@ -400,7 +386,6 @@ time_vars <- paste0("time_", all_qtrs[-1])
 time_formula <- paste(time_vars, collapse = " + ")
 
 # Model 1: Spill count with BMN time dummies
-# Note: conley() auto-detects lat/lon from columns named latitude/longitude
 model_count <- fixest::feols(
   as.formula(paste("r ~ delta_spill_count +", time_formula)),
   data = repeat_pairs,
@@ -416,9 +401,7 @@ model_hrs <- fixest::feols(
 
 cat("  Sales models estimated successfully\n")
 
-# ==============================================================================
-# Construct BMN Time Dummies for Rentals
-# ==============================================================================
+# 5.2 Rental models ------------------------------------------------------------
 cat("\nConstructing BMN time dummies for rentals...\n")
 
 # Get all unique quarters for rentals and set reference
@@ -475,7 +458,7 @@ gof_map <- tibble::tribble(
   "adj.r.squared", "Adj. R-squared", 3
 )
 
-# Add rows for fixed effects and parameters
+# Add row for time fixed effects
 add_rows <- tibble::tribble(
   ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`,
   "Time FE (BMN)", "Yes", "Yes", "Yes", "Yes"

@@ -2,12 +2,11 @@
 # Extensive-Margin News Analysis Utilities
 # ==============================================================================
 #
-# Purpose: Provide shared helpers for configurable extensive-margin sewage-news
-#          analyses built from nearest-overflow distance bands.
+# Purpose: Provide shared helpers for the public-attention analyses: article
+#          series, the Google Trends peak, and near-far samples.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-02
 #
 # ==============================================================================
 
@@ -151,7 +150,7 @@ date_year_quarter <- function(date) {
 #'
 #' Months absent from the source count as zero. A transaction in year-quarter
 #' `q` is assigned the count cumulated from `origin` through the end of
-#' `q - 1`, and the counts over the 1, 2 and 4 quarters ending there. Rows run
+#' `q - 1`, and the counts over each trailing window ending there. Rows run
 #' from the first quarter with a positive stock through the quarter of `end`.
 #' Trailing counts use the whole series regardless of `origin`. Zero trailing
 #' counts give `-Inf` logs.
@@ -247,7 +246,7 @@ load_quarterly_articles_data <- function(
   )
 }
 
-#' Load the Google Trends peak period
+#' Locate the Google Trends peak within the four years from `base_year`
 #'
 #' @param path Character path to the Google Trends workbook.
 #' @param sheet Sheet name to read.
@@ -320,7 +319,7 @@ load_sales_transactions <- function(path) {
 #' Load rental transactions for the news analyses
 #'
 #' @param path Character path to `zoopla_rentals.parquet`.
-#' @return Tibble with property-type fields coerced to factors.
+#' @return Tibble with `property_type` coerced to a factor.
 load_rental_transactions <- function(path) {
   rio::import(path, trust = TRUE) |>
     tibble::as_tibble() |>
@@ -447,6 +446,8 @@ comparison_note_text <- function(comparison) {
 #' @param label Table label without surrounding braces.
 #' @param notes Preformatted tabularray note string.
 #' @param width Optional width string, e.g. `0.9\\\\linewidth`.
+#' @param colsep Optional column separation, e.g. `2pt`.
+#' @param cell_font Optional LaTeX font command applied to the cells.
 #' @return Patched LaTeX table.
 patch_modelsummary_latex <- function(table_latex,
                                      label,

@@ -6,6 +6,9 @@
 #          after the August 2022 peak in public attention at lags of up to four
 #          quarters.
 #
+# Author: Jacopo Olivieri
+# Date: 2026-08-06
+#
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
 #   - data/processed/house_price.parquet
@@ -255,7 +258,7 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
 
 
 # ==============================================================================
-# 4. Output Helpers
+# 4. Table and Results Export
 # ==============================================================================
 
 export_table <- function(sales_models, rental_models, comparison, peak_info) {
@@ -398,7 +401,7 @@ export_effect_sizes <- function(sales_models, rental_models) {
 
 
 # ==============================================================================
-# 5. Main Workflow
+# 5. Execution
 # ==============================================================================
 
 main <- function() {

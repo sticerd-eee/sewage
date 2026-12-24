@@ -78,7 +78,7 @@ WINDOWS <- list(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Setup
 # ==============================================================================
 
 source(here::here("scripts", "R", "utils", "script_setup.R"))
@@ -99,7 +99,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 suppressPackageStartupMessages(library(dplyr))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
@@ -109,15 +108,14 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Helper Function --------------------------------------------------------------
-# Helper to switch a table to longtblr so it can break across pages
+# Model and Table Helpers ------------------------------------------------------
+# Switch a table to longtblr so it can break across pages
 make_longtblr <- function(latex_str) {
   latex_str <- sub("\\\\begin\\{table\\}(\\[H\\])?\\n\\\\centering\\n", "", latex_str)
   latex_str <- sub("\\n\\\\end\\{table\\}", "", latex_str)
   gsub("talltblr", "longtblr", latex_str)
 }
 
-# Model and Table Helpers ------------------------------------------------------
 # Sales and rental models for one exposure, one per column of the layout
 estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
   sales_models <- purrr::map(
@@ -135,8 +133,8 @@ estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
   )
 }
 
-# Footer rows: the cells of each row in `rows`, a single value filling every
-# column, above the rows naming each column's specification
+# Rows added to a table: those in `rows`, each with one value per column or a
+# single repeated value, then the rows naming each column's specification
 footer_rows <- function(rows, layout = "main") {
   spec_rows <- spec_add_rows(layout)
   cells <- do.call(rbind, lapply(rows, rep_len, length.out = ncol(spec_rows) - 1L))
@@ -148,10 +146,10 @@ footer_rows <- function(rows, layout = "main") {
 
 
 # ==============================================================================
-# 3. Property and river data
+# 3. Property and River Data
 # ==============================================================================
 
-# House price data for property characteristics and LSOA
+# Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
@@ -175,7 +173,7 @@ sales <- rio::import(
     duration = forcats::as_factor(duration)
   )
 
-# Rental price data for property characteristics and LSOA
+# Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
@@ -194,7 +192,8 @@ rentals <- rio::import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Upstream/downstream spill site pairs
+# Property-overflow pairs, with direction 1 for an upstream overflow, 0 for a
+# downstream one, and missing at 0m or where there is no river distance
 ud_sales <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
 ) |>
@@ -225,7 +224,7 @@ gof_map_ttest <- tibble::tribble(
 
 
 # ==============================================================================
-# 4. Per-window analysis
+# 4. Per-Window Analysis
 # ==============================================================================
 run_for_window <- function(window) {
 
@@ -248,7 +247,7 @@ run_for_window <- function(window) {
     filter(radius == RAD) |>
     collect()
 
-  # Upstream/downstream pairs within the lateral and along-river cuts
+  # Upstream/downstream pairs within the distance limits
   upstream_downstream_sales <- ud_sales |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
@@ -341,7 +340,7 @@ run_for_window <- function(window) {
     filter(radius == RAD) |>
     collect()
 
-  # Upstream/downstream pairs within the lateral and along-river cuts
+  # Upstream/downstream pairs within the distance limits
   upstream_downstream_rentals <- ud_rentals |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
@@ -459,8 +458,9 @@ run_for_window <- function(window) {
     panels <- panels_count[[layout]]
     n_columns <- length(panels[[1]])
 
-    # Add rows for fixed effects and controls; the district-year columns report no
-    # constant
+    # Heading above the exposure terms, footer rows below them. The constant
+    # takes the first two rows, except in the district-year layout, which has
+    # none.
     add_rows <- footer_rows(list("Spills per week (avg.)" = ""), layout)
     heading_row <- if (layout == "district_year") 1 else 3
     attr(add_rows, "position") <- c(heading_row, heading_row + 16 + seq_len(nrow(add_rows) - 1))
@@ -512,13 +512,14 @@ run_for_window <- function(window) {
     "up_count_150_250 - down_count_150_250 = 0"
   )
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each bin and column
   panels <- purrr::map_depth(
     panels_count$main, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypotheses)
   )
 
-  # Joint F-test that all four differences are zero; below 0.001 shown as <0.001
+  # p-values of the joint F-test that all four differences are zero, with those
+  # below 0.001 shown as <0.001
   joint_p_values <- sapply(
     unlist(panels, recursive = FALSE),
     function(test) marginaleffects::hypotheses(test, joint = TRUE)$p.value
@@ -594,7 +595,6 @@ run_for_window <- function(window) {
     "down_hrs_150_250" = "\\quad Downstream 150--250m"
   )
 
-  # Combined models for joint table
   panels <- panels_hrs
 
   # Add rows for fixed effects and controls
@@ -647,13 +647,14 @@ run_for_window <- function(window) {
     "up_hrs_150_250 - down_hrs_150_250 = 0"
   )
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each bin and column
   panels <- purrr::map_depth(
     panels_hrs, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypotheses)
   )
 
-  # Joint F-test that all four differences are zero; below 0.001 shown as <0.001
+  # p-values of the joint F-test that all four differences are zero, with those
+  # below 0.001 shown as <0.001
   joint_p_values <- sapply(
     unlist(panels, recursive = FALSE),
     function(test) marginaleffects::hypotheses(test, joint = TRUE)$p.value
@@ -713,6 +714,6 @@ run_for_window <- function(window) {
 
 
 # ==============================================================================
-# 5. Run for all exposure windows
+# 5. Run for All Exposure Windows
 # ==============================================================================
 purrr::walk(WINDOWS, run_for_window)

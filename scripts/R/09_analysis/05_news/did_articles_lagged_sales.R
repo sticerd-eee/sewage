@@ -1,9 +1,12 @@
 # ==============================================================================
-# Lagged Cumulative Articles DiD (Intensive-Margin Extension)
+# Lagged Cumulative Articles DiD (Intensive Margin)
 # ==============================================================================
 #
 # Purpose: Test whether the effect of sewage spills on house prices varies with
 #          cumulative news coverage at lags of up to four quarters.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-08-06
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -77,6 +80,7 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
+  # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
   articles_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
@@ -300,7 +304,7 @@ estimate_rental_benchmark <- function(base_sample, articles, radius) {
 
 
 # ==============================================================================
-# 4. Component Results and Grid Table
+# 4. Table and Results Export
 # ==============================================================================
 
 model_result_row <- function(model, market, radius, lag) {
@@ -457,7 +461,7 @@ export_component_results <- function(component_results) {
 
 
 # ==============================================================================
-# 5. Main Workflow
+# 5. Execution
 # ==============================================================================
 
 main <- function() {
@@ -469,7 +473,7 @@ main <- function() {
   for (radius in CONFIG$radii) {
     cat(sprintf("\n================ Radius: %dm ================\n", radius))
 
-    # Build each radius-specific market base once, then reuse it for all lags.
+    # Build each radius's sample once and reuse the sales one at every lag.
     sales_base <- prepare_sales_base(radius, transactions$sales)
     rental_base <- prepare_rental_base(radius, transactions$rentals)
     results_by_radius[[paste0(radius, "m")]] <- list(

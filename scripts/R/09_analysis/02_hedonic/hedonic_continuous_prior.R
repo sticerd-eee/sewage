@@ -1,5 +1,5 @@
 # ==============================================================================
-# Cross-Sectional Regression Analysis: Weekly Average Spill Measures
+# Cross-Sectional Regression Analysis: Weekly Average (Prior to Transaction)
 # ==============================================================================
 #
 # Purpose: Estimate the effect of average weekly sewage spills before the
@@ -9,10 +9,10 @@
 # Date: 2024-12-24
 #
 # Inputs:
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
-#   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/sales/prior_to_sale/
+#   - data/processed/cross_section/rentals/prior_to_rental/
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/hedonic_count_continuous_prior_<RAD>m.tex
@@ -61,7 +61,7 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-# Radii (m) to run. Each radius writes its own suffixed tables; edit to restrict.
+# Radii (m) to run. Each radius writes its own suffixed tables.
 RADII <- c(250L, 500L, 1000L)
 
 # Goodness of fit map
@@ -91,10 +91,10 @@ if (!dir.exists(output_dir)) {
 
 
 # ==============================================================================
-# 2. Property characteristics (radius-independent; loaded once)
+# 2. Property Characteristics
 # ==============================================================================
 
-# House price data for property characteristics and LSOA
+# Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
@@ -118,7 +118,7 @@ sales <- rio::import(
     duration = forcats::as_factor(duration)
   )
 
-# Rental price data for property characteristics and LSOA
+# Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
@@ -139,7 +139,7 @@ rentals <- rio::import(
 
 
 # ==============================================================================
-# 3. Table export
+# 3. Table Export
 # ==============================================================================
 hedonic_notes <- function(RAD, exposure, layout = "main") {
   n_columns <- nrow(spec_columns(layout))
@@ -178,7 +178,7 @@ write_hedonic_table <- function(panels, layout, coef_labels, title, notes, file)
 
 
 # ==============================================================================
-# 4. Per-radius analysis
+# 4. Per-Radius Analysis
 # ==============================================================================
 run_for_radius <- function(RAD) {
 
@@ -192,7 +192,6 @@ run_for_radius <- function(RAD) {
   cat("Loading sales data...\n")
 
   # Cross-section data with spill metrics (prior to sale)
-  ## Filter for houses with at least one spill site within radius
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ) |>
@@ -352,7 +351,7 @@ run_for_radius <- function(RAD) {
 
 
 # ==============================================================================
-# 5. Run for all radii
+# 5. Run for All Radii
 # ==============================================================================
 models_by_radius <- purrr::map(RADII, run_for_radius)
 names(models_by_radius) <- paste0(RADII, "m")
@@ -362,7 +361,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 
 
 # ==============================================================================
-# 6. Cross-radius robustness summary (headline column of the main and LSOA tables)
+# 6. Cross-Radius Robustness Summary
 # ==============================================================================
 cat("\nBuilding cross-radius robustness summary...\n")
 

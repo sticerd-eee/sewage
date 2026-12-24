@@ -1,5 +1,5 @@
 # ==============================================================================
-# Upstream/Downstream Regression Analysis: Cumulative Spill Exposure
+# Upstream/Downstream Regression Analysis: Directional Spill Exposure
 # ==============================================================================
 #
 # Purpose: Estimate whether sewage spills at upstream overflows affect property
@@ -37,7 +37,7 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-# Radii (m) to run. Each radius writes its own suffixed tables; edit to restrict.
+# Radii (m) to run. Each writes its own suffixed tables.
 RADII        <- c(250L, 500L, 1000L)
 LATERAL_DIST <- 250L
 
@@ -76,7 +76,7 @@ WINDOWS <- list(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Setup
 # ==============================================================================
 
 source(here::here("scripts", "R", "utils", "script_setup.R"))
@@ -97,7 +97,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 suppressPackageStartupMessages(library(dplyr))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
@@ -125,8 +124,8 @@ estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
   )
 }
 
-# Footer rows: the cells of each row in `rows`, a single value filling every
-# column, above the rows naming each column's specification
+# Rows added to a table: those in `rows`, each with one value per column or a
+# single repeated value, then the rows naming each column's specification
 footer_rows <- function(rows, layout = "main") {
   spec_rows <- spec_add_rows(layout)
   cells <- do.call(rbind, lapply(rows, rep_len, length.out = ncol(spec_rows) - 1L))
@@ -138,10 +137,10 @@ footer_rows <- function(rows, layout = "main") {
 
 
 # ==============================================================================
-# 3. Property and river data (radius-independent; loaded once)
+# 3. Property and River Data
 # ==============================================================================
 
-# House price data for property characteristics and LSOA
+# Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
@@ -165,7 +164,7 @@ sales <- rio::import(
     duration = forcats::as_factor(duration)
   )
 
-# Rental price data for property characteristics and LSOA
+# Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
@@ -184,7 +183,8 @@ rentals <- rio::import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Upstream/downstream spill site pairs
+# Property-overflow pairs, with direction 1 for an upstream overflow, 0 for a
+# downstream one, and missing at 0m or where there is no river distance
 ud_sales <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
 ) |>
@@ -200,14 +200,14 @@ ud_rentals <- rio::import(
     dist_river_m = abs(signed_dist_m)
   )
 
-# Goodness of fit map (radius-independent)
+# Goodness of fit map
 gof_map <- tibble::tribble(
   ~raw           , ~clean          , ~fmt ,
   "nobs"         , "Observations"  ,    0 ,
   "adj.r.squared", "Adj. R-squared",    3
 )
 
-# Goodness of fit map for t-test tables (radius-independent)
+# Goodness of fit map for t-test tables
 gof_map_ttest <- tibble::tribble(
   ~raw   , ~clean         , ~fmt ,
   "nobs" , "Observations" ,    0
@@ -215,7 +215,7 @@ gof_map_ttest <- tibble::tribble(
 
 
 # ==============================================================================
-# 4. Per-radius analysis
+# 4. Per-Radius Analysis
 # ==============================================================================
 run_for_radius <- function(RAD, window) {
 
@@ -224,7 +224,6 @@ run_for_radius <- function(RAD, window) {
   file_suffix <- paste0(RAD, "m", window$suffix)
   label_suffix <- gsub("_", "-", file_suffix)
 
-  # Along-river distance cut equals the radius
   RIVER_DIST <- RAD
 
   # ============================================================================
@@ -241,7 +240,7 @@ run_for_radius <- function(RAD, window) {
     filter(radius == RAD) |>
     collect()
 
-  # Upstream/downstream pairs within the lateral and along-river cuts
+  # Upstream/downstream pairs within the distance limits
   upstream_downstream_sales <- ud_sales |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
@@ -318,7 +317,7 @@ run_for_radius <- function(RAD, window) {
     filter(radius == RAD) |>
     collect()
 
-  # Upstream/downstream pairs within the lateral and along-river cuts
+  # Upstream/downstream pairs within the distance limits
   upstream_downstream_rentals <- ud_rentals |>
     filter(
       spill_lateral_m <= LATERAL_DIST &
@@ -414,8 +413,9 @@ run_for_radius <- function(RAD, window) {
     panels <- panels_count[[layout]]
     n_columns <- length(panels[[1]])
 
-    # Add rows for fixed effects and controls; the district-year columns report
-    # no constant
+    # Heading above the exposure terms, footer rows below them. The constant
+    # takes the first two rows, except in the district-year layout, which has
+    # none.
     add_rows <- footer_rows(list("Spills per week (avg.)" = ""), layout)
     heading_row <- if (layout == "district_year") 1 else 3
     attr(add_rows, "position") <- c(heading_row, heading_row + 4 + seq_len(nrow(add_rows) - 1))
@@ -461,7 +461,7 @@ run_for_radius <- function(RAD, window) {
   # Null hypothesis: equal upstream and downstream coefficients
   null_hypothesis <- "upstream_count - downstream_count = 0"
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each column
   panels <- purrr::map_depth(
     panels_count$main, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
@@ -528,7 +528,6 @@ run_for_radius <- function(RAD, window) {
     "downstream_hrs" = "\\quad Downstream"
   )
 
-  # Combined models for joint table
   panels <- panels_hrs
 
   # Add rows for fixed effects and controls
@@ -575,7 +574,7 @@ run_for_radius <- function(RAD, window) {
   # Null hypothesis: equal upstream and downstream coefficients
   null_hypothesis <- "upstream_hrs - downstream_hrs = 0"
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each column
   panels <- purrr::map_depth(
     panels_hrs, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
@@ -632,7 +631,7 @@ run_for_radius <- function(RAD, window) {
 
 
 # ==============================================================================
-# 5. Run for all radii and exposure windows
+# 5. Run for All Radii and Exposure Windows
 # ==============================================================================
 for (window in WINDOWS) {
   purrr::walk(RADII, run_for_radius, window = window)

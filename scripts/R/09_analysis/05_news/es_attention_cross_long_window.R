@@ -3,7 +3,8 @@
 # ==============================================================================
 #
 # Purpose: Show how the price gap between properties nearer to versus farther
-#          from the nearest sewage overflow evolves around the attention peak.
+#          from the nearest sewage overflow evolves over the long run and
+#          around the attention peak.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01

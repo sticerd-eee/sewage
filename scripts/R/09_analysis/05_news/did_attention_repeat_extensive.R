@@ -6,6 +6,9 @@
 #          gap between repeat-observed properties near to and far from the
 #          nearest sewage overflow.
 #
+# Author: Jacopo Olivieri
+# Date: 2026-09-24
+#
 # Inputs:
 #   - data/processed/house_price_long_run.parquet
 #   - data/processed/zoopla/zoopla_rentals_long_run.parquet
@@ -13,9 +16,11 @@
 #   - data/processed/repeated_transactions/repeated_rentals.parquet
 #   - data/processed/site_nearest_long_run.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
+#   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
 #
 # Outputs:
 #   - output/tables/did_attention_repeat_extensive.tex
+#
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -289,6 +294,7 @@ export_table <- function(models, comparison) {
 
 main <- function() {
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
+  # Sourced here because the sample utilities source this script themselves.
   source(here::here("scripts", "R", "09_analysis", "05_news",
                     "attention_repeat_sample_utils.R"), local = TRUE)
   samples <- build_attention_repeat_samples(c("sales_recent", "rentals"))

@@ -17,7 +17,6 @@
 #   - data/processed/zoopla/zoopla_rentals_long_run.parquet
 #   - data/processed/site_nearest_long_run.parquet
 #   - scripts/R/09_analysis/05_news/did_trends_prior_extensive.R
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive_trend_2014_full.tex
@@ -29,7 +28,6 @@
 #   - output/tables/linear_trends_cross_post_long_run.tex
 #   - output/tables/linear_trends_cross_cumulative_long_run.tex
 #   - output/tables/did_attention_cross_long_window_event_study.csv
-#     (plotted by es_attention_cross_long_window.R)
 #
 # ==============================================================================
 

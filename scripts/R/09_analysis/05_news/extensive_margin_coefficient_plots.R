@@ -7,7 +7,6 @@
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -16,8 +15,6 @@
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
-#   - scripts/R/09_analysis/05_news/windowed_article_effect_size_utils.R
 #
 # Outputs:
 #   - output/figures/extensive_margin_news_coefficients_lsoa.pdf
@@ -404,9 +401,7 @@ estimate_one_model <- function(sample, market, comparison_row, family, spec_row)
 
 # 4.4 Plot Function ------------------------------------------------------------
 
-#' Compact band labels for slides: "0-250m vs 250-500m" -> "0-250 vs 250-500 m"
-#' with en-dashes. Applied as a scale label function so the factor levels and
-#' ordering set in `prepare_plot_data()` are left untouched.
+#' Compact band labels for slides: "0-250m vs 250-500m" -> "0–250 vs 250–500 m"
 slide_comparison_label <- function(x) {
   x |>
     stringr::str_remove("m(?= vs )") |>

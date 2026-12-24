@@ -2,18 +2,8 @@
 # Repeat-Property Attention Samples
 # ==============================================================================
 #
-# Purpose: Build the pruned repeat-property samples (default 0-1000m vs
-#          1000-2000m; load_attention_repeat_panel() also accepts custom
-#          distance bands) for the annual event studies, placebo-date
-#          tests, and repeat-property trend tables, from the long-run repeat
-#          panel of did_attention_repeat_extensive.R.
-#            - sales_full: sales 1995-2024.
-#            - sales_recent: 2014-2024 sales of a common property set that
-#              does not depend on whether pre-2014 sales enter the fit.
-#            - rentals: rentals 2014-2023.
-#          Each sample keeps the rows of a fit with property, year-quarter,
-#          MSOA x year, and type x year-quarter fixed effects, so the baseline
-#          and type x year fits use the same rows.
+# Purpose: Build the pruned repeat-property samples shared by the
+#          repeat-property attention scripts.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -23,7 +13,8 @@
 #
 # ==============================================================================
 
-# Market of each sample.
+# Market of each sample: sales 1995-2024 (sales_full), sales 2014-2024
+# (sales_recent), and rentals 2014-2023 (rentals).
 ATTENTION_REPEAT_SAMPLES <- c(sales_full = "sales", sales_recent = "sales", rentals = "rentals")
 
 # Type O is dropped. It is a tiny share of sales and its meaning is unclear.
@@ -59,10 +50,9 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- local({
 # 1. Long-Run Repeat Panels
 # ==============================================================================
 
-# Adds type_fixed, constant within a rental property and "Unknown" when no
-# type is observed. allow_adjacent permits a zero-donut near_max == far_min
-# band, as in the default 0-1,000 m comparison. Accepts optional preloaded
-# attention/lookup tables to avoid repeated disk reads across markets.
+# Repeat panel of one market with type_fixed, which is constant within a rental
+# property and "Unknown" when no type is observed. Pass preloaded attention and
+# lookup tables to avoid reading them again for each market.
 load_attention_repeat_panel <- function(
   market,
   comparison = attention_repeat_panel_env$CONFIG$comparison,

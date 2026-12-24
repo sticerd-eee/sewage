@@ -1,5 +1,5 @@
 # ==============================================================================
-# Long Difference Regression Analysis
+# Long Difference Regression Analysis (All Grid Cells)
 # ==============================================================================
 #
 # Purpose: Estimate the relationship between changes in property values and

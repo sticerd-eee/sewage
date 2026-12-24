@@ -3,7 +3,8 @@
 # ==============================================================================
 #
 # Purpose: Estimate the relationship between changes in property values and
-#          changes in sewage spill exposure across 250m x 250m grid cells.
+#          changes in sewage spill exposure across 250m x 250m grid cells exposed
+#          to spills.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-01-06

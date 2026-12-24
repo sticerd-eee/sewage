@@ -22,7 +22,6 @@
 #   - output/regs/did_articles_prior_extensive_salience_groups.rds
 #   - output/logs/did_articles_prior_extensive_salience_groups_{results,cell_counts}.csv
 #
-# Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {

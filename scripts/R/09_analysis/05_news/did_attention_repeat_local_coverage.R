@@ -69,8 +69,8 @@ lsoa_districts <- function() {
   ]
 }
 
-# Quarter-end (Mar/Jun/Sep/Dec) article stocks keyed to the following quarter,
-# so each transaction carries only articles published before its own quarter.
+# Quarter-end log(1 + articles) stocks keyed to the following quarter, so each
+# transaction carries only articles published before its own quarter.
 load_exposure <- function() {
   exposure <- data.table::as.data.table(arrow::read_parquet(
     CONFIG$panel, col_select = c("LAD25CD", "month", "own", "elsewhere")
@@ -100,9 +100,8 @@ prepare_market_data <- function(dat, districts, exposure) {
 # 3. Estimation
 # ==============================================================================
 
-# Property fixed effects absorb the Near main effect; own and elsewhere vary by
-# district and quarter, so both main effects stay identified under the baseline
-# fixed effects. Inference uses 1 km Conley standard errors via spatial_vcov().
+# Property fixed effects absorb the Near main effect. Own and elsewhere vary by
+# district and quarter, so both main effects stay identified.
 estimate_market <- function(market, dat, districts, exposure) {
   dat <- prepare_market_data(dat, districts, exposure)
   cat(sprintf("Estimating %s model on %s rows...\n",

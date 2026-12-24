@@ -1,5 +1,5 @@
 # ==============================================================================
-# Upstream/Downstream Regression Analysis: Nearest Upstream and Downstream Site
+# Upstream/Downstream Regression Analysis: Paired Nearest Overflows
 # ==============================================================================
 #
 # Purpose: Estimate whether sewage spills at a property's nearest upstream
@@ -77,7 +77,7 @@ WINDOWS <- list(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Setup
 # ==============================================================================
 
 source(here::here("scripts", "R", "utils", "script_setup.R"))
@@ -98,7 +98,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 suppressPackageStartupMessages(library(dplyr))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
@@ -108,6 +107,7 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
+# Model and Table Helpers ------------------------------------------------------
 # tabularray layout shared by every table
 postprocess_table <- function(latex_str, label, notes) {
   fit_tblr_latex(
@@ -119,7 +119,6 @@ postprocess_table <- function(latex_str, label, notes) {
   )
 }
 
-# Model and Table Helpers ------------------------------------------------------
 # Sales and rental models for one exposure, one per column of the layout
 estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
   sales_models <- purrr::map(
@@ -137,8 +136,8 @@ estimate_panels <- function(rhs, dat_sales, dat_rentals, layout = "main") {
   )
 }
 
-# Footer rows: the cells of each row in `rows`, a single value filling every
-# column, above the rows naming each column's specification
+# Rows added to a table: those in `rows`, each with one value per column or a
+# single repeated value, then the rows naming each column's specification
 footer_rows <- function(rows, layout = "main") {
   spec_rows <- spec_add_rows(layout)
   cells <- do.call(rbind, lapply(rows, rep_len, length.out = ncol(spec_rows) - 1L))
@@ -150,10 +149,10 @@ footer_rows <- function(rows, layout = "main") {
 
 
 # ==============================================================================
-# 3. Property and river data (loaded once)
+# 3. Property and River Data
 # ==============================================================================
 
-# House price data for property characteristics and LSOA
+# Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE
@@ -177,7 +176,7 @@ sales <- rio::import(
     duration = forcats::as_factor(duration)
   )
 
-# Rental price data for property characteristics and LSOA
+# Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
   trust = TRUE
@@ -196,7 +195,8 @@ rentals <- rio::import(
     property_type = forcats::as_factor(property_type)
   )
 
-# Upstream/downstream spill site pairs
+# Property-overflow pairs, with direction 1 for an upstream overflow, 0 for a
+# downstream one, and missing at 0m or where there is no river distance
 ud_sales <- rio::import(
   here::here("data", "processed", "upstream_downstream", "spill_house_signed.csv")
 ) |>
@@ -212,14 +212,14 @@ ud_rentals <- rio::import(
     dist_river_m = abs(signed_dist_m)
   )
 
-# Goodness of fit map (river-distance-independent)
+# Goodness of fit map
 gof_map <- tibble::tribble(
   ~raw           , ~clean          , ~fmt ,
   "nobs"         , "Observations"  ,    0 ,
   "adj.r.squared", "Adj. R-squared",    3
 )
 
-# Goodness of fit map for t-test tables (river-distance-independent)
+# Goodness of fit map for t-test tables
 gof_map_ttest <- tibble::tribble(
   ~raw   , ~clean         , ~fmt ,
   "nobs" , "Observations" ,    0
@@ -227,7 +227,7 @@ gof_map_ttest <- tibble::tribble(
 
 
 # ==============================================================================
-# 4. Per-river-distance analysis
+# 4. Per-River-Distance Analysis
 # ==============================================================================
 run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals) {
 
@@ -424,8 +424,9 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     panels <- panels_count[[layout]]
     n_columns <- length(panels[[1]])
 
-    # Add rows for fixed effects and controls; the district-year columns report
-    # no constant
+    # Heading above the exposure terms, footer rows below them. The constant
+    # takes the first two rows, except in the district-year layout, which has
+    # none.
     add_rows <- footer_rows(
       list("Spills per week (avg.)" = "", "River distance to each site" = "Yes"),
       layout
@@ -478,7 +479,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   # Null hypothesis: equal upstream and downstream coefficients
   null_hypothesis <- "count_up - count_down = 0"
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each column
   panels <- purrr::map_depth(
     panels_count$main, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
@@ -552,7 +553,6 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     "hrs_down" = "\\quad Nearest downstream site"
   )
 
-  # Combined models for joint table
   panels <- panels_hrs
 
   # Add rows for fixed effects and controls
@@ -605,7 +605,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   # Null hypothesis: equal upstream and downstream coefficients
   null_hypothesis <- "hrs_up - hrs_down = 0"
 
-  # Combined t-tests for joint table
+  # t-test of the upstream-downstream difference in each column
   panels <- purrr::map_depth(
     panels_hrs, 2,
     function(model) marginaleffects::hypotheses(model, hypothesis = null_hypothesis)
@@ -669,7 +669,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 
 
 # ==============================================================================
-# 5. Run for all river distances and exposure windows
+# 5. Run for All River Distances and Exposure Windows
 # ==============================================================================
 for (window in WINDOWS) {
   # Cross-section data with spill metrics, at the Euclidean radius

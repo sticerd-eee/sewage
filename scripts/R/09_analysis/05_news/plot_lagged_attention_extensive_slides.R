@@ -5,10 +5,13 @@
 # Purpose: Show how the near-far price and rent gaps vary with the assumed lag of
 #          the response to public attention.
 #
-# Input:
+# Author: Jacopo Olivieri
+# Date: 2026-08-22
+#
+# Inputs:
 #   - output/tables/did_news_lagged_sales_effect_sizes.csv
 #
-# Output:
+# Outputs:
 #   - output/figures/lagged_attention_extensive_response_slides.pdf
 #
 # ==============================================================================
@@ -72,7 +75,7 @@ register_libertinus <- function() {
 
 
 # ==============================================================================
-# 3. Data
+# 3. Data Preparation
 # ==============================================================================
 
 load_figure_data <- function() {
@@ -124,9 +127,8 @@ MEASURE_LABELS <- c(
   articles = "Cumulative media coverage\nNear \u00d7 log articles(t \u2212 L)"
 )
 
-#' Single faceted figure: measures in columns, markets in rows. Row scales are
-#' free (shared across columns), so each market's zero line sits at the same
-#' height in both columns while the rows fit their own estimates.
+#' Row scales are free but shared across columns, so each market's zero line sits
+#' at the same height in both columns.
 build_figure <- function(data) {
   plot_data <- data |>
     dplyr::mutate(

@@ -1,17 +1,29 @@
-############################################################
-# Long Difference Grid Dataset (Rentals)
-# Project: Sewage
-# Date: 05/01/2026
+# ==============================================================================
+# Long-Difference Grid Builder (Rentals)
+# ==============================================================================
+#
+# Purpose: What are the average asking rent and nearby sewage spill exposure in
+#          each 250m x 250m grid cell and year?
+#
 # Author: Jacopo Olivieri
-############################################################
+# Date: 2026-01-05
+#
+# Inputs:
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
+#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#
+# Outputs:
+#   - data/processed/long_difference/long_diff_grid_rentals/
+#   - output/log/long_difference_grid_rentals.log
+#
+# ==============================================================================
 
-#' This script creates a 250m x 250m grid-level dataset for long-difference
-#' analysis of advertised rental prices and sewage spill exposure. Each row represents
-#' a radius x grid cell x year observation (2021, 2022, 2023); no 2024 Zoopla data are available.
 
-
-# Setup
-############################################################
+# ==============================================================================
+# 1. Setup
+# ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
   stop(
@@ -40,7 +52,7 @@ suppressPackageStartupMessages({
   library(logger)
 })
 
-# data.table joins on arrow ALTREP character keys can silently drop rows; see
+# Precaution for data.table joins on data read from parquet. See
 # docs/solutions/logic-errors/arrow-altrep-data-table-join-nondeterminism.md
 options(arrow.use_altrep = FALSE)
 
@@ -59,8 +71,9 @@ setup_logging <- function() {
 }
 
 
-# Configuration
-############################################################
+# ==============================================================================
+# 2. Configuration
+# ==============================================================================
 
 CONFIG <- list(
   # Input paths
@@ -81,6 +94,7 @@ CONFIG <- list(
   # Parameters
   grid_size = 250L,
   radius_thresholds = c(250L, 500L, 1000L),
+  # No 2024 Zoopla data are available
   years = 2021L:2023L,
 
   # England bounding box (CRS 27700)
@@ -93,8 +107,9 @@ CONFIG <- list(
 )
 
 
-# Data Loading Functions
-############################################################
+# ==============================================================================
+# 3. Data Loading
+# ==============================================================================
 
 #' Load all required datasets
 #' @return List containing rental_dt, spill_lookup_dt, agg_spill_dt
@@ -113,13 +128,12 @@ load_data <- function() {
   ]
   log_info("Loaded {nrow(spill_lookup_dt)} rental-site pairs within {max(CONFIG$radius_thresholds)}m")
 
-  # Load the canonical Site Group reporting-gap flags before the annual data.
+  # Load the Site Groups with a reporting gap
   gap_site_ids <- load_reporting_gap_site_groups(CONFIG$site_group_crosswalk_path)
   log_info("Excluding {length(gap_site_ids)} Site Groups with annual_returns_na_then_absent")
 
-  # Load annual spill statistics. The annual aggregate is already at canonical
-  # Site Group-year grain; this mask applies the Stage-2 evidence convention
-  # before any property or grid-level reduction.
+  # Load annual spill statistics, with unknown evidence set to NA (see
+  # NA-Propagation Convention in CONCEPTS.md).
   agg_spill_dt <- as.data.table(rio::import(CONFIG$agg_spill_yr_path, trust = TRUE))
   agg_spill_dt <- agg_spill_dt[, .(
     site_id, year, annual_status, spill_count_yr, spill_hrs_yr
@@ -144,8 +158,9 @@ load_data <- function() {
 }
 
 
-# Data Processing Functions
-############################################################
+# ==============================================================================
+# 4. Data Processing
+# ==============================================================================
 
 #' Prepare rental data: filter years
 #' @param rental_dt data.table of rentals
@@ -161,9 +176,9 @@ prepare_rental_data <- function(rental_dt) {
   rental_dt
 }
 
-#' Assign grid cells to rentals
-#' @param rental_dt data.table with easting/northing
-#' @return data.table with grid cell assignments
+#' Assign rentals to grid cells, add log price, and apply England's bounding box
+#' @param rental_dt data.table with easting, northing, and listing_price
+#' @return data.table with grid cell assignments and log price
 assign_grid_cells <- function(rental_dt) {
   log_info("Assigning grid cells")
 
@@ -226,8 +241,7 @@ compute_rental_spill_exposure <- function(rental_dt, spill_lookup_dt, agg_spill_
       all.x = TRUE
     )
 
-    # Aggregate across canonical Site Groups. Plain sum() deliberately
-    # propagates unknown evidence instead of treating it as zero.
+    # Sum across Site Groups, without na.rm so that unknown evidence stays NA.
     rental_spill_near <- rental_near[, .(
       spill_count = sum(spill_count_yr),
       spill_hrs = sum(spill_hrs_yr),
@@ -287,7 +301,7 @@ aggregate_to_grid_year <- function(rental_dt, rental_spill_dt) {
     median_log_price = median(log_price, na.rm = TRUE),
     sd_log_price = sd(log_price, na.rm = TRUE),
 
-    # Spill exposure measures (unconditional mean across all transactions)
+    # Mean spill exposure, counting transactions with no nearby site as zero
     mean_spill_count = mean(ifelse(n_sites == 0, 0, spill_count)),
     mean_spill_hrs = mean(ifelse(n_sites == 0, 0, spill_hrs)),
 
@@ -349,8 +363,9 @@ finalize_dataset <- function(cell_year) {
 }
 
 
-# Export Functions
-############################################################
+# ==============================================================================
+# 5. Export
+# ==============================================================================
 
 #' Export dataset to parquet, partitioned by radius
 #' @param dt data.table to export
@@ -371,8 +386,9 @@ export_data <- function(dt) {
 }
 
 
-# Main Execution
-############################################################
+# ==============================================================================
+# 6. Execution
+# ==============================================================================
 
 #' Main execution function
 #' @return NULL

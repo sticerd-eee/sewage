@@ -9,10 +9,10 @@
 # Date: 2025-01-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/cross_section/sales/study_period/ - Study-period exposure
-#   - data/processed/cross_section/rentals/study_period/ - Study-period exposure
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/cross_section/sales/study_period/
+#   - data/processed/cross_section/rentals/study_period/
 #
 # Outputs:
 #   - output/tables/hedonic_count_continuous_full.tex
@@ -105,9 +105,8 @@ sales <- rio::import(path_sales, trust = TRUE) |>
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
 
-# Study-period exposure: full-window weekly averages per transaction. Exposure is
-# NA when any overflow within the radius has unreported annual data for part of
-# the window (has_missing_site), so weekly averages cover the complete window.
+# Exposure is NA when any overflow within the radius has unknown evidence (see
+# "NA-Propagation Convention" in CONCEPTS.md).
 spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   filter(radius == RAD) |>
   select(

@@ -1,9 +1,12 @@
 # ==============================================================================
-# Lagged Cumulative-Article DiD (Extensive Margin)
+# Lagged Cumulative Articles DiD (Extensive Margin)
 # ==============================================================================
 #
 # Purpose: Test whether the near-far price gap around sewage overflows responds
 #          to cumulative news coverage at lags of up to four quarters.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-08-06
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
@@ -76,6 +79,7 @@ CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
   rental_end_month_id = 36L,
+  # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
   lags = c(0L, 1L, 2L, 4L),
   comparison = list(
@@ -256,7 +260,7 @@ estimate_lag_path <- function(base_sample, articles, market) {
 
 
 # ==============================================================================
-# 4. Output Helpers
+# 4. Table and Results Export
 # ==============================================================================
 
 export_table <- function(sales_models, rental_models, comparison) {
@@ -400,7 +404,7 @@ export_effect_sizes <- function(sales_models, rental_models) {
 
 
 # ==============================================================================
-# 5. Main Workflow
+# 5. Execution
 # ==============================================================================
 
 main <- function() {

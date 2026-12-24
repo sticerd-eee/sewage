@@ -12,7 +12,8 @@
 # Inputs:
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
+#   - data/processed/cross_section/sales/prior_to_sale/
+#   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/site_characteristics/site_group_characteristics.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
@@ -22,7 +23,6 @@
 #   - output/regs/did_trends_prior_salience_groups.rds
 #   - output/logs/did_trends_prior_salience_groups_{results,cell_counts}.csv
 #
-# Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -72,7 +72,7 @@ MARKETS <- list(
 # ==============================================================================
 
 load_attention <- function() {
-  # The selected paper specification fixes the break at 2022 Q3, inclusive.
+  # Post starts in 2022 Q3, the quarter of the August 2022 Google Trends peak.
   tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= CONFIG$post_qtr_id))
 }
 

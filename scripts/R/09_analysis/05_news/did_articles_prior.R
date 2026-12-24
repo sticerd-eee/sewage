@@ -9,19 +9,19 @@
 # Date: 2026-01-09
 #
 # Inputs:
-#   - data/processed/lexis_nexis/monthly_search_hits.parquet - Monthly article counts
-#   - data/processed/cross_section/sales/prior_to_sale/ - Cross-sectional sales
-#   - data/processed/cross_section/rentals/prior_to_rental/ - Cross-sectional rentals
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
+#   - data/processed/cross_section/sales/prior_to_sale/
+#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/house_price.parquet
+#   - data/processed/zoopla/zoopla_rentals.parquet
 #
-# Outputs:
-#   - output/tables/did_articles_prior_<RAD>m.tex - LaTeX regression table, one
-#     per radius in RADII
+# Outputs (one per radius in RADII):
+#   - output/tables/did_articles_prior_<RAD>m.tex
 #   - output/tables/did_articles_prior_<RAD>m_lsoa.tex
 #   - output/tables/did_articles_prior_<RAD>m_district_year.tex
-#   - output/tables/did_articles_prior_radius_robustness.tex - headline column
-#     across radii, with MSOA and LSOA effects
+#
+# Output (across radii):
+#   - output/tables/did_articles_prior_radius_robustness.tex
 #
 # ==============================================================================
 
@@ -29,7 +29,7 @@
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-# Radii (m) to run. Each radius writes its own suffixed table; edit to restrict.
+# Radii (m) to run. Each radius writes its own suffixed tables.
 RADII <- c(250L, 500L, 1000L)
 
 # The main table and its two companions.
@@ -81,10 +81,10 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 
 
 # ==============================================================================
-# 4. Radius-independent data preparation (loaded once)
+# 4. Radius-Independent Data Preparation
 # ==============================================================================
 
-# 4.1 Load LexisNexis article counts and compute cumulative -----------------------
+# 4.1 Load cumulative LexisNexis article counts --------------------------------
 cat("Loading LexisNexis article counts...\n")
 
 articles <- load_quarterly_articles_data(
@@ -124,7 +124,7 @@ gof_map <- tibble::tribble(
 # 5. Table Export
 # ==============================================================================
 
-# One table per layout: the main table and its two companions
+# Write one layout's table for one radius.
 write_table <- function(layout, file_suffix, title_suffix, RAD, models_sale, models_rent) {
   coef_labels <- c(
     "spill_count_weekly_avg" = "Spills per week (avg.)",
@@ -169,7 +169,7 @@ write_table <- function(layout, file_suffix, title_suffix, RAD, models_sale, mod
 
 
 # ==============================================================================
-# 6. Per-radius analysis
+# 6. Per-Radius Analysis
 # ==============================================================================
 run_for_radius <- function(RAD) {
 
@@ -265,9 +265,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
 
-  # ==========================================================================
-  # Estimation
-  # ==========================================================================
+  # 6.5 Estimate and export tables ---------------------------------------------
   cat("\nEstimating regression models...\n")
 
   rhs <- paste(
@@ -297,8 +295,8 @@ run_for_radius <- function(RAD) {
     RAD = RAD, models_sale = models_sale, models_rent = models_rent
   )
 
-  # Return the headline column under MSOA and LSOA effects so the post-loop step can build
-  # a cross-radius robustness summary.
+  # Headline column of the main and LSOA tables, for the cross-radius robustness
+  # summary.
   list(
     sale_msoa = models_sale$main[[HEADLINE_COLUMN]],
     sale_lsoa = models_sale$lsoa[[HEADLINE_COLUMN]],
@@ -309,7 +307,7 @@ run_for_radius <- function(RAD) {
 
 
 # ==============================================================================
-# 7. Run for all radii
+# 7. Run for All Radii
 # ==============================================================================
 models_by_radius <- purrr::map(RADII, run_for_radius)
 names(models_by_radius) <- paste0(RADII, "m")
@@ -319,7 +317,7 @@ cat("  Radii:", paste(RADII, collapse = ", "), "m\n")
 
 
 # ==============================================================================
-# 8. Cross-radius robustness summary (preferred specifications only)
+# 8. Cross-Radius Robustness Summary
 # ==============================================================================
 cat("\nBuilding cross-radius robustness summary...\n")
 

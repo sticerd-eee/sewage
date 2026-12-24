@@ -81,6 +81,8 @@ fixed_window_site_year_flags <- function(crosswalk, years) {
 #' @param site_year_flags Output of `fixed_window_site_year_flags()`.
 #' @return `pairs` with the three atomic flags attached, in input order.
 fixed_window_pair_flags <- function(pairs, site_year_flags) {
+  # A flag is raised when its running total grows between the year before the
+  # window opens and the cutoff year.
   flags <- fixed_window_evidence_flags()
   cumulative <- data.table::copy(site_year_flags)
   data.table::setorder(cumulative, site_id, year)
@@ -237,7 +239,7 @@ fixed_window_radius_chunk <- function(transaction_ids, data,
 #' Turn the engine's loaded inputs into fixed-window inputs.
 #'
 #' Keeps only transactions with at least one Site Group within the largest
-#' radius, since the hedonic samples condition on that.
+#' radius, since the analysis samples condition on that.
 #'
 #' @param data Output of `prior_exposure_load_data()` at radius grain.
 #' @param crosswalk Site Group crosswalk.

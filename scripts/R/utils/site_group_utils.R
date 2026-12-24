@@ -48,10 +48,9 @@ assert_left_row_count <- function(before, after, context = "metadata join") {
 #' `absent`, so the gap is filled as `absent` with no matched events before any
 #' classification happens.
 #'
-#' The universe belongs to the caller because the two families need different
-#' ones: the prefix reducer expands over the crosswalk's full horizon, the
-#' window reducer over the years of one fixed window. Keeping the universe out
-#' here leaves the truth table a pure classifier of the rows it is handed.
+#' The universe belongs to the caller because each exposure family covers
+#' different years. Keeping it out here leaves the truth table a pure
+#' classifier of the rows it is handed.
 #'
 #' Carries no validation, per R14.
 #'
@@ -435,9 +434,7 @@ derive_site_group_prefix_missing_flags <- function(crosswalk, base_year,
     )
   } else {
     # Each prefix flag is the shared truth table's atomic condition accumulated
-    # to the cutoff. Accumulating the three conditions separately and ORing them
-    # afterwards is the same result as ORing first and accumulating once, so the
-    # historical `has_unknown_event_evidence` is unchanged.
+    # to the cutoff.
     universe <- expand_site_year_universe(
       dplyr::select(
         observed, "site_id", "year", "annual_status", "matched_event_count"

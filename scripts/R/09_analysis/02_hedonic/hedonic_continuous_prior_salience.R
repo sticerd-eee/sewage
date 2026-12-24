@@ -11,7 +11,8 @@
 # Inputs:
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
+#   - data/processed/cross_section/sales/prior_to_sale/
+#   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/site_characteristics/site_group_characteristics.parquet
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
@@ -21,7 +22,6 @@
 #   - output/regs/hedonic_count_continuous_prior_salience_groups.rds
 #   - output/logs/hedonic_count_continuous_prior_salience_groups_{results,cell_counts}.csv
 #
-# Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -85,9 +85,7 @@ prepare_salience_hedonic <- function(transactions, exposure, market) {
     dplyr::collect() |>
     dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
-    # Preserve the parent's joint count/hours availability restriction. Its
-    # published inputs already cover sales 2021--2024 and rentals 2021--2023;
-    # the baseline does not impose the attention models' coordinate/month filters.
+    # Spill hours must be observed too, as in hedonic_continuous_prior.R.
     dplyr::filter(dplyr::if_all(
       dplyr::all_of(c("spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", controls)),
       ~ !is.na(.x)

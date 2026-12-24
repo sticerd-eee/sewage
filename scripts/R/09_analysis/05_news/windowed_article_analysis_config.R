@@ -1,5 +1,13 @@
 # ==============================================================================
-# Windowed Article Analysis Specification Catalog
+# Windowed Article Analysis Configuration
+# ==============================================================================
+#
+# Purpose: Define the article measures, radii, and distance-band comparisons
+#          shared by the windowed article analyses.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-08-21
+#
 # ==============================================================================
 
 windowed_article_quarterly_windows <- c(1L, 2L, 4L)

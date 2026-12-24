@@ -4,14 +4,13 @@
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
 #          (0-1000m vs 1000-2000m) shifts at placebo dates before public
-#          attention: January 2016, 2017, and 2018.
+#          attention.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#   - scripts/R/09_analysis/05_news/long_run_repeat_panel_utils.R
 #
 # Outputs:
 #   - output/tables/placebo_dates.tex
@@ -58,7 +57,8 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
-# Cutting the window can leave single sales, so the repeat rule is re-imposed.
+# Cutting the window can leave properties observed on a single date, so the
+# repeat rule is re-imposed.
 cut_sample <- function(data, start_year) {
   data <- data[year >= start_year & year <= CONFIG$end_year]
   data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))]

@@ -14,7 +14,6 @@
 #   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_windowed_prior_<RADIUS>m_<MEASURE>.tex
@@ -118,6 +117,8 @@ format_estimate <- function(model, term, fmt = 3L) {
 # ==============================================================================
 # 3. Data Preparation
 # ==============================================================================
+# Log columns of every article measure. The samples require all of them to be
+# finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
@@ -258,7 +259,7 @@ preferred_models <- function(models) {
 
 
 # ==============================================================================
-# 5. Export Per-Window Tables
+# 5. Table Export
 # ==============================================================================
 measure_slug <- function(measure) {
   windowed_article_quarterly_measure_slugs[[measure]]
@@ -374,7 +375,7 @@ export_measure_table <- function(models, measure, rad, salience_col) {
 
 
 # ==============================================================================
-# 6. Comparison Table and Summary
+# 6. Window Comparison Table
 # ==============================================================================
 write_window_comparison_table <- function(models_by_measure) {
   measure_labels <- names(models_by_measure)
@@ -441,12 +442,14 @@ write_window_comparison_table <- function(models_by_measure) {
   invisible(output_path)
 }
 
+
 # ==============================================================================
-# 7. Per-Window Workflow
+# 7. Per-Radius Workflow
 # ==============================================================================
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
+  # The later join on `qtr_id` ends each market's sample at these quarters.
   sales_articles <- dplyr::filter(
     articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
   )
@@ -484,7 +487,7 @@ run_for_radius <- function(rad, sales, rentals, articles) {
 
 
 # ==============================================================================
-# 8. Main Workflow
+# 8. Execution
 # ==============================================================================
 main <- function() {
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)

@@ -2,20 +2,16 @@
 # Shared helper: cross-radius robustness summary table
 # ==============================================================================
 # Builds one compact "robustness to house-to-site radius" table shared by the
-# intensive (hedonic / did_trends / did_articles) and extensive-margin
-# public-attention scripts. Layout:
+# hedonic and public-attention scripts. Layout:
 #
 #                         House Sales              House Rentals
 #                    250m    500m   1000m     250m    500m   1000m
 #   Property controls + MSOA FE + year FE   <coef across 6 models>
 #   Property controls + LSOA FE + year FE   <coef across 6 models>
 #
-# i.e. 6 columns (outcome x radius) under two spanners, with the headline column
-# of the main and LSOA layouts as stacked panels. modelsummary cannot emit
-# column-group spanners AND row panels in a single call, so we build the rbind
-# panels with modelsummary (output = "tinytable") and add the spanner with
-# tinytable::group_tt(j = ...). The resulting talltblr is then patched with the
-# same idiom used for the per-radius tables (label, colsep/font, notes, X[c]).
+# The panels are the headline column of the main and LSOA layouts. modelsummary
+# cannot emit column spanners and row panels in a single call, so it builds the
+# panels and tinytable::group_tt() adds the spanners.
 #
 # `models_by_radius`: named list keyed "250m"/"500m"/"1000m"; each element a list
 #   with slots `sale_msoa`, `sale_lsoa`, `rent_msoa`, `rent_lsoa` (fitted models).

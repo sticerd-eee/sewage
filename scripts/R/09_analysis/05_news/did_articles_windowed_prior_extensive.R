@@ -14,7 +14,6 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex
@@ -107,6 +106,8 @@ CONFIG <- list(
 # ==============================================================================
 # 2. Helpers
 # ==============================================================================
+# Log columns of every article measure. The samples require all of them to be
+# finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
@@ -279,10 +280,10 @@ preferred_models <- function(models) {
 
 
 # ==============================================================================
-# 5. Export Table
+# 5. Table Export
 # ==============================================================================
 
-#' Export one measure-stamped regression table
+#' Export the regression table for one article measure
 #'
 #' @param models List returned by `estimate_models()`.
 #' @param comparison Validated comparison config.
@@ -610,7 +611,7 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
 
 
 # ==============================================================================
-# 6. Per-Window Workflow
+# 6. Per-Comparison Workflow
 # ==============================================================================
 run_for_comparison <- function(
     comparison, articles, sales, rentals, sales_lookup, rental_lookup) {
@@ -670,7 +671,7 @@ run_for_comparison <- function(
 
 
 # ==============================================================================
-# 7. Main Workflow
+# 7. Execution
 # ==============================================================================
 main <- function() {
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)

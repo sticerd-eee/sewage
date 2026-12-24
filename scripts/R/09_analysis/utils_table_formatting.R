@@ -28,6 +28,9 @@ adaptive_tblr_layout <- function(n_x_cols) {
   )
 }
 
+# Patches modelsummary's tabularray output: placement, label, column widths,
+# font, spacing, and notes. `notes` is a sub() replacement, so a literal
+# backslash must be written as four in the R string.
 fit_tblr_latex <- function(latex,
                            colsep = NULL,
                            rowsep = NULL,
@@ -123,14 +126,10 @@ table_row <- function(label, values) {
 # ------------------------------------------------------------------------------
 # Property-Level Inference
 # ------------------------------------------------------------------------------
-# Every regression estimated on individual transactions with coordinates
-# (hedonic cross-sections, upstream/downstream, long differences, repeat sales,
-# and the public-attention difference-in-differences, event-study and
-# lagged-attention regressions) reports Conley spatial standard errors with a
-# 1 km cutoff and fixest's uniform kernel, under which every pair of
-# observations within the cutoff gets full weight. The estimation data must
-# carry `latitude`/`longitude`, which conley() detects automatically. See
-# "Property-Level Inference" in CONCEPTS.md.
+# Regressions on individual transactions with coordinates report Conley spatial
+# standard errors with a 1 km cutoff and fixest's uniform kernel. The estimation
+# data must carry `latitude` and `longitude`, which conley() detects
+# automatically. See "Property-Level Inference" in CONCEPTS.md.
 
 SPATIAL_CONLEY_CUTOFF_KM <- 1
 
@@ -197,8 +196,7 @@ time_fe_cell <- function(area_year = FALSE) {
 # `year_trend` adds the linear trend to the year-effects column, for regressions
 # with a group-specific trend. The estimation data must carry `trend` (in years,
 # moving by quarter), `year`, `quarter`, the location columns, and, for
-# `district_year` only, `lad`. See
-# "Main-Table Columns" in CONCEPTS.md.
+# `district_year` only, `lad`. See "Main-Table Columns" in CONCEPTS.md.
 
 # Headline column of the `main` and `lsoa` layouts, read by the tables that show
 # one specification per sample.
