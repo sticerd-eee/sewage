@@ -202,13 +202,12 @@ fixed_window_site_chunk <- function(pairs, data) {
 #'
 #' Each radius keeps only transactions with at least one Site Group within it.
 #'
-#' @param transaction_ids Transaction identifiers in this chunk.
+#' @param pairs Output of `fixed_window_pairs()`.
 #' @param data Output of `fixed_window_prepare()`.
-#' @param pairs Output of `fixed_window_pairs()` for the same transactions.
 #' @return The chunk's public rows, cast to the fixed-window schema.
-fixed_window_radius_chunk <- function(transaction_ids, data,
-                                      pairs = fixed_window_pairs(transaction_ids, data)) {
+fixed_window_radius_chunk <- function(pairs, data) {
   contract <- data$contract
+  transaction_ids <- unique(pairs$transaction_id)
   site_metrics <- pairs[, .(
     transaction_id, site_id, distance_m,
     site_missing = annual_returns_absent,
@@ -304,7 +303,7 @@ build_fixed_window_exposure <- function(config) {
     )
     chunk_ids <- transaction_ids[starts[[chunk_index]]:end]
     pairs <- fixed_window_pairs(chunk_ids, data)
-    chunk <- fixed_window_radius_chunk(chunk_ids, data, pairs)
+    chunk <- fixed_window_radius_chunk(pairs, data)
     site_chunk <- fixed_window_site_chunk(pairs, data)
     key <- c(data$contract$id, "radius")
     if (nrow(chunk) != data.table::uniqueN(site_chunk, by = key) ||

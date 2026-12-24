@@ -271,7 +271,7 @@ assert_identical(
   "The ledger keeps eligible transactions with a Site Group within the largest radius."
 )
 uncapped_chunk <- fixed_window_radius_chunk(
-  uncapped_data$transaction_dt$transaction_id, uncapped_data
+  fixed_window_pairs(uncapped_data$transaction_dt$transaction_id, uncapped_data), uncapped_data
 )
 shared_columns <- intersect(names(uncapped_chunk), names(engine_chunk))
 assert_identical(
@@ -319,7 +319,7 @@ complete_fixed <- fixed_window_prepare(
   complete_config
 )
 complete_chunk <- fixed_window_radius_chunk(
-  complete_fixed$transaction_dt$transaction_id, complete_fixed
+  fixed_window_pairs(complete_fixed$transaction_dt$transaction_id, complete_fixed), complete_fixed
 )
 setorder(complete_chunk, house_id, radius)
 assert_true(
@@ -410,7 +410,7 @@ assert_true(
 narrow_data <- uncapped_data
 narrow_data$config$radius_thresholds <- c(50, 250)
 narrow_chunk <- fixed_window_radius_chunk(
-  narrow_data$transaction_dt$transaction_id, narrow_data
+  fixed_window_pairs(narrow_data$transaction_dt$transaction_id, narrow_data), narrow_data
 )
 assert_identical(
   narrow_chunk$radius, rep(250L, 5),
