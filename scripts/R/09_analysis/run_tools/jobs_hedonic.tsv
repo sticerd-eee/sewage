@@ -1,10 +1,9 @@
 # name	script	mode	phase	mem_gb
-# mem_gb is the highest peak memory measured up to 2026-12-23 plus 15 per cent. run_parallel.py prints each job's peak, so update it when a script changes.
-# hedonic_continuous_full has not been measured and carries a generous weight.
+# mem_gb is the highest peak memory measured up to 2026-12-24 plus 15 per cent. run_parallel.py prints each job's peak, so update it when a script changes.
 # mode: main sources the script and then calls main(). toplevel runs the script as it is sourced.
-hedonic_continuous_prior	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior.R	toplevel	1	10
-hedonic_continuous_prior_idw	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_idw.R	toplevel	1	8
-hedonic_continuous_full	scripts/R/09_analysis/02_hedonic/hedonic_continuous_full.R	toplevel	1	12
-hedonic_bins_full	scripts/R/09_analysis/02_hedonic/hedonic_bins_full.R	toplevel	1	7
+hedonic_continuous_prior	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior.R	toplevel	1	9
+hedonic_continuous_prior_idw	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_idw.R	toplevel	1	7
+hedonic_continuous_full	scripts/R/09_analysis/02_hedonic/hedonic_continuous_full.R	toplevel	1	7
+hedonic_bins_full	scripts/R/09_analysis/02_hedonic/hedonic_bins_full.R	toplevel	1	6
 hedonic_continuous_prior_window	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_window.R	main	1	6
 hedonic_continuous_prior_salience	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_salience.R	main	1	10
