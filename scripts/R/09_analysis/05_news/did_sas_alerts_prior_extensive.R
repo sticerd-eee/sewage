@@ -214,7 +214,7 @@ export_tables <- function(fits, comparison) {
     measure = "SAS notifications",
     title_measure = "Log Cumulative SAS Alert Notifications",
     title_extra = "Codebook Notification Rule",
-    measure_note = paste0(SAS_MEASURE_NOTE, SAS_CODEBOOK_NOTE),
+    measure_note = paste0(SAS_MEASURE_DEFINITION, SAS_CODEBOOK_NOTE),
     label = "tbl:did-sas-alerts-prior-extensive-robust-rule",
     path = out_path("_robust_rule.tex")
   )

@@ -262,7 +262,7 @@ main <- function() {
     path = out_path("prior_radius_robustness.tex")
   )
 
-  cat("\nEstimating windowed notification measures at ", CONFIG$window_radius, "m...\n", sep = "")
+  cat("\nEstimating trailing-window notification measures at ", CONFIG$window_radius, "m...\n", sep = "")
   window_results <- results[[match(CONFIG$window_radius, CONFIG$radii)]]
   models_by_measure <- c(
     list(Cumulative = window_results$preferred),

@@ -533,16 +533,22 @@ CONTROLS_NOTE <- paste0(
 )
 
 SAS_CODEBOOK_NOTE <- paste0(
-  "Robustness: notifications follow the rule in the SAS codebook, under which a spill sends a ",
-  "notification unless one was sent for the same location in the preceding 48 hours. "
+  "Notifications are reconstructed from SAS spill records under the rule in the SAS codebook: a ",
+  "spill sends a notification unless one was sent for the same location in the preceding 48 ",
+  "hours, for every company and with no minimum spill duration. "
 )
-SAS_MEASURE_NOTE <- paste0(
+SAS_MEASURE_DEFINITION <- paste0(
   "$\\\\log (\\\\text{SAS notifications})$ is the natural logarithm of the cumulative number of ",
   "Surfers Against Sewage subscriber notifications at Safer Seas and Rivers Service locations in ",
-  "England ", SAS_TIMING, ". Notifications are reconstructed from SAS spill records: an alert ",
+  "England ", SAS_TIMING, ". "
+)
+SAS_MEASURE_NOTE <- paste0(
+  SAS_MEASURE_DEFINITION,
+  "Notifications are reconstructed from SAS spill records: an alert ",
   "stays live until 48 hours after a spill ends and a notification is sent only when a spill ",
   "starts while no alert is live (spills without a recorded end, or recorded as lasting over 30 ",
-  "days, are live for 48 hours from their start, and Yorkshire Water spills with a recorded duration under 5 minutes are excluded). ",
+  "days, are live for 48 hours from their start, and Yorkshire Water spills with a recorded ",
+  "duration under 5 minutes are excluded). ",
   "Southern Water, whose alerts are model-based, uses a 24-hour window from the last ",
   "notification. "
 )

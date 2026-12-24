@@ -309,8 +309,11 @@ write_talltblr(
   note = paste(
     "All notifications in SAS's dispatch log (England, Wales, Scotland). An",
     "alert stays live until 48 hours after a spill ends and a notification is",
-    "sent only when no alert is live. Southern Water locations notify at most",
-    "once per 24 hours. Recall: share of sent notifications with a",
+    "sent only when no alert is live. Spills without a recorded end, or",
+    "recorded as lasting over 30 days, are live for 48 hours from their start,",
+    "and Yorkshire Water spills with a recorded duration under 5 minutes are",
+    "excluded. Southern Water locations notify at most once per 24 hours.",
+    "Recall: share of sent notifications with a",
     "reconstructed notification at the same location within 12 hours.",
     "Precision: share of reconstructed notifications with a sent notification",
     "at the same location within 12 hours. Ratio: reconstructed / sent.",

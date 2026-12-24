@@ -85,8 +85,8 @@ CONFIG <- list(
   # The codebook counts 48 hours from the last alert sent. Applied to every
   # location and saved as a robustness series
   codebook_window_hours = 48,
-  # Yorkshire Water alerts only on discharges over 5 minutes (Data HQ). Wessex
-  # Water also has thresholds, but they are not published.
+  # Yorkshire Water alerts only on discharges of 5 minutes or more (Data HQ).
+  # Wessex Water also has thresholds, but they are not published.
   min_duration_minutes_by_company = c("Yorkshire Water" = 5),
   # SAS codes one unknown end time as year 2424 (codebook)
   end_time_cap = as.POSIXct("2100-01-01", tz = "UTC"),
