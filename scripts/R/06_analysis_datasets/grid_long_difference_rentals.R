@@ -69,8 +69,11 @@ source(here::here("scripts", "R", "utils", "grid_long_difference_utils.R"), loca
 #' @param radius_m Maximum rental-site distance in metres
 #' @return data.table with rental_id, site_id, and distance_m
 load_spill_lookup <- function(path, radius_m) {
-  spill_lookup_dt <- as.data.table(arrow::read_parquet(path))
-  spill_lookup_dt[distance_m <= radius_m, .(rental_id, site_id, distance_m)]
+  spill_lookup_dt <- as.data.table(arrow::read_parquet(
+    path,
+    col_select = c("rental_id", "site_id", "distance_m")
+  ))
+  spill_lookup_dt[distance_m <= radius_m]
 }
 
 

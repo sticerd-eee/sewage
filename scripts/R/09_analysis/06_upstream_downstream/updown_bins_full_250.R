@@ -116,6 +116,7 @@ run_for_window <- function(window) {
     here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
   ) |>
     filter(radius == RAD) |>
+    select(house_id, site_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>
     collect()
 
   # Upstream/downstream pairs within the distance limits
@@ -209,6 +210,7 @@ run_for_window <- function(window) {
     here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
   ) |>
     filter(radius == RAD) |>
+    select(rental_id, site_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>
     collect()
 
   # Upstream/downstream pairs within the distance limits

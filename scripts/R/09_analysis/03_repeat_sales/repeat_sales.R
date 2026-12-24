@@ -112,13 +112,18 @@ load_repeat_transactions <- function(market) {
 
   repeat_ids <- rio::import(
     here::here("data", "processed", "repeated_transactions", market$repeat_file),
-    trust = TRUE
+    trust = TRUE,
+    col_select = c(market$id_col, "repeat_id")
   ) |>
     select(record_id = all_of(market$id_col), repeat_id)
 
   transactions <- rio::import(
     here::here("data", "processed", market$transactions_path),
-    trust = TRUE
+    trust = TRUE,
+    col_select = c(
+      market$id_col, market$price_col, market$date_col,
+      "qtr_id", "latitude", "longitude"
+    )
   ) |>
     select(
       record_id = all_of(market$id_col),
@@ -147,7 +152,8 @@ load_spill_lookup <- function(market) {
 
   spill_lookup <- rio::import(
     here::here("data", "processed", market$lookup_path),
-    trust = TRUE
+    trust = TRUE,
+    col_select = c(market$id_col, "site_id", "distance_m")
   ) |>
     filter(distance_m <= RAD) |>
     select(record_id = all_of(market$id_col), site_group_id = site_id, distance_m) |>
@@ -176,7 +182,10 @@ cat(sprintf(
 
 agg_spill <- rio::import(
   here::here("data", "processed", "agg_spill_stats", "agg_spill_qtr.parquet"),
-  trust = TRUE
+  trust = TRUE,
+  col_select = c(
+    "site_id", "qtr_id", "annual_status", "spill_count_qt", "spill_hrs_qt"
+  )
 ) |>
   transmute(
     site_group_id = site_id,

@@ -69,9 +69,9 @@ MARKETS <- list(
     ),
     required = c("property_type", "old_new", "duration"),
     factors = c("property_type", "old_new", "duration"),
-    dropped = c(
-      "date_of_transfer", "quality", "paon", "saon", "street", "locality",
-      "town_city", "district", "county", "ppd_category", "record_status"
+    columns = c(
+      "house_id", "price", "property_type", "old_new", "duration", "month_id",
+      "longitude", "latitude", "lsoa", "msoa"
     )
   ),
   rental = list(
@@ -83,9 +83,9 @@ MARKETS <- list(
     ),
     required = c("property_type", "bedrooms", "bathrooms"),
     factors = "property_type",
-    dropped = c(
-      "postcode", "listing_created", "latest_to_rent", "rented", "rented_est",
-      "address_line_01", "address_line_02", "address_line_03"
+    columns = c(
+      "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
+      "month_id", "longitude", "latitude", "lsoa", "msoa"
     )
   )
 )
@@ -96,8 +96,7 @@ MARKETS <- list(
 # ==============================================================================
 
 load_properties <- function(market) {
-  rio::import(market$properties, trust = TRUE) |>
-    select(-all_of(market$dropped)) |>
+  rio::import(market$properties, trust = TRUE, col_select = market$columns) |>
     mutate(across(all_of(market$factors), forcats::as_factor))
 }
 
@@ -110,8 +109,10 @@ load_market_sample <- function(market, radius_m, properties) {
   arrow::open_dataset(market$exposure) |>
     filter(radius == radius_m) |>
     filter(n_spill_sites > 0) |>
+    select(
+      all_of(market$id), spill_count_weekly_avg, spill_hrs_weekly_avg
+    ) |>
     collect() |>
-    select(-any_of(market$price)) |>
     inner_join(properties, by = market$id) |>
     mutate(log_price = log(.data[[market$price]])) |>
     filter(if_all(all_of(observed), ~ !is.na(.x))) |>

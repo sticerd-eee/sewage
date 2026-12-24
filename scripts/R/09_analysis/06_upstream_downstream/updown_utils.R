@@ -60,21 +60,12 @@ gof_map_ttest <- tibble::tribble(
 load_sales <- function() {
   rio::import(
     here::here("data", "processed", "house_price.parquet"),
-    trust = TRUE
+    trust = TRUE,
+    col_select = c(
+      "house_id", "price", "property_type", "old_new", "duration", "month_id",
+      "longitude", "latitude", "lsoa", "msoa"
+    )
   ) |>
-    dplyr::select(
-      -date_of_transfer,
-      -quality,
-      -paon,
-      -saon,
-      -street,
-      -locality,
-      -town_city,
-      -district,
-      -county,
-      -ppd_category,
-      -record_status
-    ) |>
     dplyr::mutate(
       property_type = forcats::as_factor(property_type),
       old_new = forcats::as_factor(old_new),
@@ -86,18 +77,12 @@ load_sales <- function() {
 load_rentals <- function() {
   rio::import(
     here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    trust = TRUE
+    trust = TRUE,
+    col_select = c(
+      "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
+      "month_id", "longitude", "latitude", "lsoa", "msoa"
+    )
   ) |>
-    dplyr::select(
-      -postcode,
-      -listing_created,
-      -latest_to_rent,
-      -rented,
-      -rented_est,
-      -address_line_01,
-      -address_line_02,
-      -address_line_03
-    ) |>
     dplyr::mutate(
       property_type = forcats::as_factor(property_type)
     )

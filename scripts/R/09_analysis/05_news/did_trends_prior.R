@@ -159,10 +159,7 @@ run_for_radius <- function(RAD) {
     here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ) |>
     filter(radius == RAD) |>
-    select(
-      house_id, price, spill_count_weekly_avg, n_spill_sites,
-      has_missing_site, annual_returns_na_then_absent
-    ) |>
+    select(house_id, price, spill_count_weekly_avg, n_spill_sites) |>
     collect() |>
     filter(n_spill_sites > 0L)
 
@@ -205,10 +202,7 @@ run_for_radius <- function(RAD) {
     here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
   ) |>
     filter(radius == RAD) |>
-    select(
-      rental_id, listing_price, spill_count_weekly_avg, n_spill_sites,
-      has_missing_site, annual_returns_na_then_absent
-    ) |>
+    select(rental_id, listing_price, spill_count_weekly_avg, n_spill_sites) |>
     collect() |>
     filter(n_spill_sites > 0L)
 

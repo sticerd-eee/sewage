@@ -130,6 +130,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
   dat_cs_sales <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
     dplyr::filter(.data$radius == rad) |>
     dplyr::filter(.data$n_spill_sites > 0) |>
+    dplyr::select("house_id", "price", "spill_count_weekly_avg") |>
     dplyr::collect()
 
   cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), rad))
@@ -178,6 +179,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
   dat_cs_rentals <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
     dplyr::filter(.data$radius == rad) |>
     dplyr::filter(.data$n_spill_sites > 0) |>
+    dplyr::select("rental_id", "listing_price", "spill_count_weekly_avg") |>
     dplyr::collect()
 
   cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), rad))

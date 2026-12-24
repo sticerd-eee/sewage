@@ -82,20 +82,14 @@ path_cross_section_sales <- here::here(
   "study_period"
 )
 
-sales <- rio::import(path_sales, trust = TRUE) |>
-  select(
-    -date_of_transfer,
-    -quality,
-    -paon,
-    -saon,
-    -street,
-    -locality,
-    -town_city,
-    -district,
-    -county,
-    -ppd_category,
-    -record_status
-  ) |>
+sales <- rio::import(
+  path_sales,
+  trust = TRUE,
+  col_select = c(
+    "house_id", "price", "property_type", "old_new", "duration", "month_id",
+    "longitude", "latitude", "lsoa", "msoa"
+  )
+) |>
   mutate(
     property_type = forcats::as_factor(property_type),
     old_new = forcats::as_factor(old_new),
@@ -157,17 +151,14 @@ path_cross_section_rental <- here::here(
   "study_period"
 )
 
-rentals <- rio::import(path_rent, trust = TRUE) |>
-  select(
-    -postcode,
-    -listing_created,
-    -latest_to_rent,
-    -rented,
-    -rented_est,
-    -address_line_01,
-    -address_line_02,
-    -address_line_03
-  ) |>
+rentals <- rio::import(
+  path_rent,
+  trust = TRUE,
+  col_select = c(
+    "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
+    "month_id", "longitude", "latitude", "lsoa", "msoa"
+  )
+) |>
   mutate(
     property_type = forcats::as_factor(property_type)
   )

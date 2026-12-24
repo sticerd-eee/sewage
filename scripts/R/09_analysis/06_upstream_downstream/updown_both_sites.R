@@ -473,12 +473,20 @@ for (window in WINDOWS) {
     here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
   ) |>
     filter(radius == RAD) |>
+    select(
+      house_id, site_id, distance_m, spill_count_weekly_avg,
+      spill_hrs_weekly_avg
+    ) |>
     collect()
 
   dat_cs_rentals <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
   ) |>
     filter(radius == RAD) |>
+    select(
+      rental_id, site_id, distance_m, spill_count_weekly_avg,
+      spill_hrs_weekly_avg
+    ) |>
     collect()
 
   purrr::walk(

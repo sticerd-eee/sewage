@@ -76,7 +76,7 @@ source(
 SALES_END_MONTH_ID <- 48L
 # December 2023, because no 2024 rental data are available.
 RENTAL_END_MONTH_ID <- 36L
-LOOKUP_MAX_DISTANCE <- 10000
+LOOKUP_MAX_DISTANCE <- 2000
 
 PLOT_DPI <- 300
 # Attention measures plotted, with the variable that carries each.

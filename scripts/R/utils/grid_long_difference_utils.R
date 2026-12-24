@@ -24,7 +24,16 @@ setup_grid_logging <- function(log_path) {
 load_grid_inputs <- function(config) {
   log_info("Loading datasets")
 
-  transaction_dt <- as.data.table(rio::import(config$transaction_path, trust = TRUE))
+  transaction_cols <- c(
+    config$id_col, config$date_col, config$price_col,
+    "property_type", "easting", "northing",
+    if (config$has_new_build_and_tenure) c("old_new", "duration")
+  )
+  transaction_dt <- as.data.table(rio::import(
+    config$transaction_path,
+    trust = TRUE,
+    col_select = transaction_cols
+  ))
   log_info("Loaded {nrow(transaction_dt)} {config$record_label} records")
 
   spill_lookup_dt <- config$load_spill_lookup(
@@ -38,10 +47,13 @@ load_grid_inputs <- function(config) {
 
   # Unknown evidence is set to NA (see NA-Propagation Convention in
   # CONCEPTS.md). A Site Group with a reporting gap is unknown in every year.
-  agg_spill_dt <- as.data.table(rio::import(config$agg_spill_yr_path, trust = TRUE))
-  agg_spill_dt <- agg_spill_dt[, .(
-    site_id, year, annual_status, spill_count_yr, spill_hrs_yr
-  )]
+  agg_spill_dt <- as.data.table(rio::import(
+    config$agg_spill_yr_path,
+    trust = TRUE,
+    col_select = c(
+      "site_id", "year", "annual_status", "spill_count_yr", "spill_hrs_yr"
+    )
+  ))
   evidence_complete <- !is.na(agg_spill_dt$annual_status) &
     agg_spill_dt$annual_status %in% c("reported_zero", "reported_positive") &
     is.finite(agg_spill_dt$spill_count_yr) & is.finite(agg_spill_dt$spill_hrs_yr)

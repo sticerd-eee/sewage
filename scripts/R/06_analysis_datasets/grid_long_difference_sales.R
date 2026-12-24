@@ -68,16 +68,14 @@ source(here::here("scripts", "R", "utils", "grid_long_difference_utils.R"), loca
 #' Load the house-site lookup within a radius without materialising all rows
 #' @param path Path to the spill lookup parquet dataset
 #' @param radius_m Maximum house-site distance in metres
-#' @param open_dataset_fn Injectable Arrow dataset opener for contract tests
 #' @param collect_fn Injectable collector for contract tests
 #' @return data.table with house_id, site_id, and distance_m
 load_spill_lookup_within_radius <- function(
   path,
   radius_m,
-  open_dataset_fn = arrow::open_dataset,
   collect_fn = dplyr::collect
 ) {
-  lookup_query <- open_dataset_fn(path) |>
+  lookup_query <- arrow::open_dataset(path) |>
     dplyr::select(house_id, site_id, distance_m) |>
     dplyr::filter(distance_m <= radius_m)
 
