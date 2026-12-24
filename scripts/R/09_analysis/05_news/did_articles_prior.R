@@ -112,20 +112,13 @@ rentals <- load_rental_transactions(
 
 cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
 
-# Goodness of fit map (radius-independent)
-gof_map <- tibble::tribble(
-  ~raw, ~clean, ~fmt,
-  "nobs", "Observations", 0,
-  "adj.r.squared", "Adj. R-squared", 3
-)
-
 
 # ==============================================================================
 # 5. Table Export
 # ==============================================================================
 
 # Write one layout's table for one radius.
-write_table <- function(layout, file_suffix, title_suffix, RAD, models_sale, models_rent) {
+write_table <- function(layout, file_suffix, title_suffix, RAD, panels) {
   coef_labels <- c(
     "spill_count_weekly_avg" = "Spills per week (avg.)",
     "log_cumulative_articles" = "$\\log (\\text{Articles})$",
@@ -136,34 +129,17 @@ write_table <- function(layout, file_suffix, title_suffix, RAD, models_sale, mod
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or the log weekly asking rent for rentals (columns ", n_columns + 1L, "--", 2L * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ", RAD, "m (including overflows that stopped reporting and left the register) are excluded. $\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from March 1989 to the end of the quarter before the transaction quarter. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
-  columns <- paste0("(", seq_len(2L * n_columns), ")")
-  panels <- list(
-    "House Sales" = stats::setNames(models_sale[[layout]], head(columns, n_columns)),
-    "House Rentals" = stats::setNames(models_rent[[layout]], tail(columns, n_columns))
-  )
-  table_latex <- modelsummary::modelsummary(
-    panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
-    coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = spec_add_rows(layout),
-    notes = " ",
-    title = paste0("Effect of Sewage Spills on Property Values: Log Cumulative Media Coverage (Prior to Transaction)", title_suffix)
-  )
   file <- paste0("did_articles_prior_", RAD, "m", file_suffix)
-  table_latex <- fit_tblr_latex(
-    table_latex,
-    label = paste0("tbl:", gsub("_", "-", file)),
-    notes = custom_notes
-  )
   output_path <- file.path(output_dir, paste0(file, ".tex"))
-  writeLines(table_latex, output_path)
+  write_regression_table(
+    panels[[layout]],
+    coef_map = coef_labels,
+    title = paste0("Effect of Sewage Spills on Property Values: Log Cumulative Media Coverage (Prior to Transaction)", title_suffix),
+    label = paste0("tbl:", gsub("_", "-", file)),
+    notes = custom_notes,
+    path = output_path,
+    add_rows = spec_add_rows(layout)
+  )
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 }
 
@@ -272,36 +248,23 @@ run_for_radius <- function(RAD) {
     "spill_count_weekly_avg + log_cumulative_articles +",
     "spill_count_weekly_avg:log_cumulative_articles"
   )
-  sales_controls <- "property_type + old_new + duration"
-  rental_controls <- "property_type + bedrooms + bathrooms"
-  fit <- function(formula, data) {
-    fixest::feols(formula, data = data, vcov = spatial_vcov())
-  }
-
-  estimate <- function(controls, data) {
-    lapply(
-      purrr::set_names(TABLES$layout),
-      \(layout) lapply(spec_formulas("log_price", rhs, controls, layout), fit, data = data)
-    )
-  }
-  models_sale <- estimate(sales_controls, dat)
-  models_rent <- estimate(rental_controls, dat_rental)
+  panels <- lapply(
+    purrr::set_names(TABLES$layout),
+    \(layout) estimate_panels(rhs, dat, dat_rental, layout)
+  )
 
   cat("  Using Conley 1 km SEs\n")
 
   cat("\nExporting regression tables...\n")
-  purrr::pwalk(
-    TABLES, write_table,
-    RAD = RAD, models_sale = models_sale, models_rent = models_rent
-  )
+  purrr::pwalk(TABLES, write_table, RAD = RAD, panels = panels)
 
   # Headline column of the main and LSOA tables, for the cross-radius robustness
   # summary.
   list(
-    sale_msoa = models_sale$main[[HEADLINE_COLUMN]],
-    sale_lsoa = models_sale$lsoa[[HEADLINE_COLUMN]],
-    rent_msoa = models_rent$main[[HEADLINE_COLUMN]],
-    rent_lsoa = models_rent$lsoa[[HEADLINE_COLUMN]]
+    sale_msoa = panels$main[["House Sales"]][[HEADLINE_COLUMN]],
+    sale_lsoa = panels$lsoa[["House Sales"]][[HEADLINE_COLUMN]],
+    rent_msoa = panels$main[["House Rentals"]][[HEADLINE_COLUMN]],
+    rent_lsoa = panels$lsoa[["House Rentals"]][[HEADLINE_COLUMN]]
   )
 }
 

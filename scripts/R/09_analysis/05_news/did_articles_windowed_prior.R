@@ -227,20 +227,9 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   rhs <- paste0(
     "spill_count_weekly_avg + ", salience_col, " + ", interaction_term(salience_col)
   )
-  sales_controls <- "property_type + old_new + duration"
-  rental_controls <- "property_type + bedrooms + bathrooms"
-  fit <- function(data, controls, layout = "main", columns = 1:5) {
-    formulas <- spec_formulas("log_price", rhs, controls, layout)[columns]
-    lapply(formulas, function(formula) {
-      fixest::feols(formula, data = data, vcov = spatial_vcov())
-    })
-  }
-
   models <- list(
-    sales = fit(dat, sales_controls),
-    rentals = fit(dat_rental, rental_controls),
-    sales_lsoa = fit(dat, sales_controls, "lsoa", HEADLINE_COLUMN)[[1]],
-    rentals_lsoa = fit(dat_rental, rental_controls, "lsoa", HEADLINE_COLUMN)[[1]]
+    main = estimate_panels(rhs, dat, dat_rental),
+    lsoa = estimate_panels(rhs, dat, dat_rental, "lsoa", columns = HEADLINE_COLUMN)
   )
 
   cat("  Model battery estimated; using Conley 1 km SEs\n")
@@ -250,10 +239,10 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$sales[[HEADLINE_COLUMN]],
-    sale_lsoa = models$sales_lsoa,
-    rent_msoa = models$rentals[[HEADLINE_COLUMN]],
-    rent_lsoa = models$rentals_lsoa
+    sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
+    sale_lsoa = models$lsoa[["House Sales"]][[1]],
+    rent_msoa = models$main[["House Rentals"]][[HEADLINE_COLUMN]],
+    rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
 
@@ -281,7 +270,7 @@ intensive_effect_size_path <- function(rad) {
   )
 }
 
-export_measure_table <- function(models, measure, rad, salience_col) {
+export_measure_table <- function(panels, measure, rad, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
@@ -302,14 +291,6 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     stats::setNames(salience_label, salience_col),
     stats::setNames(interaction_label, interaction)
   )
-
-  gof_map <- tibble::tribble(
-    ~raw, ~clean, ~fmt,
-    "nobs", "Observations", 0,
-    "adj.r.squared", "Adj. R-squared", 3
-  )
-
-  add_rows <- spec_add_rows()
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ",
@@ -332,41 +313,21 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  panels <- list(
-    "House Sales" = stats::setNames(models$sales, paste0("(", 1:5, ")")),
-    "House Rentals" = stats::setNames(models$rentals, paste0("(", 6:10, ")"))
-  )
-
-  table_latex <- modelsummary::modelsummary(
+  output_path <- intensive_table_path(rad, measure)
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
     title = paste0(
       "Effect of Sewage Spills on Property Values: ",
       if (cumulative) "Log Cumulative" else paste0("Log ", sub("q$", "-quarter", measure)),
       " Media Coverage (Prior to Transaction)"
-    )
-  )
-
-  table_latex <- patch_modelsummary_latex(
-    table_latex = table_latex,
+    ),
     label = paste0(
       "tbl:did-articles-windowed-prior-", rad, "m-", measure_slug(measure)
     ),
-    notes = custom_notes
+    notes = custom_notes,
+    path = output_path
   )
-
-  output_path <- intensive_table_path(rad, measure)
-  writeLines(table_latex, output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
@@ -462,7 +423,7 @@ run_for_radius <- function(rad, sales, rentals, articles) {
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
     models <- estimate_models(dat, dat_rental, salience_col)
-    export_measure_table(models, measure, rad, salience_col)
+    export_measure_table(models$main, measure, rad, salience_col)
     preferred_models(models)
   })
 

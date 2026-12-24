@@ -240,28 +240,19 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
 #' @param dat Sales estimation sample.
 #' @param dat_rental Rental estimation sample.
 #' @param salience_col Log article-count measure column.
-#' @return List with the main-table columns for `sales` and `rentals`, and
-#'   the headline column with LSOA effects as `sales_lsoa` and `rentals_lsoa`.
+#' @return List of `estimate_panels()` results: the main-table columns as `main`
+#'   and the headline column with LSOA effects as `lsoa`.
 estimate_models <- function(dat, dat_rental, salience_col) {
   cat("\nEstimating regression models...\n")
 
   rhs <- paste0(
     "near_bin + ", salience_col, " + ", interaction_term(salience_col), " + near_bin:trend"
   )
-  sales_controls <- "property_type + old_new + duration"
-  rental_controls <- "property_type + bedrooms + bathrooms"
-  fit <- function(data, controls, layout = "main", columns = 1:5) {
-    formulas <- spec_formulas("log_price", rhs, controls, layout, year_trend = TRUE)[columns]
-    lapply(formulas, function(formula) {
-      fixest::feols(formula, data = data, vcov = spatial_vcov())
-    })
-  }
-
   models <- list(
-    sales = fit(dat, sales_controls),
-    rentals = fit(dat_rental, rental_controls),
-    sales_lsoa = fit(dat, sales_controls, "lsoa", HEADLINE_COLUMN)[[1]],
-    rentals_lsoa = fit(dat_rental, rental_controls, "lsoa", HEADLINE_COLUMN)[[1]]
+    main = estimate_panels(rhs, dat, dat_rental, year_trend = TRUE),
+    lsoa = estimate_panels(
+      rhs, dat, dat_rental, "lsoa", year_trend = TRUE, columns = HEADLINE_COLUMN
+    )
   )
 
   cat("  Model battery estimated; using Conley 1 km SEs\n")
@@ -271,10 +262,10 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$sales[[HEADLINE_COLUMN]],
-    sale_lsoa = models$sales_lsoa,
-    rent_msoa = models$rentals[[HEADLINE_COLUMN]],
-    rent_lsoa = models$rentals_lsoa
+    sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
+    sale_lsoa = models$lsoa[["House Sales"]][[1]],
+    rent_msoa = models$main[["House Rentals"]][[HEADLINE_COLUMN]],
+    rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
 
@@ -285,12 +276,12 @@ preferred_models <- function(models) {
 
 #' Export the regression table for one article measure
 #'
-#' @param models List returned by `estimate_models()`.
+#' @param panels Main-table panels from `estimate_models()`.
 #' @param comparison Validated comparison config.
 #' @param measure Salience-measure display label.
 #' @param salience_col Log article-count measure column.
 #' @return Output path, invisibly.
-export_table <- function(models, comparison, measure, salience_col) {
+export_table <- function(panels, comparison, measure, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
@@ -310,14 +301,6 @@ export_table <- function(models, comparison, measure, salience_col) {
     stats::setNames(interaction_label, interaction),
     "near_bin:trend" = "{Near bin \\\\ $\\times$ trend}"
   )
-
-  gof_map <- tibble::tribble(
-    ~raw, ~clean, ~fmt,
-    "nobs", "Observations", 0,
-    "adj.r.squared", "Adj. R-squared", 3
-  )
-
-  add_rows <- spec_add_rows(year_trend = TRUE)
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
@@ -356,44 +339,25 @@ export_table <- function(models, comparison, measure, salience_col) {
     "* p<0.1.}},"
   )
 
-  panels <- list(
-    "House Sales" = stats::setNames(models$sales, paste0("(", 1:5, ")")),
-    "House Rentals" = stats::setNames(models$rentals, paste0("(", 6:10, ")"))
-  )
-
-  table_latex <- modelsummary::modelsummary(
+  output_path <- extensive_table_path(comparison, measure)
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
     title = paste0(
       "Effect of Overflow Proximity on Property Values: Log ",
       if (cumulative) "Cumulative" else sub("q$", "-quarter", measure),
       " Media Coverage (Prior to Transaction, ",
       comparison$comparison_label,
       ")"
-    )
-  )
-
-  table_latex <- patch_modelsummary_latex(
-    table_latex = table_latex,
+    ),
     label = paste0(
       "tbl:did-articles-windowed-prior-extensive-", comparison$comparison_id,
       "-", measure_slug(measure)
     ),
-    notes = custom_notes
+    notes = custom_notes,
+    path = output_path,
+    add_rows = spec_add_rows(year_trend = TRUE)
   )
-
-  output_path <- extensive_table_path(comparison, measure)
-  writeLines(table_latex, output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
@@ -633,7 +597,7 @@ run_for_comparison <- function(
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
     models <- estimate_models(dat, dat_rental, salience_col)
-    export_table(models, comparison, measure, salience_col)
+    export_table(models$main, comparison, measure, salience_col)
     preferred_models(models)
   })
 

@@ -159,64 +159,51 @@ transaction_columns <- function(market) {
   }
 }
 
-# One window's builder sample, with transactions read from the long-run
-# history and distances joined from the nearest-site lookup on coordinates.
+# One window's transactions, read from the long-run history.
+load_window_transactions <- function(market, start_month_id, end_month_id) {
+  factor_columns <- c(
+    "property_type",
+    if (market == "sales") c("old_new", "duration")
+  )
+  arrow::open_dataset(CONFIG$transaction_paths[[market]]) |>
+    dplyr::filter(
+      .data$month_id >= start_month_id,
+      .data$month_id <= end_month_id
+    ) |>
+    dplyr::select(dplyr::all_of(transaction_columns(market))) |>
+    dplyr::collect() |>
+    as.data.frame() |>
+    tibble::as_tibble() |>
+    dplyr::mutate(
+      dplyr::across(dplyr::all_of(factor_columns), forcats::as_factor)
+    )
+}
+
+# Nearest-site distance of each transaction, joined on coordinates.
+load_window_lookup <- function(transactions, id_col, max_distance) {
+  lookup <- as.data.table(as.data.frame(arrow::read_parquet(
+    CONFIG$nearest_site_path,
+    col_select = c("easting", "northing", "distance_m")
+  )))
+  stopifnot(!anyDuplicated(lookup, by = c("easting", "northing")))
+  lookup <- lookup[!is.na(distance_m) & distance_m <= max_distance]
+
+  keys <- as.data.table(transactions)[
+    , c(id_col, "easting", "northing"), with = FALSE
+  ]
+  stopifnot(!anyDuplicated(keys[[id_col]]))
+  matched <- lookup[keys, on = .(easting, northing), nomatch = NULL]
+
+  tibble::as_tibble(as.data.frame(
+    matched[, .(id = get(id_col), min_distance = distance_m)]
+  )) |>
+    dplyr::rename(!!id_col := "id")
+}
+
+# One window's builder sample on the long-run transactions.
 build_window_sample <- function(window, builder, article_measures) {
   market <- window$market
-  start_month_id <- month_id_of(window$start_year, 1L)
-  end_month_id <- month_id_of(window$end_year, 12L)
-
-  builder$CONFIG$analysis_start_month_id <- start_month_id
-  builder$CONFIG$sales_end_month_id <- end_month_id
-  builder$CONFIG$rental_end_month_id <- end_month_id
-
-  # The builder does not pass transactions to the distance loader, so they are
-  # kept here for the coordinate join.
-  window_transactions <- NULL
-  read_window <- function() {
-    out <- arrow::open_dataset(CONFIG$transaction_paths[[market]]) |>
-      dplyr::filter(
-        .data$month_id >= start_month_id,
-        .data$month_id <= end_month_id
-      ) |>
-      dplyr::select(dplyr::all_of(transaction_columns(market))) |>
-      dplyr::collect() |>
-      as.data.frame() |>
-      tibble::as_tibble()
-    window_transactions <<- out
-    out
-  }
-  builder$load_sales_transactions <- function(path) {
-    read_window() |>
-      dplyr::mutate(
-        property_type = forcats::as_factor(.data$property_type),
-        old_new = forcats::as_factor(.data$old_new),
-        duration = forcats::as_factor(.data$duration)
-      )
-  }
-  builder$load_rental_transactions <- function(path) {
-    read_window() |>
-      dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
-  }
-  builder$load_nearest_distance_lookup <- function(path, id_col, max_distance) {
-    lookup <- as.data.table(as.data.frame(arrow::read_parquet(
-      CONFIG$nearest_site_path,
-      col_select = c("easting", "northing", "distance_m")
-    )))
-    stopifnot(!anyDuplicated(lookup, by = c("easting", "northing")))
-    lookup <- lookup[!is.na(distance_m) & distance_m <= max_distance]
-
-    keys <- as.data.table(window_transactions)[
-      , c(id_col, "easting", "northing"), with = FALSE
-    ]
-    stopifnot(!anyDuplicated(keys[[id_col]]))
-    matched <- lookup[keys, on = .(easting, northing), nomatch = NULL]
-
-    tibble::as_tibble(as.data.frame(
-      matched[, .(id = get(id_col), min_distance = distance_m)]
-    )) |>
-      dplyr::rename(!!id_col := "id")
-  }
+  id_col <- if (market == "sales") "house_id" else "rental_id"
 
   peak <- builder$load_google_trends_peak(
     builder$CONFIG$google_trends_path,
@@ -229,12 +216,19 @@ build_window_sample <- function(window, builder, article_measures) {
   )
 
   comparison <- builder$build_comparison_for_radius(CONFIG$near_radius)
-  data <- as.data.table(if (market == "sales") {
-    builder$prepare_sales_analysis_data(comparison, peak)
+  transactions <- load_window_transactions(
+    market,
+    start_month_id = month_id_of(window$start_year, 1L),
+    end_month_id = month_id_of(window$end_year, 12L)
+  )
+  lookup <- load_window_lookup(transactions, id_col, comparison$far_max)
+  prepare_data <- if (market == "sales") {
+    builder$prepare_sales_analysis_data
   } else {
-    builder$prepare_rental_analysis_data(comparison, peak)
-  })
-  rm(window_transactions)
+    builder$prepare_rental_analysis_data
+  }
+  data <- as.data.table(prepare_data(comparison, peak, transactions, lookup))
+  rm(transactions, lookup)
   gc()
 
   data[, event_qtr := qtr_id - peak$peak_qtr_id]
@@ -242,7 +236,7 @@ build_window_sample <- function(window, builder, article_measures) {
     log_articles = i.log_articles, log_articles_4q = i.log_articles_4q
   )]
   keep <- c(
-    if (market == "sales") "house_id" else "rental_id",
+    id_col,
     # Keep month_id for downstream scripts that source this sample builder.
     "log_price", "post", "month_id", "qtr_id", "year", "quarter", "event_qtr", "min_distance",
     "lsoa", "msoa", "lad", "latitude", "longitude", "log_articles", "log_articles_4q",

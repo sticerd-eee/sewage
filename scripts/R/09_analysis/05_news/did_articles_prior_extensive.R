@@ -98,23 +98,10 @@ CONFIG <- list(
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
+#' @param sales Sales transactions within the study period.
+#' @param sales_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
-prepare_sales_analysis_data <- function(comparison, articles) {
-  cat("Loading sales transactions...\n")
-
-  sales <- load_sales_transactions(CONFIG$sales_path) |>
-    filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$sales_end_month_id
-    )
-
-  sales_lookup <- load_nearest_distance_lookup(
-    path = CONFIG$sales_lookup_path,
-    id_col = "house_id",
-    max_distance = comparison$far_max
-  )
-
+prepare_sales_analysis_data <- function(comparison, articles, sales, sales_lookup) {
   cat("Creating sales analysis dataset...\n")
 
   dat <- build_extensive_margin_sample(
@@ -161,23 +148,10 @@ prepare_sales_analysis_data <- function(comparison, articles) {
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
+#' @param rentals Rental transactions within the study period.
+#' @param rental_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
-prepare_rental_analysis_data <- function(comparison, articles) {
-  cat("Loading rental transactions...\n")
-
-  rentals <- load_rental_transactions(CONFIG$rental_path) |>
-    filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$rental_end_month_id
-    )
-
-  rental_lookup <- load_nearest_distance_lookup(
-    path = CONFIG$rental_lookup_path,
-    id_col = "rental_id",
-    max_distance = comparison$far_max
-  )
-
+prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_lookup) {
   cat("Creating rental analysis dataset...\n")
 
   dat_rental <- build_extensive_margin_sample(
@@ -230,30 +204,21 @@ prepare_rental_analysis_data <- function(comparison, articles) {
 #' @param dat_rental Rental estimation sample.
 #' @param layout Column layout of `spec_columns()`.
 #' @param columns Columns of the layout to estimate.
-#' @return List with `sales` and `rentals`, each a list of fitted `fixest`
-#'   models in column order.
-estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
+#' @return Panels of fitted models from `estimate_panels()`.
+estimate_models <- function(dat, dat_rental, layout = "main", columns = TRUE) {
   cat("\nEstimating regression models...\n")
 
   rhs <- paste(
     "near_bin + log_cumulative_articles + near_bin:log_cumulative_articles +",
     "near_bin:trend"
   )
-  fit <- function(data, controls) {
-    formulas <- spec_formulas("log_price", rhs, controls, layout, year_trend = TRUE)[columns]
-    lapply(formulas, function(formula) {
-      fixest::feols(formula, data = data, vcov = spatial_vcov())
-    })
-  }
-
-  models <- list(
-    sales = fit(dat, "property_type + old_new + duration"),
-    rentals = fit(dat_rental, "property_type + bedrooms + bathrooms")
+  panels <- estimate_panels(
+    rhs, dat, dat_rental, layout, year_trend = TRUE, columns = columns
   )
 
   cat("  Using Conley 1 km SEs\n")
 
-  models
+  panels
 }
 
 
@@ -263,10 +228,10 @@ estimate_models <- function(dat, dat_rental, layout = "main", columns = 1:5) {
 
 #' Export the regression table
 #'
-#' @param models List returned by `estimate_models()`.
+#' @param panels Panels returned by `estimate_models()`.
 #' @param comparison Validated comparison config.
 #' @return Output path, invisibly.
-export_table <- function(models, comparison) {
+export_table <- function(panels, comparison) {
   cat("\nExporting regression table...\n")
 
   coef_labels <- c(
@@ -275,14 +240,6 @@ export_table <- function(models, comparison) {
     "near_bin:log_cumulative_articles" = "{Near bin \\\\ $\\times$ $\\log (\\text{Articles})$}",
     "near_bin:trend" = "{Near bin \\\\ $\\times$ trend}"
   )
-
-  gof_map <- tibble::tribble(
-    ~raw, ~clean, ~fmt,
-    "nobs", "Observations", 0,
-    "adj.r.squared", "Adj. R-squared", 3
-  )
-
-  add_rows <- spec_add_rows(year_trend = TRUE)
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
@@ -311,40 +268,21 @@ export_table <- function(models, comparison) {
     " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  panels <- list(
-    "House Sales" = stats::setNames(models$sales, paste0("(", 1:5, ")")),
-    "House Rentals" = stats::setNames(models$rentals, paste0("(", 6:10, ")"))
-  )
-
-  table_latex <- modelsummary::modelsummary(
+  ensure_output_dir(CONFIG$output_path)
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
     title = paste0(
       "Effect of Overflow Proximity on Property Values: Log Cumulative Media Coverage ",
       "(Prior to Transaction, ",
       comparison$comparison_label,
       ")"
-    )
-  )
-
-  table_latex <- patch_modelsummary_latex(
-    table_latex = table_latex,
+    ),
     label = CONFIG$table_label,
-    notes = custom_notes
+    notes = custom_notes,
+    path = CONFIG$output_path,
+    add_rows = spec_add_rows(year_trend = TRUE)
   )
-
-  ensure_output_dir(CONFIG$output_path)
-  writeLines(table_latex, CONFIG$output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", CONFIG$output_path))
 
@@ -372,18 +310,27 @@ build_comparison_for_radius <- function(rad) {
   )
 }
 
-run_radius_robustness <- function(articles) {
+# `panels` holds the main table, whose headline column is the MSOA model of the
+# radius equal to the main near band.
+run_radius_robustness <- function(
+    articles, sales, rentals, sales_lookup, rental_lookup, panels) {
   cat("\nBuilding cross-radius robustness summary (extensive margin)...\n")
 
   models_by_radius <- lapply(ROBUSTNESS_RADII, function(rad) {
     comparison_rad <- build_comparison_for_radius(rad)
-    dat <- prepare_sales_analysis_data(comparison_rad, articles)
-    dat_rental <- prepare_rental_analysis_data(comparison_rad, articles)
-    msoa <- estimate_models(dat, dat_rental, columns = HEADLINE_COLUMN)
+    dat <- prepare_sales_analysis_data(comparison_rad, articles, sales, sales_lookup)
+    dat_rental <- prepare_rental_analysis_data(
+      comparison_rad, articles, rentals, rental_lookup
+    )
+    msoa <- if (rad == CONFIG$comparison$near_max) {
+      lapply(panels, `[`, HEADLINE_COLUMN)
+    } else {
+      estimate_models(dat, dat_rental, columns = HEADLINE_COLUMN)
+    }
     lsoa <- estimate_models(dat, dat_rental, layout = "lsoa", columns = HEADLINE_COLUMN)
     list(
-      sale_msoa = msoa$sales[[1]], sale_lsoa = lsoa$sales[[1]],
-      rent_msoa = msoa$rentals[[1]], rent_lsoa = lsoa$rentals[[1]]
+      sale_msoa = msoa[["House Sales"]][[1]], sale_lsoa = lsoa[["House Sales"]][[1]],
+      rent_msoa = msoa[["House Rentals"]][[1]], rent_lsoa = lsoa[["House Rentals"]][[1]]
     )
   })
   names(models_by_radius) <- paste0(ROBUSTNESS_RADII, "m")
@@ -418,12 +365,36 @@ main <- function() {
     path = CONFIG$article_path, origin = as.Date("1989-03-01")
   )
 
-  dat <- prepare_sales_analysis_data(comparison, articles)
-  dat_rental <- prepare_rental_analysis_data(comparison, articles)
-  models <- estimate_models(dat, dat_rental)
-  export_table(models, comparison)
+  cat("Loading sales transactions...\n")
+  sales <- load_sales_transactions(CONFIG$sales_path) |>
+    filter(
+      !is.na(.data$month_id),
+      .data$month_id >= CONFIG$analysis_start_month_id,
+      .data$month_id <= CONFIG$sales_end_month_id
+    )
+  sales_lookup <- load_nearest_distance_lookup(
+    CONFIG$sales_lookup_path, "house_id", comparison$far_max
+  )
 
-  run_radius_robustness(articles)
+  cat("Loading rental transactions...\n")
+  rentals <- load_rental_transactions(CONFIG$rental_path) |>
+    filter(
+      !is.na(.data$month_id),
+      .data$month_id >= CONFIG$analysis_start_month_id,
+      .data$month_id <= CONFIG$rental_end_month_id
+    )
+  rental_lookup <- load_nearest_distance_lookup(
+    CONFIG$rental_lookup_path, "rental_id", comparison$far_max
+  )
+
+  dat <- prepare_sales_analysis_data(comparison, articles, sales, sales_lookup)
+  dat_rental <- prepare_rental_analysis_data(comparison, articles, rentals, rental_lookup)
+  panels <- estimate_models(dat, dat_rental)
+  export_table(panels, comparison)
+
+  run_radius_robustness(
+    articles, sales, rentals, sales_lookup, rental_lookup, panels
+  )
 
   cat("\nScript completed successfully.\n")
 
