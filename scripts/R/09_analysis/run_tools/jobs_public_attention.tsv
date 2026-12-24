@@ -4,15 +4,13 @@
 # A later phase reads files written by an earlier phase, or writes a file an earlier phase also writes.
 did_trends_prior	scripts/R/09_analysis/05_news/did_trends_prior.R	toplevel	1	10
 did_articles_prior	scripts/R/09_analysis/05_news/did_articles_prior.R	toplevel	1	10
-did_trends_prior_salience	scripts/R/09_analysis/05_news/did_trends_prior_salience.R	main	1	9
-did_articles_prior_salience	scripts/R/09_analysis/05_news/did_articles_prior_salience.R	main	1	10
+did_attention_prior_salience	scripts/R/09_analysis/05_news/did_attention_prior_salience.R	main	1	10
 did_articles_windowed_prior	scripts/R/09_analysis/05_news/did_articles_windowed_prior.R	main	1	11
 did_trends_lagged_sales	scripts/R/09_analysis/05_news/did_trends_lagged_sales.R	main	1	5
 did_articles_lagged_sales	scripts/R/09_analysis/05_news/did_articles_lagged_sales.R	main	1	5
 did_trends_prior_extensive	scripts/R/09_analysis/05_news/did_trends_prior_extensive.R	main	1	22
 did_articles_prior_extensive	scripts/R/09_analysis/05_news/did_articles_prior_extensive.R	main	1	22
-did_trends_prior_extensive_salience	scripts/R/09_analysis/05_news/did_trends_prior_extensive_salience.R	main	1	11
-did_articles_prior_extensive_salience	scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R	main	1	11
+did_attention_prior_extensive_salience	scripts/R/09_analysis/05_news/did_attention_prior_extensive_salience.R	main	1	11
 did_trends_lagged_sales_extensive	scripts/R/09_analysis/05_news/did_trends_lagged_sales_extensive.R	main	1	13
 did_articles_lagged_sales_extensive	scripts/R/09_analysis/05_news/did_articles_lagged_sales_extensive.R	main	1	15
 did_articles_windowed_prior_extensive	scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R	main	1	31

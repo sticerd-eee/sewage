@@ -1,9 +1,10 @@
 # ==============================================================================
-# Intensive-Margin Cumulative Articles by Salience Group
+# Intensive-Margin Public Attention by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate whether cumulative media coverage amplifies the capitalization
-#          of sewage spill exposure into property values near bathing water,
+# Purpose: Estimate whether public attention, measured by cumulative media coverage
+#          or the period after attention peaks, changes the capitalization of
+#          sewage spill exposure into property values near bathing water,
 #          coastal, and inland overflows.
 #
 # Author: Jacopo Olivieri
@@ -20,9 +21,9 @@
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # Outputs:
-#   - output/tables/did_articles_prior_salience_groups.tex
-#   - output/regs/did_articles_prior_salience_groups.rds
-#   - output/logs/did_articles_prior_salience_groups_{results,cell_counts}.csv
+#   - output/tables/did_{articles,trends}_prior_salience_groups.tex
+#   - output/regs/did_{articles,trends}_prior_salience_groups.rds
+#   - output/logs/did_{articles,trends}_prior_salience_groups_{results,cell_counts}.csv
 #
 # ==============================================================================
 
@@ -47,11 +48,34 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   radius = 1000L,
   coast_rule_m = 2000L,
-  output_prefix = "did_articles_prior_salience_groups",
-  title = "Intensive-Margin Cumulative Articles by Salience Group",
-  attention = "log_cumulative_articles",
-  articles_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
   groups = c("bathing", "coastal", "inland")
+)
+
+MEASURES <- list(
+  articles = list(
+    output_prefix = "did_articles_prior_salience_groups",
+    title = "Intensive-Margin Cumulative Articles by Salience Group",
+    attention = "log_cumulative_articles",
+    articles_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+    attention_label = "$\\log (\\text{Articles})$",
+    attention_note = paste0(
+      "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
+      "of sewage spills from LexisNexis from March 1989 through the end of the quarter ",
+      "before the transaction quarter. "
+    )
+  ),
+  trends = list(
+    output_prefix = "did_trends_prior_salience_groups",
+    title = "Intensive-Margin Post August 2022 by Salience Group",
+    attention = "post",
+    post_qtr_id = 7L,
+    attention_label = "Post",
+    attention_note = paste0(
+      "Post is an indicator equal to one for transactions occurring in or after 2022 Q3, ",
+      "the quarter containing August 2022, the peak month for Google Trends searches and ",
+      "news coverage of sewage spills. "
+    )
+  )
 )
 
 MARKETS <- list(
@@ -74,14 +98,18 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-load_attention <- function() {
+load_attention <- function(measure) {
+  if (measure$attention == "post") {
+    # Post starts in 2022 Q3, the quarter of the August 2022 Google Trends peak.
+    return(tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= measure$post_qtr_id)))
+  }
   load_quarterly_articles_data(
-    CONFIG$articles_path, origin = as.Date("1989-03-01")
+    measure$articles_path, origin = as.Date("1989-03-01")
   ) |>
     dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
-prepare_salience_intensive <- function(transactions, exposure, attention_data, market) {
+prepare_salience_intensive <- function(transactions, exposure, attention_data, market, measure) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
   end_month <- if (market == "sales") 48L else 36L
@@ -102,7 +130,7 @@ prepare_salience_intensive <- function(transactions, exposure, attention_data, m
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
     dplyr::filter(
       .data$month_id >= 1L, .data$month_id <= .env$end_month,
-      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[CONFIG$attention]]),
+      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[measure$attention]]),
       is.finite(.data$log_price),
       dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
                     ~ !is.na(.x))
@@ -114,11 +142,11 @@ prepare_salience_intensive <- function(transactions, exposure, attention_data, m
     )
 }
 
-prepare_analysis_data <- function(market, attention_data, characteristics) {
+prepare_analysis_data <- function(market, measure, attention_data, characteristics) {
   spec <- MARKETS[[market]]
   data <- prepare_salience_intensive(
     arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure),
-    attention_data, market
+    attention_data, market, measure
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
@@ -134,24 +162,24 @@ prepare_analysis_data <- function(market, attention_data, characteristics) {
 # 3. Estimation
 # ==============================================================================
 
-fit_salience_intensive <- function(data, market) {
+fit_salience_intensive <- function(data, market, measure) {
   controls <- if (market == "sales") "property_type + old_new + duration" else
     "property_type + bedrooms + bathrooms"
-  terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", CONFIG$attention))
+  terms <- c("spill_count_weekly_avg", paste0("spill_count_weekly_avg:", measure$attention))
   formula <- spec_formulas(
-    "log_price", paste(c(terms, CONFIG$attention), collapse = " + "), controls
+    "log_price", paste(c(terms, measure$attention), collapse = " + "), controls
   )[[HEADLINE_COLUMN]]
   fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
 
-estimate_groups <- function(data, market) {
+estimate_groups <- function(data, market, measure) {
   counts <- audit_salience_groups(data, market)
   masks <- salience_group_masks(data)
   models <- lapply(CONFIG$groups, function(group) {
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))
-    fit_salience_intensive(sample, market)
+    fit_salience_intensive(sample, market, measure)
   })
   names(models) <- CONFIG$groups
   counts$nobs <- vapply(models, stats::nobs, numeric(1))
@@ -159,8 +187,8 @@ estimate_groups <- function(data, market) {
   results <- dplyr::bind_rows(lapply(names(models), function(group) {
     salience_group_results(models[[group]]) |>
       dplyr::filter(.data$term %in% c(
-        "spill_count_weekly_avg", paste0("spill_count_weekly_avg:", CONFIG$attention),
-        CONFIG$attention
+        "spill_count_weekly_avg", paste0("spill_count_weekly_avg:", measure$attention),
+        measure$attention
       )) |>
       dplyr::mutate(market = .env$market, group = .env$group, .before = 1L)
   }))
@@ -172,10 +200,12 @@ estimate_groups <- function(data, market) {
 # 4. Table and Model Export
 # ==============================================================================
 
-export_table <- function(result) {
+export_table <- function(result, measure) {
   coefficient_map <- c(spill_count_weekly_avg = "Spills per week (avg.)")
-  coefficient_map[paste0("spill_count_weekly_avg:", CONFIG$attention)] <- "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{Articles})$}"
-  coefficient_map[CONFIG$attention] <- "$\\log (\\text{Articles})$"
+  coefficient_map[paste0("spill_count_weekly_avg:", measure$attention)] <- paste0(
+    "{Spills per week (avg.) \\\\ $\\times$ ", measure$attention_label, "}"
+  )
+  coefficient_map[measure$attention] <- measure$attention_label
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between sewage spill exposure, ",
     "public attention, and property values, estimated separately within each salience group. ",
@@ -189,9 +219,7 @@ export_table <- function(result) {
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
     "recorded across all overflows within ", CONFIG$radius, "m from January 2021 to the transaction date. ",
-    "$\\\\log (\\\\text{Articles})$ is the natural logarithm of cumulative UK news coverage ",
-    "of sewage spills from LexisNexis from March 1989 through the end of the quarter ",
-    "before the transaction quarter. ",
+    measure$attention_note,
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",
@@ -200,24 +228,15 @@ export_table <- function(result) {
     "*** $p<0.01$, ** $p<0.05$, * $p<0.1$."
   )
   export_salience_group_table(
-    result$models, coefficient_map, CONFIG$title, notes,
-    here::here("output", "tables", paste0(CONFIG$output_prefix, ".tex"))
+    result$models, coefficient_map, measure$title, notes,
+    here::here("output", "tables", paste0(measure$output_prefix, ".tex"))
   )
 }
 
-export_results <- function(result) {
-  export_table(result)
-  for (folder in c("regs", "logs")) {
-    dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)
-  }
-  saveRDS(result, here::here("output", "regs", paste0(CONFIG$output_prefix, ".rds")))
-  utils::write.csv(result$counts, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_cell_counts.csv")
-  ), row.names = FALSE)
-  utils::write.csv(result$results, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_results.csv")
-  ), row.names = FALSE)
-  invisible(result)
+# Configuration saved with the results, without the table text.
+saved_config <- function(measure) {
+  table_text <- c("attention_label", "attention_note")
+  c(CONFIG[c("radius", "coast_rule_m")], measure[setdiff(names(measure), table_text)], CONFIG["groups"])
 }
 
 
@@ -225,24 +244,35 @@ export_results <- function(result) {
 # 5. Execution
 # ==============================================================================
 
-main <- function() {
-  attention_data <- load_attention()
+run_measure <- function(measure) {
+  cat("\n", measure$title, "\n", sep = "")
+  attention_data <- load_attention(measure)
   characteristics <- arrow::read_parquet(here::here(
     "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
-    data <- prepare_analysis_data(market, attention_data, characteristics)
-    estimate_groups(data, market)
+    data <- prepare_analysis_data(market, measure, attention_data, characteristics)
+    estimate_groups(data, market, measure)
   })
   names(output) <- names(MARKETS)
   result <- list(
     models = lapply(output, function(x) x$models),
     counts = dplyr::bind_rows(lapply(output, function(x) x$counts)),
     results = dplyr::bind_rows(lapply(output, function(x) x$results)),
-    settings = list(config = CONFIG, london = "excluded", groups_overlap = TRUE,
+    settings = list(config = saved_config(measure), london = "excluded", groups_overlap = TRUE,
                     created_at = Sys.time(), r_version = R.version.string)
   )
-  export_results(result)
+  export_table(result, measure)
+  export_results(result, measure$output_prefix)
+}
+
+main <- function() {
+  results <- lapply(MEASURES, function(measure) {
+    result <- run_measure(measure)
+    invisible(gc())
+    result
+  })
+  invisible(results)
 }
 
 if (sys.nframe() == 0L) {

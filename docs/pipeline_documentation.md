@@ -507,16 +507,14 @@ bash scripts/R/09_analysis/run_all_analysis.sh
 The default run stops at the first failure; `--keep-going` continues and returns
 a nonzero status if any script fails. Data ingestion and dataset construction
 are separate prerequisites. `scripts/python/utils/convert_paper_tables_to_beamer.py`
-turns the script tables into slide tables. The five Local Salience entry points run immediately
-after their parents, in this relative order (other analyses run between pairs):
+turns the script tables into slide tables. The three Local Salience entry points run immediately
+after their parents, in this relative order (other analyses run between them):
 
 | Parent, relative to `scripts/R/09_analysis/` | Immediately following script |
 |---|---|
 | `02_hedonic/hedonic_continuous_prior.R` | `02_hedonic/hedonic_continuous_prior_salience.R` |
-| `05_news/did_trends_prior.R` | `05_news/did_trends_prior_salience.R` |
-| `05_news/did_articles_prior.R` | `05_news/did_articles_prior_salience.R` |
-| `05_news/did_trends_prior_extensive.R` | `05_news/did_trends_prior_extensive_salience.R` |
-| `05_news/did_articles_prior_extensive.R` | `05_news/did_articles_prior_extensive_salience.R` |
+| `05_news/did_trends_prior.R` and `05_news/did_articles_prior.R` | `05_news/did_attention_prior_salience.R` |
+| `05_news/did_trends_prior_extensive.R` and `05_news/did_articles_prior_extensive.R` | `05_news/did_attention_prior_extensive_salience.R` |
 
 Each salience script also runs directly with `Rscript` from the root.
 The main runner estimates only the selected paper groups. The executable report
@@ -543,15 +541,15 @@ swimming, direct discharge, continuous designation or designation at transaction
 
 #### Paper specifications and outputs
 
-All five scripts run sales 2021–2024 and rentals 2021–2023. Paths in the first
+The three scripts run five analyses, each on sales 2021–2024 and rentals 2021–2023. Paths in the first
 column are relative to `scripts/R/09_analysis/`.
 
 | Script | Focal coefficient | Output prefix P |
 |---|---|---|
-| `05_news/did_trends_prior_extensive_salience.R` | Near × Post | `did_trends_prior_extensive_salience_groups` |
-| `05_news/did_articles_prior_extensive_salience.R` | Near × log cumulative articles | `did_articles_prior_extensive_salience_groups` |
-| `05_news/did_trends_prior_salience.R` | Weekly spill count × Post | `did_trends_prior_salience_groups` |
-| `05_news/did_articles_prior_salience.R` | Weekly spill count × log cumulative articles | `did_articles_prior_salience_groups` |
+| `05_news/did_attention_prior_extensive_salience.R` | Near × Post | `did_trends_prior_extensive_salience_groups` |
+| `05_news/did_attention_prior_extensive_salience.R` | Near × log cumulative articles | `did_articles_prior_extensive_salience_groups` |
+| `05_news/did_attention_prior_salience.R` | Weekly spill count × Post | `did_trends_prior_salience_groups` |
+| `05_news/did_attention_prior_salience.R` | Weekly spill count × log cumulative articles | `did_articles_prior_salience_groups` |
 | `02_hedonic/hedonic_continuous_prior_salience.R` | Weekly spill count | `hedonic_count_continuous_prior_salience_groups` |
 
 Extensive Near is 0–1,000 m inclusive; Far is >1,000 m and ≤2,000 m.
@@ -573,7 +571,7 @@ For each prefix P:
 
 Each script contains configuration, preparation, estimation, export and execution
 sections. Shared nearest-site selection, group membership,
-sample audits and table formatting live in
+sample audits, table formatting, and results export live in
 `scripts/R/utils/salience_group_utils.R`. Estimation remains in each script.
 No exploratory variants or historical model dependencies remain in these
 entry points.

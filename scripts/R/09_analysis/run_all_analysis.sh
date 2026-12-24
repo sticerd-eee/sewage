@@ -77,14 +77,12 @@ scripts/R/09_analysis/04_long_difference/longdiff_unweighted_exposed.R
 
 # 05_news
 scripts/R/09_analysis/05_news/did_trends_prior.R
-scripts/R/09_analysis/05_news/did_trends_prior_salience.R
 scripts/R/09_analysis/05_news/did_articles_prior.R
-scripts/R/09_analysis/05_news/did_articles_prior_salience.R
+scripts/R/09_analysis/05_news/did_attention_prior_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior.R
 scripts/R/09_analysis/05_news/did_trends_prior_extensive.R
-scripts/R/09_analysis/05_news/did_trends_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_prior_extensive.R
-scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R
+scripts/R/09_analysis/05_news/did_attention_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R
 scripts/R/09_analysis/05_news/did_sas_alerts_prior.R
 scripts/R/09_analysis/05_news/did_sas_alerts_local_prior.R

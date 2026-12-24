@@ -176,21 +176,6 @@ export_table <- function(result) {
   )
 }
 
-export_results <- function(result) {
-  export_table(result)
-  for (folder in c("regs", "logs")) {
-    dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)
-  }
-  saveRDS(result, here::here("output", "regs", paste0(CONFIG$output_prefix, ".rds")))
-  utils::write.csv(result$counts, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_cell_counts.csv")
-  ), row.names = FALSE)
-  utils::write.csv(result$results, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_results.csv")
-  ), row.names = FALSE)
-  invisible(result)
-}
-
 
 # ==============================================================================
 # 5. Execution
@@ -212,7 +197,8 @@ main <- function() {
     settings = list(config = CONFIG, london = "excluded", groups_overlap = TRUE,
                     created_at = Sys.time(), r_version = R.version.string)
   )
-  export_results(result)
+  export_table(result)
+  export_results(result, CONFIG$output_prefix)
 }
 
 if (sys.nframe() == 0L) {

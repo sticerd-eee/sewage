@@ -189,3 +189,18 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
   writeLines(latex, path)
   invisible(path)
 }
+
+# Saves the models, sample audit, and coefficients of one analysis.
+export_results <- function(result, output_prefix) {
+  for (folder in c("regs", "logs")) {
+    dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)
+  }
+  saveRDS(result, here::here("output", "regs", paste0(output_prefix, ".rds")))
+  utils::write.csv(result$counts, here::here(
+    "output", "logs", paste0(output_prefix, "_cell_counts.csv")
+  ), row.names = FALSE)
+  utils::write.csv(result$results, here::here(
+    "output", "logs", paste0(output_prefix, "_results.csv")
+  ), row.names = FALSE)
+  invisible(result)
+}
