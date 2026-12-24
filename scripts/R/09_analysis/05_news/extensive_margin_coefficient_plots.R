@@ -56,7 +56,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(
   here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"),
@@ -75,6 +74,7 @@ source(
 # 1. Configuration
 # ==============================================================================
 SALES_END_MONTH_ID <- 48L
+# December 2023, because no 2024 rental data are available.
 RENTAL_END_MONTH_ID <- 36L
 LOOKUP_MAX_DISTANCE <- 10000
 
@@ -151,7 +151,7 @@ spec_grid <- tibble::tribble(
 
 
 # ==============================================================================
-# 2. Package Management & Environment
+# 2. Package Attachment
 # ==============================================================================
 initialise_environment <- function() {
   invisible(
@@ -282,7 +282,6 @@ pretty_market <- function(market) {
 
 # 4.2 Data Loading Functions ---------------------------------------------------
 
-#' Load quarterly LexisNexis article counts with cumulative totals
 load_articles <- function() {
   load_quarterly_articles_data(
     here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
@@ -365,8 +364,11 @@ prepare_market_data <- function(market, peak_qtr_id, articles) {
 
 # 4.3 Estimation Functions -----------------------------------------------------
 
-#' Estimate one attention measure x fixed-effect unit and return the
+#' Estimate one attention measure with one location effect and return the
 #' interaction coefficient
+#'
+#' The common linear trend stays beside the year effects, which do not absorb a
+#' slope that moves by quarter.
 estimate_one_model <- function(sample, market, comparison_row, family, spec_row) {
   controls  <- controls_for_market(market)
   attention <- FAMILIES[[family]]
@@ -401,7 +403,7 @@ estimate_one_model <- function(sample, market, comparison_row, family, spec_row)
 
 # 4.4 Plot Function ------------------------------------------------------------
 
-#' Compact band labels for slides: "0-250m vs 250-500m" -> "0–250 vs 250–500 m"
+#' Compact band labels for slides, such as "0–250 vs 250–500 m"
 slide_comparison_label <- function(x) {
   x |>
     stringr::str_remove("m(?= vs )") |>
@@ -503,7 +505,7 @@ main_results <- dplyr::bind_rows(result_rows) |>
 
 cat("  ", nrow(main_results), " models estimated\n", sep = "")
 
-# 6.1 Prepare Plot Data -------------------------------------------------------
+# Estimates under one location effect, with labels in plotting order
 prepare_plot_data <- function(results, target_spec_id) {
   results |>
     dplyr::filter(.data$spec_id == target_spec_id) |>

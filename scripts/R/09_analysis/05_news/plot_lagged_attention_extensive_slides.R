@@ -1,15 +1,16 @@
 # ==============================================================================
-# Lagged Public-Attention Results — Extensive-Margin Slide Figure
+# Lagged Public-Attention Results (Extensive-Margin Slide Figure)
 # ==============================================================================
 #
-# Purpose: Show how the near-far price and rent gaps vary with the assumed lag of
-#          the response to public attention.
+# Purpose: Show how the effect of public attention on the near-far price and
+#          rent gaps varies with the lag of attention.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-22
 #
 # Inputs:
 #   - output/tables/did_news_lagged_sales_effect_sizes.csv
+#     (written by summarise_lagged_attention_sales.R, which must run first)
 #
 # Outputs:
 #   - output/figures/lagged_attention_extensive_response_slides.pdf
@@ -127,8 +128,8 @@ MEASURE_LABELS <- c(
   articles = "Cumulative media coverage\nNear \u00d7 log articles(t \u2212 L)"
 )
 
-#' Row scales are free but shared across columns, so each market's zero line sits
-#' at the same height in both columns.
+# Row scales are free but shared across columns, so each market's zero line sits
+# at the same height in both columns.
 build_figure <- function(data) {
   plot_data <- data |>
     dplyr::mutate(

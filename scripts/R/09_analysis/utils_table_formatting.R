@@ -1,13 +1,22 @@
 # ==============================================================================
-# Shared helper: regression table formatting
+# Regression Table Utilities
 # ==============================================================================
-# Centralizes modelsummary precision, the tabularray post-processing, the
-# hand-written table cells, the spatial standard errors, the public-attention
-# time effects, the main-table columns, and the estimation and export of the
-# sales and rental tables used by the analysis scripts.
+#
+# Purpose: Provide the shared column layouts, standard errors, estimation, and
+#          LaTeX formatting of the regression tables.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-06-27
+#
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# LaTeX Table Layout
+# ------------------------------------------------------------------------------
 
 fmt_table <- modelsummary::fmt_decimal(3)
 
+# Smaller type and tighter columns as the table widens.
 adaptive_tblr_layout <- function(n_x_cols) {
   if (n_x_cols >= 10L) {
     return(list(
@@ -109,7 +118,7 @@ fit_tblr_latex <- function(latex,
     latex <- sub("note\\{\\}=\\{\\s*\\},", notes, latex)
   }
 
-  # Strip only rounded negative zero; preserve small negatives at higher precision.
+  # Print values that round to zero without a minus sign.
   latex <- gsub("-(0\\.0+)(?![0-9])", "\\1", latex, perl = TRUE)
 
   latex
@@ -148,11 +157,12 @@ spatial_se_note <- function() {
 # ------------------------------------------------------------------------------
 # Public-Attention Time Effects
 # ------------------------------------------------------------------------------
-# SEWAGE_TIME_FE sets how time is absorbed: by year and calendar-quarter effects
-# (calendar_quarter, the default) or by one effect per dated quarter, held in the
-# `period` column (year_quarter). `area_year` marks specifications that already
-# contain an area x year effect, which nests year. See "Year-Quarter" and
-# "Calendar Quarter" in CONCEPTS.md.
+# SEWAGE_TIME_FE sets how time is absorbed in the regressions that call
+# time_fe(): by year and calendar-quarter effects (calendar_quarter, the
+# default) or by one effect per dated quarter, held in the `period` column
+# (year_quarter). The main-table columns do not read it. `area_year` marks
+# specifications that already contain an area x year effect, which nests year.
+# See "Year-Quarter" and "Calendar Quarter" in CONCEPTS.md.
 
 time_fe_setting <- function() {
   setting <- Sys.getenv("SEWAGE_TIME_FE", unset = "calendar_quarter")
@@ -191,8 +201,8 @@ time_fe_cell <- function(area_year = FALSE) {
 # ------------------------------------------------------------------------------
 # Main-Table Columns
 # ------------------------------------------------------------------------------
-# One column layout for the reduced-form tables. `main` and `lsoa` hold the five
-# columns, with MSOA or LSOA location effects, and `district_year` sets the
+# Column layouts shared by the reduced-form tables. `main` and `lsoa` hold the
+# five columns, with MSOA or LSOA location effects, and `district_year` sets the
 # year-effects column beside district x year and calendar-quarter effects.
 # `year_trend` adds the linear trend to the year-effects column, for regressions
 # with a group-specific trend. The estimation data must carry `trend` (in years,

@@ -56,7 +56,7 @@ SAMPLES <- list(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Setup
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -80,9 +80,7 @@ REQUIRED_PACKAGES <- c(
 )
 check_required_packages(REQUIRED_PACKAGES)
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
-
 
 # Output Directory Setup -------------------------------------------------------
 output_dir <- here::here("output", "tables")
@@ -104,7 +102,6 @@ build_long_difference <- function(market, market_name) {
     dplyr::collect()
   cat("  Grid-cell-year rows:", nrow(dat_grid), "\n")
 
-  # Filter to start and end years
   dat_start <- dat_grid |>
     dplyr::filter(year == YEAR_START) |>
     dplyr::select(
@@ -112,6 +109,7 @@ build_long_difference <- function(market, market_name) {
       mean_log_price_start = mean_log_price,
       mean_spill_count_start = mean_spill_count,
       mean_spill_hrs_start = mean_spill_hrs,
+      # Cell centroid, used by the Conley standard errors
       latitude,
       longitude
     )
@@ -125,7 +123,8 @@ build_long_difference <- function(market, market_name) {
       mean_spill_hrs_end = mean_spill_hrs
     )
 
-  # Join and compute differences
+  # Changes between the endpoint years for cells with transactions in both, with
+  # annual spills expressed per week
   dat_start |>
     dplyr::inner_join(dat_end, by = "grid_cell_id") |>
     dplyr::mutate(
@@ -145,7 +144,7 @@ long_differences <- purrr::imap(MARKETS, build_long_difference)
 
 
 # ==============================================================================
-# 4. Estimate Models
+# 4. Regression Models
 # ==============================================================================
 estimate_models <- function(dat_diff, exposed_only) {
   if (exposed_only) {
@@ -170,16 +169,14 @@ estimate_models <- function(dat_diff, exposed_only) {
 
 
 # ==============================================================================
-# 5. Export LaTeX Tables
+# 5. Estimate and Export Tables
 # ==============================================================================
-# Coefficient labels
 coef_labels <- c(
   "(Intercept)" = "Constant",
   "delta_spill_count" = "$\\Delta$ Spills per week (avg.)",
   "delta_spill_hrs" = "$\\Delta$ Spill hours per week (avg.)"
 )
 
-# Goodness of fit map
 gof_map <- tibble::tribble(
   ~raw           , ~clean          , ~fmt ,
   "nobs"         , "Observations"  ,    0 ,
@@ -191,7 +188,6 @@ for (sample_name in names(SAMPLES)) {
   cat("\nEstimating long difference models (", sample_name, " cells)...\n", sep = "")
   models <- lapply(long_differences, estimate_models, exposed_only = sample_spec$exposed_only)
 
-  # Combined models for joint table
   panels <- list(
     "House Sales" = list(
       "(1)" = models$sales$count,
@@ -203,12 +199,10 @@ for (sample_name in names(SAMPLES)) {
     )
   )
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents long-difference estimates of the relationship between changes in sewage spill exposure and changes in property values in England over 2021--2024 (sales) / 2021--2023 (rentals). The sample includes all 250m $\\\\times$ 250m grid cells that ", sample_spec$note, " The dependent variable is the change in mean log transaction price for sales (columns 1--2) or the change in mean log weekly asking rent for rentals (columns 3--4), computed at the grid-cell level. Spill exposure is constructed by summing annual spill counts (12/24 count) or total spill hours across all storm overflows within 1km of each transacted property, averaging these property-level totals within the grid cell, dividing by 52 to express them per week, and then taking the 2024--2021 difference for sales or 2023--2021 difference for rentals. Grid cells are excluded where any storm overflow within 1km of a transacted property has an incomplete spill record in either endpoint year, or stopped reporting and later left the register. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   table_latex <- modelsummary::modelsummary(
     panels,
     shape = "cbind",
@@ -231,7 +225,6 @@ for (sample_name in names(SAMPLES)) {
     width = "0.9\\linewidth"
   )
 
-  # Write to file
   output_path <- file.path(output_dir, sample_spec$output_file)
   writeLines(table_latex, output_path)
   cat("LaTeX table exported to:", output_path, "\n")

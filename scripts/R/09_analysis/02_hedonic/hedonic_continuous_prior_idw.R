@@ -57,7 +57,7 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 # Radii (m) to run. Each radius writes its own suffixed tables.
 RADII <- c(250L, 500L, 1000L)
 
-# Distance unit for the inverse-distance weight; an overflow at this distance has weight one.
+# Distance (m) at which an overflow has an inverse-distance weight of one.
 IDW_REFERENCE_M <- 100L
 
 output_dir <- here::here("output", "tables")
@@ -141,13 +141,15 @@ run_for_radius <- function(RAD) {
   cat("\n========================== Radius:", RAD, "m ==========================\n")
 
   # ============================================================================
-  # Panel A: Sales
+  # Sales Sample
   # ============================================================================
 
   # Load Sales Data ------------------------------------------------------------
   cat("Loading sales data...\n")
 
-  # Cross-section data with spill metrics (prior to sale)
+  # Properties with no overflow within the radius are left out. Exposure is NA
+  # when any overflow within it has unknown evidence (see "NA-Propagation
+  # Convention" in CONCEPTS.md).
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ) |>
@@ -191,13 +193,12 @@ run_for_radius <- function(RAD) {
   cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
   # ============================================================================
-  # Panel B: Rentals
+  # Rental Sample
   # ============================================================================
 
   # Load Rental Data -----------------------------------------------------------
   cat("Loading rental data...\n")
 
-  # Cross-section data with spill metrics (prior to rental)
   dat_cs_rentals <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
   ) |>
@@ -257,13 +258,11 @@ run_for_radius <- function(RAD) {
   # ============================================================================
   cat("Exporting spill count table...\n")
 
-  # Coefficient labels
   coef_labels_count <- c(
     "(Intercept)" = "Constant",
     "spill_count_weekly_avg_idw" = "Spills per week (avg., dist.-weighted)"
   )
 
-  # Notes
   custom_notes_count <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Exposure weights each overflow's average weekly spills by the inverse of its straight-line distance in units of 100 m and sums across overflows within the radius; the coefficient is the effect of one additional weekly spill at an overflow 100 m away, and $\\\\beta/d$ at distance $d$ in units of 100 m. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
@@ -283,13 +282,11 @@ run_for_radius <- function(RAD) {
   # ============================================================================
   cat("Exporting spill hours table...\n")
 
-  # Coefficient labels
   coef_labels_hrs <- c(
     "(Intercept)" = "Constant",
     "spill_hrs_weekly_avg_idw" = "Spill hours per week (avg., dist.-weighted)"
   )
 
-  # Notes
   custom_notes_hrs <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m from January 2021 to the transaction date. Exposure weights each overflow's average weekly spill hours by the inverse of its straight-line distance in units of 100 m and sums across overflows within the radius; the coefficient is the effect of one additional weekly spill hour at an overflow 100 m away, and $\\\\beta/d$ at distance $d$ in units of 100 m. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )

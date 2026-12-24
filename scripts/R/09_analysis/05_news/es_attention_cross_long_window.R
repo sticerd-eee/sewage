@@ -126,6 +126,7 @@ save_figure <- function(plot, path, width, height) {
 # 3. Event-Study Estimates
 # ==============================================================================
 
+# Percentage effects with 95% intervals from normal critical values.
 add_percent_effects <- function(data) {
   critical <- stats::qnorm(0.975)
   data[, `:=`(

@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate how the near-far price gap of repeat-observed properties
-#          (0-1000m vs 1000-2000m) evolves by year relative to 2019.
+#          evolves from year to year.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01

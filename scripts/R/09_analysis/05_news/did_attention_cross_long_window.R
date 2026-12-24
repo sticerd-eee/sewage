@@ -64,13 +64,16 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 
 CONFIG <- list(
   base_year = 2021L,
-  # August 2022 and 2022 Q3 on the builder's indices (1 = January 2021),
-  # checked against the builder's Google Trends peak.
+  # August 2022 and 2022 Q3 on the sample builder's month and quarter indices,
+  # which start at 1 in January 2021 and 2021 Q1.
   peak_month_id = 20L,
   peak_qtr_id = 7L,
   near_radius = 1000L,
+  # First month of the article series, where the cumulative stock starts.
   article_start = as.Date("1989-03-01"),
   article_end = as.Date("2024-12-01"),
+  # The windows from 2021 are the study period. Rentals start in 2014 at the
+  # earliest, the first year of rental data.
   windows = data.table::data.table(
     market = c("sales", "sales", "sales", "rentals", "rentals"),
     start_year = c(2021L, 2014L, 2011L, 2021L, 2014L),
@@ -200,7 +203,8 @@ load_window_lookup <- function(transactions, id_col, max_distance) {
     dplyr::rename(!!id_col := "id")
 }
 
-# One window's builder sample on the long-run transactions.
+# One window's estimation sample, prepared by the functions of
+# did_trends_prior_extensive.R from the long-run transactions.
 build_window_sample <- function(window, builder, article_measures) {
   market <- window$market
   id_col <- if (market == "sales") "house_id" else "rental_id"
@@ -261,6 +265,9 @@ build_window_sample <- function(window, builder, article_measures) {
   data
 }
 
+# Near band up to `radius` against the fixed 1000-2000m far band. The common
+# trend starts in 2021 Q1. The Near trend is zero in the peak quarter, an origin
+# that shifts only the Near main effect.
 radius_sample <- function(data, radius) {
   out <- data[min_distance <= radius | min_distance > 1000]
   out[, `:=`(
@@ -277,9 +284,9 @@ radius_sample <- function(data, radius) {
 # 5. Specifications
 # ==============================================================================
 
-# Right-hand side of one specification, where `trend` is the common linear
-# trend and `near_trend` the Near-specific one. With `controls` left as it is,
-# the text names the fit, so a column shared by two tables is fitted once.
+# Right-hand side of one specification, where `trend` is the Common Linear Trend
+# and `near_trend` the Near-Far Trend. With the default `controls`, the text
+# also names the fit, so a column shared by two tables is fitted once.
 model_rhs <- function(spec, controls = "controls") {
   attention <- switch(
     spec$measure,

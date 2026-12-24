@@ -64,7 +64,7 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Helper Function --------------------------------------------------------------
+# Exposure Bins ----------------------------------------------------------------
 # Zero spills, then quartiles of strictly positive exposure
 bin_spill_measure <- function(x) {
   breaks <- stats::quantile(x[!is.na(x) & x > 0], probs = 0:4 / 4, names = FALSE)
@@ -77,8 +77,9 @@ bin_spill_measure <- function(x) {
   factor(bins, levels = c("0 spills", paste0("Q", 1:4)))
 }
 
+
 # ==============================================================================
-# 3. Panel A: Sales
+# 3. Sales Sample
 # ==============================================================================
 
 # Load Sales Data --------------------------------------------------------------
@@ -117,9 +118,11 @@ sales <- rio::import(path_sales, trust = TRUE) |>
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
 
-# Exposure is NA when any overflow within the radius has unknown evidence (see
-# "NA-Propagation Convention" in CONCEPTS.md). Quartiles of the total and of the
-# weekly average coincide within a market.
+# Properties with no overflow within the radius are left out. Exposure is NA
+# when any overflow within it has unknown evidence (see "NA-Propagation
+# Convention" in CONCEPTS.md). The bins use whole-period totals, whose quartiles
+# match those of the weekly average because every property in a market has the
+# same window.
 spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   filter(radius == RAD) |>
   select(house_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible) |>
@@ -156,7 +159,7 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
 
 # ==============================================================================
-# 4. Panel B: Rentals
+# 4. Rental Sample
 # ==============================================================================
 
 # Load Rental Data -------------------------------------------------------------
@@ -190,8 +193,8 @@ rentals <- rio::import(path_rent, trust = TRUE) |>
 # Prepare Rental Data ----------------------------------------------------------
 cat("Preparing rental data...\n")
 
-# Study-period exposure for rentals (2021--2023 window; see
-# scripts/R/06_analysis_datasets/cross_section_rental.R).
+# The rental study period ends in 2023, because no 2024 rental data are
+# available.
 spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
   filter(radius == RAD) |>
   select(
@@ -247,7 +250,6 @@ panels_hrs <- estimate_panels(
 # ==============================================================================
 cat("Exporting spill count table...\n")
 
-# Coefficient labels
 coef_labels_count <- c(
   "(Intercept)" = "Constant",
   "spill_count_binQ1" = "Spill count Q1",
@@ -256,12 +258,10 @@ coef_labels_count <- c(
   "spill_count_binQ4" = "Spill count Q4"
 )
 
-# Notes
 custom_notes_count <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average weekly number of spill events (12/24 count) recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals), classified into quartiles (Q1--Q4) based on the distribution of strictly positive exposure; the reference category is properties near overflows with zero recorded spills. Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Export table
 write_regression_table(
   panels_count,
   coef_map = coef_labels_count,
@@ -277,7 +277,6 @@ write_regression_table(
 # ==============================================================================
 cat("Exporting spill hours table...\n")
 
-# Coefficient labels
 coef_labels_hrs <- c(
   "(Intercept)" = "Constant",
   "spill_hrs_binQ1" = "Spill duration Q1",
@@ -286,12 +285,10 @@ coef_labels_hrs <- c(
   "spill_hrs_binQ4" = "Spill duration Q4"
 )
 
-# Notes
 custom_notes_hrs <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average weekly spill duration in hours recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals), classified into quartiles (Q1--Q4) based on the distribution of strictly positive exposure; the reference category is properties near overflows with zero recorded spills. Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Export table
 write_regression_table(
   panels_hrs,
   coef_map = coef_labels_hrs,

@@ -25,7 +25,8 @@ COUNT_TABLES <- tibble::tribble(
 )
 
 # Exposure windows, each with its pair datasets, first transaction year,
-# spill-count layouts, file-name and title suffix, and table-note wording
+# spill-count layouts, file-name and title suffix, and table-note wording. Spill
+# records start in January 2021, so the twelve-month sample starts in 2022.
 WINDOWS <- list(
   full = list(
     sales_dataset = "prior_to_sale_house_site",

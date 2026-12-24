@@ -6,12 +6,13 @@
 #          estimation, and table helpers shared by the Surfers Against Sewage
 #          (SAS) public-attention analyses.
 #
+# Calling scripts first source utils_table_formatting.R and
+# extensive_margin_news_utils.R.
+#
 # Author: Thoriq Akbar
 # Date: 2026-12-07
 #
 # ==============================================================================
-
-# Source utils_table_formatting.R and extensive_margin_news_utils.R first.
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
@@ -121,6 +122,9 @@ keep_complete_transactions <- function(data, market) {
 }
 
 #' Transactions within `rad` metres of an overflow, with prior spill exposure
+#'
+#' Drops transactions with missing exposure, which marks unknown spill evidence
+#' at an overflow within the radius.
 build_intensive_sample <- function(market, rad, transactions) {
   spec <- MARKETS[[market]]
   arrow::open_dataset(spec$cross_section_path) |>
@@ -256,6 +260,7 @@ fit_layouts <- function(samples, core, year_trend = FALSE) {
   })
 }
 
+#' Tidy selected coefficients from the models of both markets
 tidy_both <- function(models, terms, ...) {
   purrr::imap_dfr(models, function(ms, m) tidy_columns(ms, terms, market = m, ...))
 }
@@ -493,6 +498,7 @@ SAS_TIMING <- "from January 2021 to the end of the quarter before the transactio
 SAS_PERIOD <- "2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals"
 SAS_WINDOW_PERIOD <- "2022 Q1--2024 Q4 for sales and 2022 Q1--2023 Q4 for rentals"
 
+#' Describe the outcome and the columns of each market for one layout
 outcome_note <- function(layout) {
   n <- nrow(spec_columns(layout))
   sprintf(
@@ -501,11 +507,13 @@ outcome_note <- function(layout) {
     n, n + 1L, 2L * n
   )
 }
+
 CONTROLS_NOTE <- paste0(
   "Property controls include type, new build status, and tenure for sales, and type, bedrooms, ",
   "and bathrooms for rentals. "
 )
 
+# The notification rules are applied in clean_sas_alerts.R.
 SAS_CODEBOOK_NOTE <- paste0(
   "Notifications are reconstructed from SAS spill records under the rule in the SAS codebook: a ",
   "spill sends a notification unless one was sent for the same location in the preceding 48 ",

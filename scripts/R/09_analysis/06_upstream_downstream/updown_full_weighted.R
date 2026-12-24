@@ -95,16 +95,17 @@ run_for_radius <- function(RAD, window) {
   file_suffix <- paste0(RAD, "m", window$suffix)
   label_suffix <- gsub("_", "-", file_suffix)
 
+  # The along-river limit equals the straight-line radius.
   RIVER_DIST <- RAD
 
   # ============================================================================
-  # Panel A: Sales
+  # Sales Sample
   # ============================================================================
 
   # Load Sales Data ------------------------------------------------------------
   cat("Loading sales data...\n")
 
-  # Cross-section data with spill metrics (prior to sale)
+  # Property-overflow pairs with spill exposure over the window
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
   ) |>
@@ -176,13 +177,13 @@ run_for_radius <- function(RAD, window) {
 
 
   # ============================================================================
-  # Panel B: Rentals
+  # Rental Sample
   # ============================================================================
 
   # Load Rental Data -----------------------------------------------------------
   cat("Loading rental data...\n")
 
-  # Cross-section data with spill metrics (prior to rental)
+  # Property-overflow pairs with spill exposure over the window
   dat_cs_rentals <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
   ) |>
@@ -274,7 +275,6 @@ run_for_radius <- function(RAD, window) {
   # ============================================================================
   cat("Exporting spill count tables...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "upstream_count_exposure" = "\\quad Upstream",
@@ -293,12 +293,10 @@ run_for_radius <- function(RAD, window) {
     heading_row <- if (layout == "district_year") 1 else 3
     attr(add_rows, "position") <- c(heading_row, heading_row + 4 + seq_len(nrow(add_rows) - 1))
 
-    # Notes
     custom_notes <- paste0(
       "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
-    # Export table
     write_regression_table(
       panels,
       coef_map = coef_labels,
@@ -333,21 +331,17 @@ run_for_radius <- function(RAD, window) {
     paste0("\\num{", fmt_table(p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "upstream_count_exposure-downstream_count_exposure=0" = "Upstream $-$ downstream"
   )
 
-  # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list("$p$-value, upstream $=$ downstream" = p_cells))
   attr(add_rows, "position") <- "coef_end"
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -365,7 +359,6 @@ run_for_radius <- function(RAD, window) {
   # ============================================================================
   cat("Exporting spill hours table...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "upstream_hrs_exposure" = "\\quad Upstream",
@@ -374,16 +367,14 @@ run_for_radius <- function(RAD, window) {
 
   panels <- panels_hrs
 
-  # Add rows for fixed effects and controls
+  # Heading above the exposure terms, footer rows below them
   add_rows <- footer_rows(list("Spill hours per week (avg.)" = ""))
   attr(add_rows, "position") <- c(3, 7 + seq_len(nrow(add_rows) - 1))
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. A unit of exposure is one additional weekly spill hour at an overflow 1m away along the river. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -417,21 +408,17 @@ run_for_radius <- function(RAD, window) {
     paste0("\\num{", fmt_table(p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "upstream_hrs_exposure-downstream_hrs_exposure=0" = "Upstream $-$ downstream"
   )
 
-  # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list("$p$-value, upstream $=$ downstream" = p_cells))
   attr(add_rows, "position") <- "coef_end"
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills summed over upstream overflows and over downstream overflows have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average total number of spill hours per week recorded at each overflow ", window$exposure, ", weighted by the inverse of its along-river distance to the property in metres and summed separately over upstream and downstream overflows. Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,

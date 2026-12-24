@@ -2,9 +2,8 @@
 # Repeat-Property Attention DiD with a Near-Specific Linear Trend
 # ==============================================================================
 #
-# Purpose: Test whether the repeat-property near-far attention estimates
-#          (0-1000m vs 1000-2000m) survive a Near-specific linear trend in
-#          years since the quarter of the August 2022 Google Trends peak.
+# Purpose: Test whether the repeat-property attention estimates survive when the
+#          near-far price gap is allowed to drift linearly over time.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -49,6 +48,8 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
+# Near-Far Trend in years from the quarter of the August 2022 Google Trends
+# peak, and the district for the district x year effects.
 prepare_market_data <- function(dat) {
   peak_quarter <- attention_repeat_panel_env$date_year_quarter(CONFIG$peak_month)
   dat[, `:=`(
@@ -64,8 +65,9 @@ prepare_market_data <- function(dat) {
 # ==============================================================================
 
 # Within-property counterpart of spec_columns(). The property fixed effects
-# absorb the property controls and the location effects, so the columns differ
-# in the common trend, the time effects, and the location x year effects.
+# absorb the location effects and no property controls are included, so the
+# columns differ in the common trend, the time effects, and the location x year
+# effects.
 repeat_spec_columns <- function(layout = c("main", "district_year")) {
   layout <- match.arg(layout)
   if (layout == "district_year") {
@@ -312,6 +314,7 @@ write_main_table <- function(results, measure, file_name) {
   write_table(rows, file_name)
 }
 
+# The three Post columns per market, all with the Near trend.
 write_full_table <- function(results) {
   specs <- column_specifications("post", post_columns())$specification
   cells <- function(statistic, term = "near_bin:post_august_2022") {

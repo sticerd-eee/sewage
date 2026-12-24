@@ -32,7 +32,7 @@
 # 1. Configuration
 # ==============================================================================
 RAD <- 1000L
-SPILL_WINDOW <- 4L  # Number of quarters for rolling spill window (set to 2 or 4)
+SPILL_WINDOW <- 4L  # Number of quarters in the rolling spill window
 WARMUP_QUARTERS <- SPILL_WINDOW  # Quarters to drop due to rolling window
 WINDOW_WEEKS <- 13 * SPILL_WINDOW
 DEPRECIATION_RATE <- 0.01  # 1% annual depreciation rate (UK literature)
@@ -89,7 +89,6 @@ suppressPackageStartupMessages({
   library(dplyr)
 })
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 
@@ -128,7 +127,8 @@ load_repeat_transactions <- function(market) {
       qtr_id, latitude, longitude
     )
 
-  # Join and filter to repeat transactions only (repeat_id appears 2+ times)
+  # The mapping covers the long-run history, so keep properties with at least
+  # two transactions in the study window.
   repeat_transactions <- repeat_ids |>
     inner_join(transactions, by = "record_id") |>
     group_by(repeat_id) |>
@@ -185,6 +185,9 @@ agg_spill <- rio::import(
     spill_count_qt,
     spill_hrs_qt
   ) |>
+  # Exposure is unknown, not zero, in quarters without complete evidence and in
+  # every quarter of a Site Group with a reporting gap (see "NA-Propagation
+  # Convention" in CONCEPTS.md).
   mutate(
     evidence_complete = !is.na(annual_status) &
       annual_status %in% c("reported_zero", "reported_positive") &
@@ -196,11 +199,10 @@ agg_spill <- rio::import(
     spill_hrs_qt = if_else(reporting_gap, NA_real_, spill_hrs_qt)
   )
 
-# Convert to data.table for frollsum
 agg_spill_dt <- as.data.table(agg_spill)
 setorder(agg_spill_dt, site_group_id, qtr_id)
 
-# Compute rolling sum, then lag by 1 (previous quarters)
+# Spills over the SPILL_WINDOW quarters before the transaction quarter
 agg_spill_dt[, `:=`(
   spill_count_roll_raw = frollsum(spill_count_qt, n = SPILL_WINDOW, align = "right"),
   spill_hrs_roll_raw = frollsum(spill_hrs_qt, n = SPILL_WINDOW, align = "right")
@@ -230,12 +232,13 @@ build_panel <- function(market) {
     inner_join(agg_spill_clean, by = c("site_group_id", "qtr_id")) |>
     group_by(record_id, repeat_id, transaction_date, qtr_id, price, latitude, longitude) |>
     summarise(
-      # A missing Site Group-quarter is unknown evidence, not zero exposure.
+      # One Site Group with unknown exposure makes the property's total unknown.
       spill_count_roll = sum(spill_count_roll),
       spill_hrs_roll = sum(spill_hrs_roll),
       .groups = "drop"
     ) |>
-    # Filter out warmup quarters (incomplete rolling window)
+    # Spill records start in 2021 Q1, so the first quarters lack a full prior
+    # window.
     filter(qtr_id > WARMUP_QUARTERS)
 
   cat(sprintf("  Final %s panel: %d transactions from %d properties\n",
@@ -248,7 +251,6 @@ build_panel <- function(market) {
 build_repeat_pairs <- function(dat_panel, market) {
   cat(sprintf("Building consecutive %s pairs...\n", market$name))
 
-  # Order by property and time, compute consecutive pairs
   repeat_pairs <- dat_panel |>
     arrange(repeat_id, transaction_date, record_id) |>
     group_by(repeat_id) |>
@@ -259,7 +261,9 @@ build_repeat_pairs <- function(dat_panel, market) {
       lag_spill_count_roll = lag(spill_count_roll),
       lag_spill_hrs_roll = lag(spill_hrs_roll)
     ) |>
-    filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>  # Drop first transactions and same-quarter pairs
+    # First transactions have no earlier price, and exposure cannot change
+    # within a quarter.
+    filter(!is.na(lag_price), qtr_id != lag_qtr_id) |>
     ungroup()
 
   cat(sprintf("  Created %d consecutive %s pairs from %d properties\n",
@@ -270,20 +274,20 @@ build_repeat_pairs <- function(dat_panel, market) {
     # r = ln(P_t'/P_t) + δ(A_t' - A_t)
     # where δ is the depreciation rate and A is age
     mutate(
-      # Time between transactions in years
       years_between = (qtr_id - lag_qtr_id) / 4,
 
-      # Log price ratio
       log_price_ratio = log(price) - log(lag_price),
 
       # Depreciation-adjusted ratio (Palmquist's r)
       r = log_price_ratio + DEPRECIATION_RATE * years_between
     ) |>
-    # Change in spill exposure, from Palmquist Eq. (5): Treatment is N_itt' = (N_t' - N_t)
+    # Change in average weekly spill exposure, N_t' - N_t in Palmquist Eq. (5)
     mutate(
       delta_spill_count = (spill_count_roll - lag_spill_count_roll) / WINDOW_WEEKS,
       delta_spill_hrs = (spill_hrs_roll - lag_spill_hrs_roll) / WINDOW_WEEKS
     ) |>
+    # Unknown exposure is dropped after pairing, so that no pair skips over a
+    # transaction with unknown exposure.
     filter(
       !is.na(r),
       !is.na(delta_spill_count),
@@ -292,6 +296,7 @@ build_repeat_pairs <- function(dat_panel, market) {
       !is.na(longitude)
     )
 }
+
 
 # ==============================================================================
 # 5. Regressions (Palmquist 1982 Specification)
@@ -310,28 +315,24 @@ estimate_models <- function(repeat_pairs, market) {
   cat(sprintf("  Reference quarter (omitted): %d\n", ref_qtr))
   cat(sprintf("  Total time dummies: %d\n", length(all_qtrs) - 1))
 
-  # Create BMN time dummy columns
   for (q in all_qtrs[-1]) {
     col_name <- paste0("time_", q)
     repeat_pairs[[col_name]] <- case_when(
-      repeat_pairs$qtr_id == q ~ 1L,       # +1 for final transaction in this quarter
-      repeat_pairs$lag_qtr_id == q ~ -1L,  # -1 for initial transaction in this quarter
+      repeat_pairs$qtr_id == q ~ 1L,
+      repeat_pairs$lag_qtr_id == q ~ -1L,
       TRUE ~ 0L
     )
   }
 
-  # Build formula with time dummies
   time_vars <- paste0("time_", all_qtrs[-1])
   time_formula <- paste(time_vars, collapse = " + ")
 
-  # Spill count with BMN time dummies
   model_count <- fixest::feols(
     as.formula(paste("r ~ delta_spill_count +", time_formula)),
     data = repeat_pairs,
     vcov = spatial_vcov()
   )
 
-  # Spill hours with BMN time dummies
   model_hrs <- fixest::feols(
     as.formula(paste("r ~ delta_spill_hrs +", time_formula)),
     data = repeat_pairs,
@@ -348,37 +349,33 @@ models <- lapply(MARKETS, function(market) {
   estimate_models(repeat_pairs, market)
 })
 
+
 # ==============================================================================
 # 6. Export Tables
 # ==============================================================================
 cat("\nExporting regression table...\n")
 
-# Coefficient labels (dynamic based on SPILL_WINDOW)
 coef_labels <- c(
   "delta_spill_count" = sprintf("$\\Delta$ Spills per week (%dQ avg.)", SPILL_WINDOW),
   "delta_spill_hrs" = sprintf("$\\Delta$ Spill hours per week (%dQ avg.)", SPILL_WINDOW)
 )
 
-# Goodness of fit map
 gof_map <- tibble::tribble(
   ~raw, ~clean, ~fmt,
   "nobs", "Observations", 0,
   "adj.r.squared", "Adj. R-squared", 3
 )
 
-# Add row for time fixed effects
 add_rows <- tibble::tribble(
   ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`,
   "Time FE (BMN)", "Yes", "Yes", "Yes", "Yes"
 )
 attr(add_rows, "position") <- "coef_end"
 
-# Notes
 custom_notes <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents repeat-transaction estimates of the effect of changes in sewage spill exposure on property values, following Palmquist (1982). The sample includes properties within 1km of a storm overflow in England that have at least two transactions during 2022--2024 (sales) / 2022--2023 (rentals). The dependent variable is the depreciation-adjusted change in log transaction price for sales (columns 1--2) or in log weekly asking rent for rentals (columns 3--4) between consecutive transactions, assuming 1\\\\% annual depreciation. Spill exposure is measured as the change in average weekly spill events (12/24 count) or average weekly spill hours recorded across all storm overflows within 1km during the four quarters preceding each transaction. Pairs of transactions are excluded where any storm overflow within 1km of the property has an incomplete spill record in the four quarters before either transaction, or stopped reporting and later left the register. Pairs with both transactions in the same quarter are also excluded. Time fixed effects are implemented using Bailey--Muth--Nourse (BMN) dummies, which take value $+1$ for the final transaction quarter and $-1$ for the initial transaction quarter. All regressions include a constant. No additional covariates are included. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Structure models into panels
 panels <- list(
   "House Sales" = list(
     "(1)" = models$sales$count,
@@ -390,7 +387,6 @@ panels <- list(
   )
 )
 
-# Generate table
 table_latex <- modelsummary::modelsummary(
   panels,
   shape = "cbind",
@@ -414,7 +410,6 @@ table_latex <- fit_tblr_latex(
   width = "0.9\\linewidth"
 )
 
-# Write to file
 output_path <- file.path(output_dir, "repeat_sales.tex")
 writeLines(table_latex, output_path)
 

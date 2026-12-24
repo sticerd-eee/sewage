@@ -31,7 +31,8 @@ ATTENTION_REPEAT_RECENT_START <- 2014L
 # 1. Panel Settings and Loaders
 # ==============================================================================
 
-# Held in their own environment so its CONFIG does not mask the caller's.
+# The panel settings and loaders have their own environment, so that CONFIG and
+# MARKETS do not mask objects of the same name in the calling script.
 attention_repeat_panel_env <- new.env(parent = globalenv())
 local({
   source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
@@ -51,9 +52,13 @@ local({
     # series, so the log stock is defined and smooth over both market windows.
     calendar_start = as.Date("1989-03-01"),
     calendar_end = as.Date("2024-12-01"),
+    # See "Attention Event Indicators" in CONCEPTS.md. August 2022 is the Google
+    # Trends peak.
     event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01")
   )
 
+  # Rentals start in 2014, the first year of rental data. A property is dropped
+  # when any characteristic in change_cols takes more than one observed value.
   MARKETS <- list(
     sales = list(
       id = "house_id", date = "date_of_transfer", date_type = "timestamp_utc",
@@ -71,8 +76,9 @@ local({
     )
   )
 
-  # Quarterly attention calendar: the stored series holds only months with at
-  # least one article, so absent months are zero before the cumulative sum.
+  # Cumulative Article Stock and Attention Event Indicators by year-quarter. The
+  # stored series holds only months with at least one article, so absent months
+  # count as zero.
   load_attention <- function() {
     monthly <- as.data.frame(arrow::read_parquet(
       CONFIG$articles, col_select = c("year", "month", "article_count")
@@ -98,7 +104,7 @@ local({
   }
 
   # Nearest-site lookup at unique-coordinate grain, with distance_m renamed to
-  # min_distance for build_extensive_margin_sample().
+  # min_distance for build_long_run_repeat_panel().
   load_long_run_lookup <- function(path) {
     lookup <- as.data.frame(arrow::read_parquet(
       path, col_select = c("easting", "northing", "distance_m")
@@ -187,7 +193,8 @@ load_attention_repeat_panel <- function(
 # 3. Fixed-Effect Pruning
 # ==============================================================================
 
-# Rows kept by the pruning fit. Fits with nested fixed effects keep them all.
+# Rows kept by the pruning fit, so that every specification with nested fixed
+# effects is estimated on the same rows.
 prune_attention_repeat_sample <- function(data) {
   model <- fixest::feols(
     stats::as.formula(paste("log_price ~ 1 |", ATTENTION_REPEAT_FIXED_EFFECTS$pruning)),
@@ -197,6 +204,7 @@ prune_attention_repeat_sample <- function(data) {
 }
 
 # Properties observed on at least two dates from 2014, pruned on those rows.
+# Characteristic changes are screened over the full sales history.
 build_recent_sales_sample <- function(panel) {
   recent <- panel[year >= ATTENTION_REPEAT_RECENT_START]
   repeat_ids <- attention_repeat_panel_env$repeat_eligible_ids(recent)
@@ -208,6 +216,7 @@ build_recent_sales_sample <- function(panel) {
 # 4. Sample Assembly
 # ==============================================================================
 
+# Prints the size of one sample and returns it unchanged.
 check_attention_repeat_sample <- function(data, sample) {
   properties <- data.table::uniqueN(data$repeat_id)
   cat(sprintf("  %s: %s rows, %s properties\n", sample,

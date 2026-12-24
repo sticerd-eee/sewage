@@ -90,7 +90,8 @@ CONFIG <- list(
   ),
   # Local attention comes from the overflows within this radius of the property
   area_radius = 2000L,
-  # Coordinate-match robustness: nearest SSRS location within this radius
+  # The coordinate-match robustness check uses the nearest Safer Seas and Rivers
+  # Service (SSRS) location within this radius
   ssrs_radius = 2000L,
   # Trailing window in quarters
   window = 4L,
@@ -105,6 +106,7 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_local_extensive", suffix))
 }
 
+# Regressors of interest, and the coefficients kept from each fit.
 CORE <- "near_bin + attention + near_bin:attention + near_bin:trend"
 TERMS <- c("attention", "near_bin:attention", "near_bin:trend")
 
@@ -162,7 +164,9 @@ attach_area_attention <- function(base, market, sas, radius = CONFIG$area_radius
   attach_overflow_attention(base, spec$lookup_path, spec$id_col, radius, sas)
 }
 
-# Attention at the nearest SSRS location within the radius of the property.
+# Attention at the nearest SSRS location in England that appears in the SAS
+# spill records, within the radius of the property. Ties go to the first
+# location key.
 attach_coordinate_attention <- function(base, market, sas) {
   nearest <- arrow::open_dataset(CONFIG$ssrs_lookup_paths[[market]]) |>
     filter(.data$country == "England", .data$in_feed, .data$distance_m <= CONFIG$ssrs_radius) |>

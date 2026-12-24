@@ -86,6 +86,7 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_prior_extensive", suffix))
 }
 
+# Regressors of interest, and the coefficients kept from each fit.
 CORE <- "near_bin + attention + near_bin:attention + near_bin:trend"
 TERMS <- c("attention", "near_bin:attention", "near_bin:trend")
 
@@ -144,7 +145,8 @@ run_estimation <- function(comparison, inputs) {
 
   cat("Estimating robustness variants...\n")
   main_formulas <- layout_formulas(CORE, year_trend = TRUE)
-  # Drop quarters whose trailing window would reach before 2021
+  # Drop quarters whose trailing window would reach before 2021, when the SAS
+  # feed is incomplete
   window <- samples |>
     purrr::map(function(d) {
       d |>
@@ -156,6 +158,7 @@ run_estimation <- function(comparison, inputs) {
     fit_both(main_formulas)
 
   bands <- purrr::map_dfr(CONFIG$robustness_radii, function(rad) {
+    # Clearing the labels makes validate_comparison_config() rebuild them.
     band <- modifyList(
       CONFIG$comparison,
       list(near_max = rad, comparison_id = NULL, comparison_label = NULL)

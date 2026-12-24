@@ -24,23 +24,20 @@ setup_grid_logging <- function(log_path) {
 load_grid_inputs <- function(config) {
   log_info("Loading datasets")
 
-  # Load transaction data
   transaction_dt <- as.data.table(rio::import(config$transaction_path, trust = TRUE))
   log_info("Loaded {nrow(transaction_dt)} {config$record_label} records")
 
-  # Load spill lookup (filter to radius)
   spill_lookup_dt <- config$load_spill_lookup(
     config$spill_lookup_path,
     max(config$radius_thresholds)
   )
   log_info("Loaded {nrow(spill_lookup_dt)} {config$unit_label}-site pairs within {max(config$radius_thresholds)}m")
 
-  # Load the Site Groups with a reporting gap
   gap_site_ids <- load_reporting_gap_site_groups(config$site_group_crosswalk_path)
   log_info("Excluding {length(gap_site_ids)} Site Groups with annual_returns_na_then_absent")
 
-  # Load annual spill statistics, with unknown evidence set to NA (see
-  # NA-Propagation Convention in CONCEPTS.md).
+  # Unknown evidence is set to NA (see NA-Propagation Convention in
+  # CONCEPTS.md). A Site Group with a reporting gap is unknown in every year.
   agg_spill_dt <- as.data.table(rio::import(config$agg_spill_yr_path, trust = TRUE))
   agg_spill_dt <- agg_spill_dt[, .(
     site_id, year, annual_status, spill_count_yr, spill_hrs_yr
@@ -64,14 +61,13 @@ load_grid_inputs <- function(config) {
   )
 }
 
-#' Prepare transaction data: filter years
+#' Keep the transactions in the study years and add a year column
 #' @param transaction_dt data.table of transactions
 #' @param config Builder configuration
 #' @return data.table with prepared transaction data
 prepare_grid_transactions <- function(transaction_dt, config) {
   log_info("Preparing {config$unit_label} data")
 
-  # Filter to relevant years
   transaction_dt[, year := lubridate::year(transaction_dt[[config$date_col]])]
   transaction_dt <- transaction_dt[year %in% config$years]
   log_info("Filtered to {nrow(transaction_dt)} {config$transaction_label} in years {paste(config$years, collapse = ', ')}")
@@ -90,10 +86,8 @@ assign_grid_cells <- function(transaction_dt, config) {
   transaction_dt[, cell_easting := floor(easting / config$grid_size) * config$grid_size]
   transaction_dt[, cell_northing := floor(northing / config$grid_size) * config$grid_size]
 
-  # Create grid cell ID
   transaction_dt[, grid_cell_id := paste0("E", cell_easting, "_N", cell_northing)]
 
-  # Compute log price
   transaction_dt[, log_price := log(transaction_dt[[config$price_col]])]
 
   # Filter to England bounding box
@@ -136,7 +130,6 @@ compute_transaction_spill_exposure <- function(transaction_dt, spill_lookup_dt,
   transaction_near <- transaction_years[has_nearby_site == TRUE]
 
   if (nrow(transaction_near) > 0) {
-    # Join to spill lookup
     transaction_near <- merge(
       transaction_near,
       spill_lookup_dt,
@@ -144,7 +137,6 @@ compute_transaction_spill_exposure <- function(transaction_dt, spill_lookup_dt,
       allow.cartesian = TRUE
     )
 
-    # Join to annual spill stats
     transaction_near <- merge(
       transaction_near,
       agg_spill_dt,
@@ -173,7 +165,8 @@ compute_transaction_spill_exposure <- function(transaction_dt, spill_lookup_dt,
     setnames(spill_near, "transaction_id", id_col)
   }
 
-  # Transactions WITHOUT nearby sites: spill exposure is NA
+  # Transactions WITHOUT nearby sites: spill exposure is NA here and counted as
+  # zero in the grid-cell mean
   spill_far <- transaction_years[has_nearby_site == FALSE, ..key_cols]
   if (nrow(spill_far) > 0) {
     spill_far[, `:=`(
@@ -185,7 +178,6 @@ compute_transaction_spill_exposure <- function(transaction_dt, spill_lookup_dt,
     log_info("Set NA spill exposure for {nrow(spill_far)} {config$unit_label}-year pairs without nearby sites")
   }
 
-  # Combine
   rbindlist(list(spill_near, spill_far), use.names = TRUE)
 }
 
@@ -197,7 +189,6 @@ compute_transaction_spill_exposure <- function(transaction_dt, spill_lookup_dt,
 aggregate_to_grid_year <- function(transaction_dt, transaction_spill_dt, config) {
   log_info("Aggregating to grid-cell x year")
 
-  # Join spill exposure to transaction data
   transaction_dt <- merge(
     transaction_dt,
     transaction_spill_dt,
@@ -205,7 +196,6 @@ aggregate_to_grid_year <- function(transaction_dt, transaction_spill_dt, config)
     all.x = TRUE
   )
 
-  # Aggregate by grid cell and year
   has_new_build_and_tenure <- config$has_new_build_and_tenure
   cell_year <- transaction_dt[, .(
     # Price measures
@@ -213,11 +203,12 @@ aggregate_to_grid_year <- function(transaction_dt, transaction_spill_dt, config)
     median_log_price = median(log_price, na.rm = TRUE),
     sd_log_price = sd(log_price, na.rm = TRUE),
 
-    # Mean spill exposure, counting transactions with no nearby site as zero
+    # Mean spill exposure, counting transactions with no nearby site as zero.
+    # One transaction with unknown evidence makes the cell NA.
     mean_spill_count = mean(ifelse(n_sites == 0, 0, spill_count)),
     mean_spill_hrs = mean(ifelse(n_sites == 0, 0, spill_hrs)),
 
-    # Transaction counts
+    # Transaction counts, where exposed means at least one nearby Site Group
     n_transactions = .N,
     n_exposed_transactions = sum(n_sites > 0, na.rm = TRUE),
 
@@ -246,7 +237,8 @@ aggregate_to_grid_year <- function(transaction_dt, transaction_spill_dt, config)
 finalize_grid_dataset <- function(cell_year, config) {
   log_info("Finalizing dataset")
 
-  # Add fixed centroids (SW corner + half grid size)
+  # Add cell centroids (SW corner + half grid size). The regressions use their
+  # longitude and latitude for spatial standard errors.
   cell_year[, centroid_easting := cell_easting + config$grid_size / 2]
   cell_year[, centroid_northing := cell_northing + config$grid_size / 2]
   centroids <- sf::sf_project(
@@ -255,7 +247,6 @@ finalize_grid_dataset <- function(cell_year, config) {
   )
   cell_year[, `:=`(longitude = centroids[, 1], latitude = centroids[, 2])]
 
-  # Reorder columns
   setcolorder(cell_year, c(
     "radius", "grid_cell_id", "year",
     "centroid_easting", "centroid_northing", "longitude", "latitude",
@@ -267,7 +258,6 @@ finalize_grid_dataset <- function(cell_year, config) {
     "cell_easting", "cell_northing"
   ))
 
-  # Sort by radius, grid cell, and year
   setorder(cell_year, radius, grid_cell_id, year)
 
   log_info("Finalized dataset with {nrow(cell_year)} rows and {ncol(cell_year)} columns")
@@ -300,13 +290,10 @@ export_grid_dataset <- function(dt, config) {
 build_grid_long_difference <- function(config) {
   tryCatch(
     {
-      # Load data
       data <- load_grid_inputs(config)
 
-      # Prepare transaction data
       transaction_dt <- prepare_grid_transactions(data$transaction_dt, config)
 
-      # Assign grid cells
       transaction_dt <- assign_grid_cells(transaction_dt, config)
 
       # Compute spill exposure and aggregate to grid-cell x year by radius
@@ -323,10 +310,8 @@ build_grid_long_difference <- function(config) {
         )[, radius := radius_value]
       }))
 
-      # Finalize dataset
       cell_year_dt <- finalize_grid_dataset(cell_year_dt, config)
 
-      # Export data
       export_grid_dataset(cell_year_dt, config)
 
       log_info("Script completed successfully at {Sys.time()}")

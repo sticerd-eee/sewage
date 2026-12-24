@@ -82,6 +82,7 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_local_prior", suffix))
 }
 
+# Regressors of interest, and the coefficients kept from each fit.
 CORE <- "spill_count_weekly_avg + attention + spill_count_weekly_avg:attention"
 TERMS <- c("spill_count_weekly_avg:attention", "attention")
 

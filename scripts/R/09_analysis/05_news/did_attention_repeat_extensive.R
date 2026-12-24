@@ -44,15 +44,16 @@ CONFIG <- list(
     "(0-1000m vs 1000-2000m)"
   ),
   comparison = attention_repeat_panel_env$CONFIG$comparison,
-  # Attention measures in table order; each enters its own regression.
+  # Attention measures in table order. Each enters its own regression.
   attention = c("log_cumulative_articles", "post_march_2021", "post_august_2022"),
-  # Column-header labels for the measures; braces let the label break over two lines.
+  # Column headers of the measures. The braces let a label break over two lines.
   attention_labels = c(
     log_cumulative_articles = "{Log \\\\ Articles}",
     post_march_2021 = "{Post \\\\ Mar. 2021}",
     post_august_2022 = "{Post \\\\ Aug. 2022}"
   ),
   event_months = attention_repeat_panel_env$CONFIG$event_months,
+  # Within-property counterpart of the headline column.
   fixed_effects = "repeat_id + year"
 )
 
@@ -61,10 +62,10 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
-# One regression per attention measure. The property fixed effects absorb the Near
-# main effect, and every fit has a Near-specific linear trend. An indicator that
-# switches on in a first quarter is constant within a year, so the year effects
-# absorb it and it is not written.
+# One regression per attention measure, each with a common linear trend and a
+# Near-specific one. The property fixed effects absorb the Near main effect. An
+# indicator that switches on in the first quarter of a year is constant within
+# years, so the year effects absorb it and its main effect is left out.
 fit_attention <- function(data, market, measure) {
   term <- paste0("near_bin:", measure)
   year_level <- measure %in% names(CONFIG$event_months) &&
@@ -90,7 +91,7 @@ estimate_market <- function(market, data) {
 # ==============================================================================
 
 # Wrap the numeric body cells in \num{}, as modelsummary does when it writes
-# LaTeX directly; the tinytable route leaves them plain. Header rows are left
+# LaTeX directly. The tinytable route leaves them plain. Header rows are left
 # untouched so the column numbers stay as printed.
 wrap_siunitx <- function(lines) {
   body <- grep(" \\\\\\\\$", lines)
@@ -199,6 +200,7 @@ export_table <- function(models, comparison) {
 main <- function() {
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   samples <- build_attention_repeat_samples(c("sales_recent", "rentals"))
+  # The markets and the samples are both ordered sales, then rentals.
   models <- Map(estimate_market, names(attention_repeat_panel_env$MARKETS), samples)
   print(fixest::etable(c(models$sales, models$rentals), digits = 4))
   export_table(models, comparison)

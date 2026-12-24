@@ -8,6 +8,9 @@
 # The window of each transaction ends at its endpoint and opens `window_days`
 # complete days earlier, or at the data start when that is later.
 
+#' Name the Atomic Evidence Flags that make a pair's exposure unknown.
+#'
+#' @return Character vector of flag names.
 fixed_window_evidence_flags <- function() {
   c(
     "annual_returns_absent", "annual_returns_na",
@@ -98,6 +101,7 @@ fixed_window_pair_flags <- function(pairs, site_year_flags) {
   for (flag in flags) {
     upper <- cumulative[[flag]][upper_row]
     lower <- cumulative[[flag]][lower_row]
+    # A window opening in the first year has no earlier total to subtract.
     lower[is.na(lower)] <- 0L
     raised <- !is.na(upper) & (upper - lower) > 0L
     data.table::set(
@@ -142,6 +146,8 @@ fixed_window_pair_measures <- function(pairs, events) {
   if (!"spill_hrs" %in% names(result)) {
     result[, `:=`(spill_hrs = NA_real_, spill_count = NA_real_)]
   }
+  # The event feed carries positives only, so a pair with no events is a
+  # measured zero.
   result[is.na(spill_hrs), spill_hrs := 0]
   result[is.na(spill_count), spill_count := 0]
   result
@@ -181,6 +187,7 @@ fixed_window_pairs <- function(transaction_ids, data) {
 fixed_window_site_chunk <- function(pairs, data) {
   contract <- data$contract
   result <- prior_exposure_reduce_site(pairs, data$config$radius_thresholds)
+  # Unknown evidence in any year the window touches leaves exposure unknown.
   result[
     annual_returns_absent | annual_returns_na |
       reported_positive_without_matched_events,
@@ -218,6 +225,7 @@ fixed_window_radius_chunk <- function(pairs, data) {
   metrics <- prior_exposure_reduce_radius(
     site_metrics, transaction_ids, data$config$radius_thresholds
   )[n_spill_sites > 0L]
+  # One Site Group with unknown evidence leaves the whole radius unknown.
   metrics[has_unknown_evidence == TRUE, `:=`(
     spill_hrs = NA_real_, spill_count = NA_real_
   )]

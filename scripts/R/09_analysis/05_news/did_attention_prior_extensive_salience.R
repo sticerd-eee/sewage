@@ -2,8 +2,7 @@
 # Extensive-Margin Public Attention by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate whether public attention, measured by cumulative media coverage
-#          or the period after attention peaks, changes the price gap between
+# Purpose: Estimate whether public attention changes the price gap between
 #          properties nearer to versus farther from bathing water, coastal, and
 #          inland overflows.
 #
@@ -87,6 +86,7 @@ MARKETS <- list(
     lookup = here::here("data", "processed", "spill_house_lookup.parquet")
   ),
   rentals = list(
+    # December 2023, because no 2024 rental data are available.
     id = "rental_id", price = "listing_price", end_month_id = 36L,
     controls = c("property_type", "bedrooms", "bathrooms"),
     transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
@@ -158,6 +158,8 @@ estimate_groups <- function(data, market, measure) {
   counts <- audit_salience_groups(data, market)
   masks <- salience_group_masks(data)
   models <- lapply(CONFIG$groups, function(group) {
+    # Greater London is excluded because the coast distance follows the tidal
+    # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))

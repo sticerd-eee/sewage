@@ -63,7 +63,6 @@ suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"))
 
@@ -76,7 +75,6 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Shared cross-radius robustness-table builder
 source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.R"))
 
 
@@ -84,7 +82,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 # 4. Radius-Independent Data Preparation
 # ==============================================================================
 
-# 4.1 Load cumulative LexisNexis article counts --------------------------------
+# 4.1 Cumulative media coverage by quarter -------------------------------------
 cat("Loading LexisNexis article counts...\n")
 
 articles <- load_quarterly_articles_data(
@@ -94,7 +92,7 @@ articles <- load_quarterly_articles_data(
 
 cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 
-# 4.2 Load house price data for property characteristics ----------------------
+# 4.2 Sale prices, dates, property characteristics, and locations --------------
 cat("Loading house price data...\n")
 
 sales <- load_sales_transactions(
@@ -103,7 +101,7 @@ sales <- load_sales_transactions(
 
 cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 
-# 4.3 Load rental data for property characteristics ---------------------------
+# 4.3 Asking rents, dates, property characteristics, and locations -------------
 cat("Loading rental transactions...\n")
 
 rentals <- load_rental_transactions(
@@ -151,7 +149,7 @@ run_for_radius <- function(RAD) {
 
   cat("\n========================== Radius:", RAD, "m ==========================\n")
 
-  # 6.1 Load cross-section sales data (prior to sale) -------------------------
+  # 6.1 Spill exposure before each sale ----------------------------------------
   cat("Loading cross-section sales data...\n")
 
   dat_cs_sales <- arrow::open_dataset(
@@ -167,7 +165,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), RAD))
 
-  # 6.2 Merge and create sales analysis variables -----------------------------
+  # 6.2 Sales estimation sample ------------------------------------------------
   cat("Creating sales analysis dataset...\n")
 
   dat <- dat_cs_sales |>
@@ -180,6 +178,7 @@ run_for_radius <- function(RAD) {
     filter(
       month_id >= 1L,
       month_id <= 48L,
+      # Exposure is NA when any nearby Site Group has unknown spill evidence.
       !is.na(spill_count_weekly_avg),
       is.finite(log_cumulative_articles),
       !is.na(lsoa),
@@ -196,7 +195,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
 
-  # 6.3 Load cross-section rental data (prior to rental) ----------------------
+  # 6.3 Spill exposure before each rental listing ------------------------------
   cat("Loading cross-section rental data...\n")
 
   dat_cs_rentals <- arrow::open_dataset(
@@ -212,7 +211,7 @@ run_for_radius <- function(RAD) {
 
   cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), RAD))
 
-  # 6.4 Merge and create rental analysis variables ----------------------------
+  # 6.4 Rental estimation sample -----------------------------------------------
   cat("Creating rental analysis dataset...\n")
 
   dat_rental <- dat_cs_rentals |>
@@ -224,6 +223,7 @@ run_for_radius <- function(RAD) {
     mutate(log_price = log(listing_price.y), trend = (qtr_id - 1) / 4) |>
     filter(
       month_id >= 1L,
+      # No 2024 rental data are available.
       month_id <= 36L,
       !is.na(spill_count_weekly_avg),
       is.finite(log_cumulative_articles),

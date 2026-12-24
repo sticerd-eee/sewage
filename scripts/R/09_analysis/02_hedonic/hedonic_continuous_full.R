@@ -64,8 +64,9 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
+
 # ==============================================================================
-# 3. Panel A: Sales
+# 3. Sales Sample
 # ==============================================================================
 
 # Load Sales Data --------------------------------------------------------------
@@ -104,8 +105,9 @@ sales <- rio::import(path_sales, trust = TRUE) |>
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
 
-# Exposure is NA when any overflow within the radius has unknown evidence (see
-# "NA-Propagation Convention" in CONCEPTS.md).
+# Properties with no overflow within the radius are left out. Exposure is NA
+# when any overflow within it has unknown evidence (see "NA-Propagation
+# Convention" in CONCEPTS.md).
 spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
   filter(radius == RAD) |>
   select(
@@ -139,7 +141,7 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
 
 # ==============================================================================
-# 4. Panel B: Rentals
+# 4. Rental Sample
 # ==============================================================================
 
 # Load Rental Data -------------------------------------------------------------
@@ -173,8 +175,8 @@ rentals <- rio::import(path_rent, trust = TRUE) |>
 # Prepare Rental Data ----------------------------------------------------------
 cat("Preparing rental data...\n")
 
-# Study-period exposure for rentals (2021--2023 window; see
-# scripts/R/06_analysis_datasets/cross_section_rental.R).
+# The rental study period ends in 2023, because no 2024 rental data are
+# available.
 spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
   filter(radius == RAD) |>
   select(
@@ -225,18 +227,15 @@ panels_hrs <- estimate_panels(
 # ==============================================================================
 cat("Exporting spill count table...\n")
 
-# Coefficient labels
 coef_labels_count <- c(
   "(Intercept)" = "Constant",
   "spill_count_weekly_avg" = "Spills per week (avg.)"
 )
 
-# Notes
 custom_notes_count <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Export table
 write_regression_table(
   panels_count,
   coef_map = coef_labels_count,
@@ -252,18 +251,15 @@ write_regression_table(
 # ==============================================================================
 cat("Exporting spill hours table...\n")
 
-# Coefficient labels
 coef_labels_hrs <- c(
   "(Intercept)" = "Constant",
   "spill_hrs_weekly_avg" = "Spill hours per week (avg.)"
 )
 
-# Notes
 custom_notes_hrs <- paste0(
   "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded across all overflows within ", RAD, "m over the entire study window (2021--2024 for sales, 2021--2023 for rentals). Properties are excluded where any overflow within ", RAD, "m lacks reported annual spill data for part of the window (including overflows that stopped reporting and subsequently left the register), so exposure always covers the complete window. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
 )
 
-# Export table
 write_regression_table(
   panels_hrs,
   coef_map = coef_labels_hrs,

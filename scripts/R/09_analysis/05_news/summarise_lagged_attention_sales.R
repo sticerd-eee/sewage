@@ -66,6 +66,7 @@ CONFIG <- list(
 read_component <- function(path) {
   utils::read.csv(
     path, stringsAsFactors = FALSE, check.names = FALSE,
+    # In the column order of lag_result_row() in news_lag_utils.R.
     colClasses = c(
       "character", "character", "character", "integer", "integer",
       "character", rep("numeric", 5L), "integer"
@@ -124,6 +125,7 @@ core_figure_data <- function(data) {
 }
 
 intensive_figure_data <- function(data) {
+  # Intensive-margin rentals have only a lag-0 benchmark, so they have no path.
   out <- data[data$margin == "intensive" & data$market == "sales", ]
   out$series <- factor(
     paste0(out$radius, "m radius"),

@@ -16,9 +16,9 @@
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #
 # Outputs:
-#   - output/tables/did_articles_windowed_prior_<RADIUS>m_<MEASURE>.tex
+#   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex
 #   - output/tables/did_articles_windowed_prior_comparison.tex
-#   - output/tables/did_articles_windowed_prior_<RADIUS>m_effect_sizes.csv
+#   - output/tables/did_articles_windowed_prior_<RAD>m_effect_sizes.csv
 #
 # ==============================================================================
 
@@ -48,7 +48,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
 source(
@@ -76,6 +75,7 @@ source(
 # ==============================================================================
 CONFIG <- list(
   sales_end_qtr_id = 16L,
+  # 2023 Q4, because no 2024 rental data are available.
   rental_end_qtr_id = 12L,
   windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
@@ -117,6 +117,7 @@ format_estimate <- function(model, term, fmt = 3L) {
 # ==============================================================================
 # 3. Data Preparation
 # ==============================================================================
+
 # Log columns of every article measure. The samples require all of them to be
 # finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
@@ -145,6 +146,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
       trend = (.data$qtr_id - 1) / 4
     ) |>
     dplyr::filter(
+      # Exposure is NA when any nearby Site Group has unknown spill evidence.
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
@@ -237,6 +239,8 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   models
 }
 
+# Headline column with MSOA and with LSOA effects, for the window comparison and
+# the effect sizes.
 preferred_models <- function(models) {
   list(
     sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
@@ -410,7 +414,8 @@ write_window_comparison_table <- function(models_by_measure) {
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
-  # The later join on `qtr_id` ends each market's sample at these quarters.
+  # The transactions are not filtered by date, so the join on `qtr_id` ends each
+  # market's sample at these quarters.
   sales_articles <- dplyr::filter(
     articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
   )

@@ -2,8 +2,7 @@
 # Intensive-Margin Public Attention by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate whether public attention, measured by cumulative media coverage
-#          or the period after attention peaks, changes the capitalization of
+# Purpose: Estimate whether public attention changes the capitalization of
 #          sewage spill exposure into property values near bathing water,
 #          coastal, and inland overflows.
 #
@@ -112,6 +111,7 @@ load_attention <- function(measure) {
 prepare_salience_intensive <- function(transactions, exposure, attention_data, market, measure) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
+  # Rentals end in December 2023 because no 2024 rental data are available.
   end_month <- if (market == "sales") 48L else 36L
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
     c("property_type", "bedrooms", "bathrooms")
@@ -130,6 +130,7 @@ prepare_salience_intensive <- function(transactions, exposure, attention_data, m
     dplyr::mutate(log_price = log(.data[[price_col]])) |>
     dplyr::filter(
       .data$month_id >= 1L, .data$month_id <= .env$end_month,
+      # Exposure is NA when any nearby Site Group has unknown spill evidence.
       !is.na(.data$spill_count_weekly_avg), is.finite(.data[[measure$attention]]),
       is.finite(.data$log_price),
       dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
@@ -176,6 +177,8 @@ estimate_groups <- function(data, market, measure) {
   counts <- audit_salience_groups(data, market)
   masks <- salience_group_masks(data)
   models <- lapply(CONFIG$groups, function(group) {
+    # Greater London is excluded because the coast distance follows the tidal
+    # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))

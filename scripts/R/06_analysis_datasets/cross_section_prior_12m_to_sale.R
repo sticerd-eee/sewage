@@ -79,6 +79,7 @@ CONFIG <- list(
   ),
   radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
+  # Start of the spill record. Windows of transactions before 2022 are shorter.
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   window_days = 365L,
   chunk_size = 50000,

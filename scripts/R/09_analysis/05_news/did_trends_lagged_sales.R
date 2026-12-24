@@ -47,7 +47,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 source(
@@ -81,6 +80,7 @@ CONFIG <- list(
   lags = c(0L, 1L, 2L, 4L),
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   base_year = 2021L,
   google_trends_sheet = "united_kingdom",
@@ -111,6 +111,8 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
+# Both markets use the headline column of the main tables: property controls,
+# MSOA effects, and year effects.
 estimate_sales_lag_path <- function(base_sample, peak_qtr_id, radius) {
   models <- vector("list", length(CONFIG$lags))
   names(models) <- paste0("lag_", CONFIG$lags)
@@ -122,8 +124,9 @@ estimate_sales_lag_path <- function(base_sample, peak_qtr_id, radius) {
       )
 
     post_start <- peak_qtr_id + lag
-    # A cut in a first quarter makes Post constant within a year, so its main
-    # effect is absorbed by the time effects and not written.
+    # When Post starts in the first quarter of a year, it is constant within
+    # each year. The year effects absorb its main effect, so the formula omits
+    # it.
     post_term <- if ((post_start - 1L) %% 4L == 0L) "" else "post + "
     models[[paste0("lag_", lag)]] <- fixest::feols(
       stats::as.formula(paste0(
@@ -264,7 +267,7 @@ main <- function() {
     sheet = CONFIG$google_trends_sheet,
     base_year = CONFIG$base_year
   )
-  # The table note counts six sales post quarters at lag 4.
+  # The table note names 2022 Q3 and counts the post quarters at lag 4.
   stopifnot(peak_info$peak_qtr_id == 7L)
   cat(sprintf(
     "Google Trends peak: %s (month_id = %d, qtr_id = %d)\n",

@@ -105,13 +105,13 @@ run_for_window <- function(window) {
   label_suffix <- gsub("_", "-", file_suffix)
 
   # ============================================================================
-  # Panel A: Sales
+  # Sales Sample
   # ============================================================================
 
   # Load Sales Data ------------------------------------------------------------
   cat("Loading sales data...\n")
 
-  # Cross-section data with spill metrics (prior to sale)
+  # Property-overflow pairs with spill exposure over the window
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
   ) |>
@@ -198,13 +198,13 @@ run_for_window <- function(window) {
 
 
   # ============================================================================
-  # Panel B: Rentals
+  # Rental Sample
   # ============================================================================
 
   # Load Rental Data -----------------------------------------------------------
   cat("Loading rental data...\n")
 
-  # Cross-section data with spill metrics (prior to rental)
+  # Property-overflow pairs with spill exposure over the window
   dat_cs_rentals <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
   ) |>
@@ -311,7 +311,6 @@ run_for_window <- function(window) {
   # ============================================================================
   cat("Exporting spill count tables...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "up_count_0_50" = "\\quad Upstream 0--50m",
@@ -336,12 +335,10 @@ run_for_window <- function(window) {
     heading_row <- if (layout == "district_year") 1 else 3
     attr(add_rows, "position") <- c(heading_row, heading_row + 16 + seq_len(nrow(add_rows) - 1))
 
-    # Notes
     custom_notes <- paste0(
       "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
-    # Export table
     write_regression_table(
       panels,
       coef_map = coef_labels,
@@ -386,7 +383,6 @@ run_for_window <- function(window) {
     paste0("\\num{", fmt_table(joint_p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "up_count_0_50-down_count_0_50=0" = "\\quad 0--50m",
     "up_count_50_100-down_count_50_100=0" = "\\quad 50--100m",
@@ -394,19 +390,16 @@ run_for_window <- function(window) {
     "up_count_150_250-down_count_150_250=0" = "\\quad 150--250m"
   )
 
-  # Add rows for the joint test, fixed effects, and controls
   add_rows <- footer_rows(list(
     "Upstream $-$ downstream, spills per week (avg.)" = "",
     "Joint test, all four bins ($p$-value)" = joint_p_cells
   ))
   attr(add_rows, "position") <- c(1, 9 + seq_len(nrow(add_rows) - 1))
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ", summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -424,7 +417,6 @@ run_for_window <- function(window) {
   # ============================================================================
   cat("Exporting spill hours table...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "up_hrs_0_50" = "\\quad Upstream 0--50m",
@@ -439,16 +431,14 @@ run_for_window <- function(window) {
 
   panels <- panels_hrs
 
-  # Add rows for fixed effects and controls
+  # Heading above the exposure terms, footer rows below them
   add_rows <- footer_rows(list("Spill hours per week (avg.)" = ""))
   attr(add_rows, "position") <- c(3, 19 + seq_len(nrow(add_rows) - 1))
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", RAD, "m of a storm overflow in England, ", window$sample, ", with properties and spill sites within ", LATERAL_DIST, "m of a river and within ", RIVER_DIST, "m of each other along the river. ", sample_note, "The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average total number of spill hours per week recorded at each overflow ", window$exposure, ", summed separately for upstream and downstream overflows within each along-river distance bin (0--50m, 50--100m, 100--150m, 150--250m). All eight exposure terms enter the same regression, so each coefficient holds the other seven bins fixed. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -492,7 +482,6 @@ run_for_window <- function(window) {
     paste0("\\num{", fmt_table(joint_p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "up_hrs_0_50-down_hrs_0_50=0" = "\\quad 0--50m",
     "up_hrs_50_100-down_hrs_50_100=0" = "\\quad 50--100m",
@@ -500,19 +489,16 @@ run_for_window <- function(window) {
     "up_hrs_150_250-down_hrs_150_250=0" = "\\quad 150--250m"
   )
 
-  # Add rows for the joint test, fixed effects, and controls
   add_rows <- footer_rows(list(
     "Upstream $-$ downstream, spill hours per week (avg.)" = "",
     "Joint test, all four bins ($p$-value)" = joint_p_cells
   ))
   attr(add_rows, "position") <- c(1, 9 + seq_len(nrow(add_rows) - 1))
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at upstream and at downstream overflows in the same along-river distance bin have equal effects on property values, for each specification of the corresponding coefficient table (radius ", RAD, "m), with the same sample, controls, and fixed effects. ", sample_note, "Spill exposure is the average total number of spill hours per week recorded at each overflow ", window$exposure, ", summed separately for upstream and downstream overflows within each along-river distance bin. Each row is the difference between the upstream and downstream coefficients for one bin, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. Stars are from two-sided t-tests that the two coefficients are equal. The joint test is an F-test that all four differences are zero. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,

@@ -102,6 +102,7 @@ load_properties <- function(market) {
 }
 
 load_market_sample <- function(market, radius_m, properties) {
+  # Spill hours must be observed too, as in hedonic_continuous_prior.R.
   observed <- c(
     "spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", market$required
   )
@@ -115,6 +116,8 @@ load_market_sample <- function(market, radius_m, properties) {
     mutate(log_price = log(.data[[market$price]])) |>
     filter(if_all(all_of(observed), ~ !is.na(.x))) |>
     add_district_year() |>
+    # Spill records start in January 2021, so only transactions from 2022 have a
+    # full twelve-month window.
     filter(year >= 2022L) |>
     mutate(
       trend = year + (quarter - 1) / 4,

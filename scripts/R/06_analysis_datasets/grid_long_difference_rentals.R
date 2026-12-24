@@ -61,7 +61,7 @@ source(here::here("scripts", "R", "utils", "grid_long_difference_utils.R"), loca
 
 
 # ==============================================================================
-# 2. Lookup Loading
+# 2. Nearby Overflow Lookup
 # ==============================================================================
 
 #' Load the rental-site lookup within a radius
@@ -87,7 +87,6 @@ CONFIG <- list(
     "data", "processed", "matched_events_annual_data",
     "site_group_crosswalk.parquet"
   ),
-
 
   # Output paths
   output_dir = here::here(

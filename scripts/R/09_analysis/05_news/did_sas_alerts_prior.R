@@ -74,6 +74,7 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_", suffix))
 }
 
+# Regressors of interest, and the coefficient kept from each fit.
 CORE <- "spill_count_weekly_avg + attention + spill_count_weekly_avg:attention"
 INTERACTION <- "spill_count_weekly_avg:attention"
 
@@ -148,6 +149,8 @@ run_for_radius <- function(rad, transactions, attention) {
 # ==============================================================================
 
 # Fit the headline column under MSOA and LSOA effects with one attention measure.
+# Quarters whose trailing window would reach before 2021 have no measure and
+# drop out.
 fit_window_measure <- function(measure, samples) {
   models <- samples |>
     purrr::map(function(d) {

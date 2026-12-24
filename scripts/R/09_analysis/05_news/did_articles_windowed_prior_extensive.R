@@ -49,7 +49,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
 source(
@@ -78,6 +77,7 @@ source(
 CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   sales_end_qtr_id = 16L,
   rental_end_qtr_id = 12L,
@@ -106,6 +106,7 @@ CONFIG <- list(
 # ==============================================================================
 # 2. Helpers
 # ==============================================================================
+
 # Log columns of every article measure. The samples require all of them to be
 # finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
@@ -260,6 +261,8 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   models
 }
 
+# Headline column with MSOA and with LSOA effects, for the slide table and the
+# effect sizes.
 preferred_models <- function(models) {
   list(
     sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
@@ -278,7 +281,7 @@ preferred_models <- function(models) {
 #'
 #' @param panels Main-table panels from `estimate_models()`.
 #' @param comparison Validated comparison config.
-#' @param measure Salience-measure display label.
+#' @param measure Article-measure display label.
 #' @param salience_col Log article-count measure column.
 #' @return Output path, invisibly.
 export_table <- function(panels, comparison, measure, salience_col) {
@@ -418,6 +421,7 @@ summarise_slide_effects <- function(effect_inputs) {
 
 format_slide_number <- function(value, digits) {
   rounded <- round(value, digits)
+  # Avoid printing a rounded negative zero.
   if (abs(rounded) < 0.5 * 10^(-digits)) rounded <- 0
   sprintf(paste0("%.", digits, "f"), rounded)
 }
@@ -465,7 +469,7 @@ slide_table_row <- function(label, cells) {
 #' Export the compact window-comparison table used by the Beamer appendix
 #'
 #' @param effects Output from `summarise_slide_effects()`.
-#' @param measure_order Display order for the four salience measures.
+#' @param measure_order Display order for the four article measures.
 #' @param table_path Destination for the LaTeX table.
 #' @param effect_path Destination for the underlying transformed effects.
 #' @return Output path, invisibly.

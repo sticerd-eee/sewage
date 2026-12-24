@@ -1,6 +1,9 @@
-# ==============================================================================
-# Shared helper: Salience Group classification, sample audits, and tables
-# ==============================================================================
+############################################################
+# Salience Group Utilities
+# Project: Sewage
+############################################################
+
+# The table export expects utils_table_formatting.R to be sourced.
 
 #' Select the nearest Site Group and attach its published characteristics
 #'
@@ -47,7 +50,15 @@ nearest_salience_sites <- function(lookup, characteristics, id_col) {
   nearest
 }
 
-# Independent group membership. Positive bathing evidence needs no coast evidence.
+#' Classify transactions into overlapping Salience Groups
+#'
+#' Membership of each group is decided independently, so a positive bathing
+#' association needs no coast distance. Missing evidence never establishes
+#' membership.
+#'
+#' @param data Rows with `region`, `bath_ever_2124`, and `distance_to_coast_m`.
+#' @param coast_rule_m Coast-distance threshold in metres.
+#' @return `data` with logical `london`, `bathing`, `coastal`, and `inland`.
 classify_salience_groups <- function(data, coast_rule_m = 2000) {
   if (length(coast_rule_m) != 1L || !is.finite(coast_rule_m) || coast_rule_m < 0) {
     stop("coast_rule_m must be one nonnegative finite distance.", call. = FALSE)
@@ -63,12 +74,21 @@ classify_salience_groups <- function(data, coast_rule_m = 2000) {
     )
 }
 
+#' Return one logical row mask per Salience Group, before the London exclusion
 salience_group_masks <- function(data) {
   list(bathing = data$bathing %in% TRUE,
        coastal = data$coastal %in% TRUE,
        inland = data$inland %in% TRUE)
 }
 
+#' Count each Salience Group's sample before and after the London exclusion
+#'
+#' Stops when a group is empty or when a near-far comparison has an empty cell.
+#'
+#' @param data Output of `classify_salience_groups()`, optionally with
+#'   `near_bin` and `post`.
+#' @param market Market name used in the counts and in error messages.
+#' @return One row per group.
 audit_salience_groups <- function(data, market) {
   masks <- salience_group_masks(data)
   dplyr::bind_rows(lapply(names(masks), function(group) {
@@ -99,7 +119,12 @@ audit_salience_groups <- function(data, market) {
   }))
 }
 
-# Uses the covariance stored in the fit, so exporting never changes inference.
+#' Collect a model's coefficients, 95% confidence intervals, and p-values
+#'
+#' Uses the covariance stored in the fit, so exporting never changes inference.
+#'
+#' @param model A fitted fixest model.
+#' @return One row per coefficient.
 salience_group_results <- function(model) {
   table <- model$coeftable
   df <- attr(model$cov.scaled, "df.t")
@@ -134,9 +159,18 @@ salience_group_notes <- function(coast_rule_m = 2000) {
   )
 }
 
-# Models, displayed coefficients, and notes come from the calling script. The
-# footer rows are fixed to the headline column of the main tables, and
-# `linear_trend` adds the common linear trend row.
+#' Write the sales and rentals table with one column per Salience Group
+#'
+#' The footer rows describe the headline column of the Main-Table Columns, so
+#' the models must use that specification.
+#'
+#' @param models Fitted models by market (`sales`, `rentals`), then by group.
+#' @param coefficient_map Named vector of displayed coefficients.
+#' @param title Table title.
+#' @param notes Table note text.
+#' @param path Output path, whose file name also gives the table label.
+#' @param linear_trend Whether to add the Common Linear Trend row.
+#' @return `path`, invisibly.
 export_salience_group_table <- function(models, coefficient_map, title, notes, path,
                                         linear_trend = FALSE) {
   labels <- c(inland = "Inland", coastal = "Coastal", bathing = "Bathing water")
@@ -190,7 +224,11 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
   invisible(path)
 }
 
-# Saves the models, sample audit, and coefficients of one analysis.
+#' Save the models, sample audit, and coefficients of one analysis
+#'
+#' @param result List with `counts` and `results`, saved whole as an RDS file.
+#' @param output_prefix File-name prefix of the three outputs.
+#' @return `result`, invisibly.
 export_results <- function(result, output_prefix) {
   for (folder in c("regs", "logs")) {
     dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)

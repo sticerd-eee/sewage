@@ -147,13 +147,15 @@ run_for_radius <- function(RAD) {
   cat("\n========================== Radius:", RAD, "m ==========================\n")
 
   # ============================================================================
-  # Panel A: Sales
+  # Sales Sample
   # ============================================================================
 
   # Load Sales Data ------------------------------------------------------------
   cat("Loading sales data...\n")
 
-  # Cross-section data with spill metrics (prior to sale)
+  # Properties with no overflow within the radius are left out. Exposure is NA
+  # when any overflow within it has unknown evidence (see "NA-Propagation
+  # Convention" in CONCEPTS.md).
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
   ) |>
@@ -187,13 +189,12 @@ run_for_radius <- function(RAD) {
   cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
   # ============================================================================
-  # Panel B: Rentals
+  # Rental Sample
   # ============================================================================
 
   # Load Rental Data -----------------------------------------------------------
   cat("Loading rental data...\n")
 
-  # Cross-section data with spill metrics (prior to rental)
   dat_cs_rentals <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
   ) |>

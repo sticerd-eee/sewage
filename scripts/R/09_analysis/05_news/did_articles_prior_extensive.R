@@ -47,7 +47,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 suppressPackageStartupMessages(library(dplyr))
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 source(
@@ -57,7 +56,6 @@ source(
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared cross-radius robustness-table builder
 source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.R"))
 
 
@@ -67,6 +65,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   comparison = list(
     comparison_id = "1000_vs_1000_2000",
@@ -295,7 +294,8 @@ export_table <- function(panels, comparison) {
 # ==============================================================================
 ROBUSTNESS_RADII <- c(250L, 500L, 1000L)
 
-# Treated = within `rad` m of an overflow; control = fixed 1000-2000m band.
+# The near band widens with `rad`. The far band stays at 1000-2000m, so every
+# column uses the same comparison group.
 build_comparison_for_radius <- function(rad) {
   validate_comparison_config(
     list(
@@ -310,8 +310,8 @@ build_comparison_for_radius <- function(rad) {
   )
 }
 
-# `panels` holds the main table, whose headline column is the MSOA model of the
-# radius equal to the main near band.
+# The largest radius is the near band of the main table, so its MSOA model is
+# taken from `panels` rather than estimated again.
 run_radius_robustness <- function(
     articles, sales, rentals, sales_lookup, rental_lookup, panels) {
   cat("\nBuilding cross-radius robustness summary (extensive margin)...\n")

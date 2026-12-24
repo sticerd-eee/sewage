@@ -45,7 +45,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 source(
@@ -79,6 +78,7 @@ CONFIG <- list(
   lags = c(0L, 1L, 2L, 4L),
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
@@ -131,6 +131,8 @@ load_articles <- function() {
 # 3. Estimation
 # ==============================================================================
 
+# Both markets use the headline column of the main tables: property controls,
+# MSOA effects, and year effects.
 estimate_sales_model <- function(dat) {
   fixest::feols(
     log_price ~ spill_count_weekly_avg + log_cumulative_articles +

@@ -49,11 +49,14 @@ shifted_post_indicator <- function(qtr_id, peak_qtr_id, lag) {
 
 #' Join cumulative article measures at a lagged quarter
 #'
+#' The article series already stops at the end of the quarter before `qtr_id`,
+#' so lag `L` uses coverage through the end of quarter `qtr_id - L - 1`.
+#'
 #' @param sample Data frame containing transaction `qtr_id`.
 #' @param articles Data frame containing unique quarterly `qtr_id`,
 #'   `cumulative_articles`, and `log_cumulative_articles` values.
 #' @param lag Non-negative integer lag in quarters.
-#' @param start_qtr_id Integer first quarter with article-measure support.
+#' @param start_qtr_id Integer first article quarter to retain.
 #' @return Input sample restricted to supported lagged quarters and joined to
 #'   the lagged cumulative article measures, with `lagged_qtr_id` retained.
 join_lagged_cumulative_articles <- function(
@@ -169,6 +172,9 @@ load_intensive_transactions <- function(
 
 #' Build the sales sample within one radius for the intensive-margin sweeps
 #'
+#' Keeps transactions with an overflow inside the radius and known exposure.
+#' Exposure is NA when any nearby Site Group has unknown spill evidence.
+#'
 #' @param radius Integer search radius in metres.
 #' @param sales Sales transactions from `load_intensive_transactions()`.
 #' @param cross_section_path Character path to the prior-exposure cross-section.
@@ -223,6 +229,8 @@ prepare_intensive_sales_base <- function(
 }
 
 #' Build the rental sample within one radius for the intensive-margin sweeps
+#'
+#' Applies the same exposure rules as `prepare_intensive_sales_base()`.
 #'
 #' @param radius Integer search radius in metres.
 #' @param rentals Rental transactions from `load_intensive_transactions()`.
@@ -499,6 +507,7 @@ build_extensive_lag_results <- function(
         margin = "extensive",
         market = market,
         measure = measure,
+        # Outer edge of the near band.
         radius = 1000L,
         lag = lag
       )

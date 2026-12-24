@@ -96,7 +96,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   label_suffix <- gsub("_", "-", file_suffix)
 
   # ============================================================================
-  # Panel A: Sales
+  # Sales Sample
   # ============================================================================
 
   # Upstream/downstream pairs within the distance limits
@@ -111,8 +111,10 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   dat_sales_pairs <- dat_cs_sales |>
     inner_join(upstream_downstream_sales, by = c("house_id", "site_id"))
 
-  # Nearest site on each side; a site at 0m counts on both sides, and sites
-  # tied for nearest are summed
+  # Nearest overflow in each direction along the river. Ties on river distance
+  # go to the smaller straight-line distance, and any that remain are summed. An
+  # overflow at 0m counts in both directions, and properties nearest to one are
+  # dropped below.
   nearest_up_sales <- dat_sales_pairs |>
     filter(direction == 1 | dist_river_m == 0) |>
     group_by(house_id) |>
@@ -136,8 +138,8 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     )
 
   # Prepare Sales Data ---------------------------------------------------------
-  # Properties with a site on each side, dropping those whose nearest site is at
-  # 0m or has missing spill data
+  # Properties with an overflow in each direction, dropping those where either
+  # nearest overflow is at 0m or has missing spill data
   dat_pair_sales <- nearest_up_sales |>
     inner_join(nearest_down_sales, by = "house_id") |>
     filter(
@@ -169,7 +171,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 
 
   # ============================================================================
-  # Panel B: Rentals
+  # Rental Sample
   # ============================================================================
 
   # Upstream/downstream pairs within the distance limits
@@ -184,8 +186,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   dat_rental_pairs <- dat_cs_rentals |>
     inner_join(upstream_downstream_rentals, by = c("rental_id", "site_id"))
 
-  # Nearest site on each side; a site at 0m counts on both sides, and sites
-  # tied for nearest are summed
+  # Nearest overflow in each direction, by the same rules as for sales
   nearest_up_rentals <- dat_rental_pairs |>
     filter(direction == 1 | dist_river_m == 0) |>
     group_by(rental_id) |>
@@ -209,8 +210,8 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     )
 
   # Prepare Rental Data --------------------------------------------------------
-  # Properties with a site on each side, dropping those whose nearest site is at
-  # 0m or has missing spill data
+  # Properties with an overflow in each direction, dropping those where either
+  # nearest overflow is at 0m or has missing spill data
   dat_pair_rentals <- nearest_up_rentals |>
     inner_join(nearest_down_rentals, by = "rental_id") |>
     filter(
@@ -271,7 +272,6 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   # ============================================================================
   cat("Exporting spill count tables...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "count_up" = "\\quad Nearest upstream site",
@@ -293,12 +293,10 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     heading_row <- if (layout == "district_year") 1 else 3
     attr(add_rows, "position") <- c(heading_row, heading_row + 4 + seq_len(nrow(add_rows) - 1))
 
-    # Notes
     custom_notes <- paste0(
       "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Spills are summed over overflows tied for nearest. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--", n_columns, ") or log weekly asking rent for rentals (columns ", n_columns + 1, "--", 2 * n_columns, "). Spill exposure is the average number of spill events per week (12/24 count) recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", if (layout != "district_year") paste0(spec_trend_note(), " "), spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
 
-    # Export table
     write_regression_table(
       panels,
       coef_map = coef_labels,
@@ -339,24 +337,20 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     paste0("\\num{", fmt_table(p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "count_up-count_down=0" = "Upstream $-$ downstream"
   )
 
-  # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list(
     "$p$-value, upstream $=$ downstream" = p_cells,
     "River distance to each site" = "Yes"
   ))
   attr(add_rows, "position") <- "coef_end"
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at the nearest upstream and at the nearest downstream overflow have equal effects on property values, for each specification of the corresponding coefficient table (river ", RIVER_DIST, "m), with the same sample, controls, and fixed effects. Spill exposure is the average number of spill events per week (12/24 count) recorded at each overflow ", window$exposure, ". Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -380,7 +374,6 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
   # ============================================================================
   cat("Exporting spill hours table...\n")
 
-  # Coefficient labels
   coef_labels <- c(
     "(Intercept)" = "Constant",
     "hrs_up" = "\\quad Nearest upstream site",
@@ -389,18 +382,16 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 
   panels <- panels_hrs
 
-  # Add rows for fixed effects and controls
+  # Heading above the exposure terms, footer rows below them
   add_rows <- footer_rows(
     list("Spill hours per week (avg.)" = "", "River distance to each site" = "Yes")
   )
   attr(add_rows, "position") <- c(3, 7 + seq_len(nrow(add_rows) - 1))
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values, in England, ", window$sample, ". Each property is matched to its nearest upstream and its nearest downstream overflow, both the closest of their direction measured along the river, and the sample is restricted to properties that have at least one overflow in each direction. Spills are summed over overflows tied for nearest. Properties and spill sites are within ", LATERAL_DIST, "m (lateral) of a river, within ", RIVER_DIST, "m of each other along the river, and within ", RAD, "m Euclidean. Properties whose nearest upstream or nearest downstream overflow is snapped to the same point on the river or has no spill record are dropped. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is the average total spill hours per week recorded at an overflow within ", RIVER_DIST, "m along the river ", window$exposure, ". The two overflows enter as separate regressors, so no restriction is imposed linking their coefficients. Every specification in this table also controls for the along-river distance from the property to each of the two retained sites, in metres; those two coefficients are not reported. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -440,24 +431,20 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     paste0("\\num{", fmt_table(p_values), "}")
   )
 
-  # Coefficient labels
   coef_labels <- c(
     "hrs_up-hrs_down=0" = "Upstream $-$ downstream"
   )
 
-  # Add rows for p-values, fixed effects, and controls
   add_rows <- footer_rows(list(
     "$p$-value, upstream $=$ downstream" = p_cells,
     "River distance to each site" = "Yes"
   ))
   attr(add_rows, "position") <- "coef_end"
 
-  # Notes
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table tests whether spills at the nearest upstream and at the nearest downstream overflow have equal effects on property values, for each specification of the corresponding coefficient table (river ", RIVER_DIST, "m), with the same sample, controls, and fixed effects. Spill exposure is the average total spill hours per week recorded at each overflow ", window$exposure, ". Upstream $-$ downstream is the difference between the two spill coefficients, both estimated in the same regression; its standard error uses the full variance matrix, including the covariance between the two coefficients. The $p$-value is from a two-sided t-test that the two coefficients are equal. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
-  # Export table
   write_regression_table(
     panels,
     coef_map = coef_labels,
@@ -481,7 +468,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
 # 5. Run for All River Distances and Exposure Windows
 # ==============================================================================
 for (window in WINDOWS) {
-  # Cross-section data with spill metrics, at the Euclidean radius
+  # Property-overflow pairs within the radius, with exposure over the window
   dat_cs_sales <- arrow::open_dataset(
     here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
   ) |>

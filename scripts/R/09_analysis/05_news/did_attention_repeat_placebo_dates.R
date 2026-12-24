@@ -3,8 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
-#          (0-1000m vs 1000-2000m) shifts at placebo dates before public
-#          attention.
+#          shifts at placebo dates that precede the rise in public attention.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -38,8 +37,9 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   output_path = here::here("output", "tables", "placebo_dates.tex"),
   placebo_years = 2016:2018,
+  # The windows end before the first attention event, in 2021 Q1.
   end_year = 2020L,
-  # Table columns in order.
+  # Column blocks in table order, each with one column per placebo year.
   samples = list(
     sales_recent = list(sample = "sales_recent", start_year = 2014L,
                         label = "Sales, 2014--2020"),
@@ -64,6 +64,8 @@ cut_sample <- function(data, start_year) {
   data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))]
 }
 
+# The property effects absorb the Near main effect, and the MSOA x year effects
+# absorb the placebo main effect, so only the interaction is estimated.
 fit_placebo <- function(data, placebo_year) {
   data[, placebo := as.integer(year >= placebo_year)]
   # Near observations must fall on both sides of the placebo date.

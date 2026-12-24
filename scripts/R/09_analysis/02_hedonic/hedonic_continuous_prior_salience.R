@@ -127,6 +127,8 @@ estimate_groups <- function(data, market) {
   counts <- audit_salience_groups(data, market)
   masks <- salience_group_masks(data)
   models <- lapply(CONFIG$groups, function(group) {
+    # Greater London is excluded because the coast distance follows the tidal
+    # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))
@@ -145,7 +147,7 @@ estimate_groups <- function(data, market) {
 
 
 # ==============================================================================
-# 4. Table and Model Export
+# 4. Table Export
 # ==============================================================================
 
 export_table <- function(result) {

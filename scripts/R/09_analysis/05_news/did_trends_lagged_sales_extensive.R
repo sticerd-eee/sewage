@@ -48,7 +48,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 source(
@@ -80,6 +79,7 @@ source(
 CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   base_year = 2021L,
   lags = c(0L, 1L, 2L, 4L),
@@ -120,6 +120,8 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
+# Headline column of the main near-far table. The common linear trend stays
+# beside the year effects, which do not absorb a slope that moves by quarter.
 estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
   controls <- switch(
     market,
@@ -138,8 +140,9 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
       )
 
     post_start <- peak_qtr_id + lag
-    # A cut in a first quarter makes Post constant within a year, so its main
-    # effect is absorbed by the time effects and not written.
+    # When Post starts in the first quarter of a year, it is constant within
+    # each year. The year effects absorb its main effect, so the formula omits
+    # it.
     post_term <- if ((post_start - 1L) %% 4L == 0L) "" else "post + "
     model_formula <- stats::as.formula(paste0(
       "log_price ~ near_bin + ", post_term, "near_bin:post + near_bin:trend + trend + ", controls,

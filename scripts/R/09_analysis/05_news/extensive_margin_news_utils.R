@@ -93,7 +93,7 @@ ensure_output_dir <- function(output_path) {
   invisible(output_path)
 }
 
-#' Load cumulative LexisNexis article counts
+#' Load monthly LexisNexis article counts cumulated from `start_month_id`
 #'
 #' @param path Character path to the monthly article parquet.
 #' @param start_month_id Integer first month to retain.
@@ -155,14 +155,14 @@ date_year_quarter <- function(date) {
 #' Trailing counts use the whole series regardless of `origin`. Zero trailing
 #' counts give `-Inf` logs.
 #'
-#' @param articles Monthly article counts with `year`, `month` and
+#' @param articles Monthly article counts with `year`, `month`, and
 #'   `article_count`.
 #' @param origin First month of the cumulative count.
 #' @param end Last month of the series.
 #' @param windows Integer trailing window lengths in quarters.
 #' @return Tibble keyed by transaction `year_quarter` and `qtr_id` (2021 Q1 =
 #'   1) with `cumulative_articles`, `log_cumulative_articles`,
-#'   `articles_<k>q` and `log_articles_<k>q`.
+#'   `articles_<k>q`, and `log_articles_<k>q`.
 build_quarterly_article_series <- function(
   articles,
   origin,
@@ -204,6 +204,8 @@ build_quarterly_article_series <- function(
 
   cumulative_all <- cumsum(quarterly$articles)
   out <- tibble::tibble(
+    # Dated one quarter later, so a transaction carries coverage through the end
+    # of the quarter before its own.
     year_quarter = quarterly$year_quarter + 1L,
     qtr_id = year_quarter - year_quarter_index(2021L, 1L) + 1L,
     cumulative_articles = dplyr::if_else(
@@ -329,6 +331,9 @@ load_rental_transactions <- function(path) {
 }
 
 #' Restrict properties to the configured near and far bands
+#'
+#' The near band includes both edges and the far band excludes its inner edge,
+#' so a property on a shared edge is near only.
 #'
 #' @param transactions Tibble of property transactions.
 #' @param lookup Tibble returned by `load_nearest_distance_lookup()`.

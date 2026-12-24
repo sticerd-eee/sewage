@@ -3,6 +3,10 @@
 # Project: Sewage
 ############################################################
 
+# Expects spill_aggregation_utils.R, site_group_utils.R, and
+# dataset_publication_utils.R to be sourced first. Tags such as (R13) refer to
+# docs/plans/2026-08-17-002-refactor-layered-exposure-builders-plan.md.
+
 prior_exposure_schema_signature <- function(schema) {
   stats::setNames(
     vapply(schema$fields, function(field) field$type$ToString(), character(1)),
@@ -245,6 +249,7 @@ prior_exposure_normalize_transactions <- function(
     transaction_endpoint = endpoint,
     n_days_in_window = n_days
   )
+  # Averages over fewer than 30 complete days are unstable.
   normalized <- normalized[n_days_in_window >= 30L]
   if (nrow(normalized) == 0L) {
     stop(
@@ -255,6 +260,8 @@ prior_exposure_normalize_transactions <- function(
       call. = FALSE
     )
   }
+  # The window excludes its endpoint, so a transaction at midnight on 1 January
+  # has the previous year as its cutoff.
   normalized[, cutoff_year := as.integer(format(
     transaction_endpoint - 1, "%Y", tz = "UTC"
   ))]
@@ -449,9 +456,8 @@ prior_exposure_join_events <- function(transaction_ids, data) {
     return(list(events_dt = NULL, lookup_chunk = public_lookup, internal_lookup = lookup_chunk))
   }
 
-  # Keep the historical event-join shape separate from the evidence attachment.
-  # data.table's grouped floating reducer is sensitive to the joined table's
-  # otherwise-unused columns, so project the exact established public shape.
+  # Keep only the pair and transaction fields that the event join carries, under
+  # their public names.
   event_sources <- data.table::copy(attached)
   event_metadata_fields <- intersect(
     c(
@@ -560,15 +566,17 @@ prior_exposure_reduce_radius <- function(site_metrics, transaction_ids, radii) {
   if (!"site_unknown_evidence" %in% names(site_metrics)) {
     site_metrics[, site_unknown_evidence := FALSE]
   }
-  # Preserve the historical accumulation order exactly: collapse distance ties,
-  # sort by distance, then take cumulative sums for rolling radius thresholds.
-  # Summing an expanded transaction/radius table changes low-order floating-point
-  # bits in production even though the mathematical result is equivalent.
+  # Collapse distance ties, sort by distance, and take cumulative sums, so a
+  # rolling join reads off the total at each radius. Summing an expanded
+  # transaction-by-radius table instead would change low-order floating-point
+  # bits.
   data.table::setorder(site_metrics, transaction_id, distance_m, site_id)
   site_agg <- site_metrics[, .(
     spill_hrs = prior_exposure_stable_sum(spill_hrs),
     spill_count = prior_exposure_stable_sum(spill_count),
     n_spill_sites = .N,
+    # data.table gives a grouping variable length one within its group, so
+    # sum(distance_m) would count tied Site Groups once.
     distance_sum = distance_m[1L] * .N,
     missing_sites = prior_exposure_stable_sum(site_missing),
     site_unknown_evidence = any(site_unknown_evidence),
@@ -627,7 +635,7 @@ prior_exposure_reduce_radius <- function(site_metrics, transaction_ids, radii) {
     )
   )]
   # No masking here: the cumulative measures stay as measured, and the
-  # derivation layer decides what has_missing_site hides (R16).
+  # derivation layer masks them where has_unknown_evidence is TRUE.
   metrics <- metrics[, .(
     transaction_id, radius, spill_hrs, n_spill_sites, spill_count,
     mean_distance, min_distance, has_missing_site, has_unknown_evidence,
@@ -1158,6 +1166,9 @@ publish_prior_exposure_measurement <- function(
     remove_path = remove_path
   )
 }
+
+# Publication layer
+############################################################
 
 prior_exposure_validate_and_cast_public <- function(data, expected_schema) {
   was_tibble <- inherits(data, "tbl_df")

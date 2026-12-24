@@ -2,9 +2,9 @@
 # Repeat-Property Attention DiD with Own-District and Elsewhere Coverage
 # ==============================================================================
 #
-# Purpose: Estimate how the repeat-property near-far price gap (0-1000m vs
-#          1000-2000m) varies with cumulative LexisNexis sewage-pollution
-#          coverage in a property's own district versus elsewhere.
+# Purpose: Estimate how the near-far price gap of repeat-observed properties
+#          varies with cumulative news coverage of sewage pollution in a
+#          property's own district versus elsewhere.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-08
@@ -52,8 +52,10 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# Map each English 2011 LSOA ("E01") to the May 2025 district holding most of
-# its postcodes, keyed by LSOA name to match the repeat-property panels.
+# Map each English 2011 LSOA ("E01") to the May 2025 district holding the
+# largest number of its postcodes, keyed by LSOA name to match the
+# repeat-property panels. Ties go to the district that appears first in the
+# postcode file.
 lsoa_districts <- function() {
   lsoa_names <- data.table::fread(CONFIG$lsoa_names, encoding = "UTF-8",
                                   col.names = c("lsoa11cd", "lsoa"))
@@ -83,8 +85,7 @@ load_exposure <- function() {
   )]
 }
 
-# Attach each property's district and prior-quarter stocks to the pre-pruned
-# repeat-property sample (0-1000m vs 1000-2000m), and verify complete joins.
+# Attach each property's district and its prior-quarter article stocks.
 prepare_market_data <- function(dat, districts, exposure) {
   dat[districts, on = "lsoa", LAD25CD := i.LAD25CD]
   dat[
@@ -116,7 +117,7 @@ estimate_market <- function(market, dat, districts, exposure) {
     vcov = spatial_vcov(),
     mem.clean = TRUE
   )
-  # Pre-pruned sample should drop no rows; verify FE solver convergence.
+  # The sample is already pruned, so the fit must keep every row.
   stopifnot(
     stats::nobs(model) == nrow(dat),
     all(model$iterations < model$fixef.iter)
@@ -154,7 +155,7 @@ coefficient_rows <- function(label, coefficients) {
 # Write a bare booktabs/siunitx tabular fragment with columns in CONFIG$samples
 # order (sales, then rentals).
 write_table <- function(results) {
-  # One row per market column; also supplies column-level sample metadata.
+  # One row per market, which also supplies the years, observations, and fit.
   own <- results[term == "near_bin:own"]
   yes <- rep("Yes", nrow(own))
 

@@ -46,7 +46,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
 source(
@@ -78,6 +77,7 @@ source(
 CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
@@ -118,6 +118,8 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
+# Headline column of the main near-far table. The common linear trend stays
+# beside the year effects, which do not absorb a slope that moves by quarter.
 estimate_preferred_model <- function(data, market) {
   controls <- switch(
     market,
