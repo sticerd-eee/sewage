@@ -10,12 +10,6 @@
 # Date: 2026-09-24
 #
 # Inputs:
-#   - data/processed/house_price_long_run.parquet
-#   - data/processed/zoopla/zoopla_rentals_long_run.parquet
-#   - data/processed/repeated_transactions/repeated_sales.parquet
-#   - data/processed/repeated_transactions/repeated_rentals.parquet
-#   - data/processed/site_nearest_long_run.parquet
-#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
 #
 # Outputs:
@@ -35,7 +29,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 source(here::here("scripts", "R", "09_analysis", "05_news",
                   "extensive_margin_news_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "05_news",
-                  "long_run_repeat_panel_utils.R"), local = TRUE)
+                  "attention_repeat_sample_utils.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -49,16 +43,7 @@ CONFIG <- list(
     "Effect of Overflow Proximity on Repeat-Property Values: Long-Run Public Attention ",
     "(0-1000m vs 1000-2000m)"
   ),
-  comparison = list(
-    comparison_id = "1000_vs_1000_2000", comparison_label = "0-1000m vs 1000-2000m",
-    near_min = 0L, near_max = 1000L, far_min = 1000L, far_max = 2000L
-  ),
-  lookup = here::here("data", "processed", "site_nearest_long_run.parquet"),
-  articles = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
-  # The attention calendar runs from the first month of the stored article
-  # series, so the log stock is defined and smooth over both market windows.
-  calendar_start = as.Date("1989-03-01"),
-  calendar_end = as.Date("2024-12-01"),
+  comparison = attention_repeat_panel_env$CONFIG$comparison,
   # Attention measures in table order; each enters its own regression.
   attention = c("log_cumulative_articles", "post_march_2021", "post_august_2022"),
   # Column-header labels for the measures; braces let the label break over two lines.
@@ -67,94 +52,13 @@ CONFIG <- list(
     post_march_2021 = "{Post \\\\ Mar. 2021}",
     post_august_2022 = "{Post \\\\ Aug. 2022}"
   ),
-  event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01"),
+  event_months = attention_repeat_panel_env$CONFIG$event_months,
   fixed_effects = "repeat_id + year"
 )
 
-MARKETS <- list(
-  sales = list(
-    id = "house_id", date = "date_of_transfer", date_type = "timestamp_utc",
-    price = "price", start = as.Date("1995-01-01"), end = as.Date("2024-12-31"),
-    change_cols = "property_type",
-    history = here::here("data", "processed", "house_price_long_run.parquet"),
-    mapping = here::here("data", "processed", "repeated_transactions", "repeated_sales.parquet")
-  ),
-  rentals = list(
-    id = "rental_id", date = "rented_est", date_type = "date",
-    price = "listing_price", start = as.Date("2014-01-01"), end = as.Date("2023-12-31"),
-    change_cols = c("property_type", "bedrooms", "bathrooms"),
-    history = here::here("data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"),
-    mapping = here::here("data", "processed", "repeated_transactions", "repeated_rentals.parquet")
-  )
-)
-
 
 # ==============================================================================
-# 2. Data Preparation
-# ==============================================================================
-
-# Quarterly attention calendar: the stored series holds only months with at
-# least one article, so absent months are zero before the cumulative sum.
-load_attention <- function() {
-  monthly <- as.data.frame(arrow::read_parquet(
-    CONFIG$articles, col_select = c("year", "month", "article_count")
-  ))
-  key <- sprintf("%04d-%02d", as.integer(monthly$year), as.integer(monthly$month))
-  if (anyDuplicated(key) > 0L || anyNA(monthly$article_count)) {
-    stop("Article series has duplicate year-month keys or missing counts.", call. = FALSE)
-  }
-  if (min(key) != format(CONFIG$calendar_start, "%Y-%m")) {
-    stop("Article series starts at ", min(key), ", not at the calendar start.", call. = FALSE)
-  }
-  if (max(key) < format(CONFIG$calendar_end, "%Y-%m")) {
-    stop("Article series ends at ", max(key), ", before the calendar end.", call. = FALSE)
-  }
-  calendar <- data.table::as.data.table(as.data.frame(build_quarterly_article_series(
-    monthly, origin = CONFIG$calendar_start, end = CONFIG$calendar_end
-  )))[, .(year_quarter, log_cumulative_articles)]
-  for (measure in names(CONFIG$event_months)) {
-    event_quarter <- date_year_quarter(as.Date(CONFIG$event_months[[measure]]))
-    calendar[, (measure) := as.integer(year_quarter >= event_quarter)]
-  }
-  calendar
-}
-
-# Nearest-site lookup at unique-coordinate grain, with distance_m renamed to
-# min_distance for build_extensive_margin_sample().
-load_long_run_lookup <- function(path) {
-  lookup <- as.data.frame(arrow::read_parquet(
-    path, col_select = c("easting", "northing", "distance_m")
-  ))
-  data.table::setDT(lookup)
-  data.table::setnames(lookup, "distance_m", "min_distance")
-  if (anyDuplicated(lookup, by = c("easting", "northing")) > 0L ||
-      any(!is.finite(lookup$min_distance))) {
-    stop("Nearest-site lookup is not unique on coordinates or has non-finite distances.",
-         call. = FALSE)
-  }
-  lookup
-}
-
-# Repeat panel for one market with the year-quarter index, calendar year and
-# quarter, the common trend in years since 2021 Q1, and the three attention
-# measures attached.
-prepare_analysis_data <- function(market, attention, lookup, comparison) {
-  dt <- build_long_run_repeat_panel(MARKETS[[market]], lookup, comparison)
-  dt[, `:=`(
-    year = data.table::year(date), quarter = data.table::quarter(date),
-    year_quarter = date_year_quarter(date)
-  )]
-  dt[, trend := (year_quarter - year_quarter_index(2021L, 1L)) / 4]
-  dt <- attention[dt, on = "year_quarter"]
-  if (anyNA(dt$log_cumulative_articles)) {
-    stop(market, ": observations outside the attention calendar.", call. = FALSE)
-  }
-  dt
-}
-
-
-# ==============================================================================
-# 3. Estimation
+# 2. Estimation
 # ==============================================================================
 
 # One regression per attention measure. The property fixed effects absorb the Near
@@ -182,7 +86,7 @@ estimate_market <- function(market, data) {
 
 
 # ==============================================================================
-# 4. Table Export
+# 3. Table Export
 # ==============================================================================
 
 # Wrap the numeric body cells in \num{}, as modelsummary does when it writes
@@ -289,16 +193,13 @@ export_table <- function(models, comparison) {
 
 
 # ==============================================================================
-# 5. Execution
+# 4. Execution
 # ==============================================================================
 
 main <- function() {
   comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
-  # Sourced here because the sample utilities source this script themselves.
-  source(here::here("scripts", "R", "09_analysis", "05_news",
-                    "attention_repeat_sample_utils.R"), local = TRUE)
   samples <- build_attention_repeat_samples(c("sales_recent", "rentals"))
-  models <- Map(estimate_market, names(MARKETS), samples)
+  models <- Map(estimate_market, names(attention_repeat_panel_env$MARKETS), samples)
   print(fixest::etable(c(models$sales, models$rentals), digits = 4))
   export_table(models, comparison)
 }

@@ -9,7 +9,12 @@
 # Date: 2026-12-01
 #
 # Inputs:
-#   - scripts/R/09_analysis/05_news/did_attention_repeat_extensive.R
+#   - data/processed/house_price_long_run.parquet
+#   - data/processed/zoopla/zoopla_rentals_long_run.parquet
+#   - data/processed/repeated_transactions/repeated_sales.parquet
+#   - data/processed/repeated_transactions/repeated_rentals.parquet
+#   - data/processed/site_nearest_long_run.parquet
+#   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # ==============================================================================
 
@@ -21,15 +26,110 @@ ATTENTION_REPEAT_SAMPLES <- c(sales_full = "sales", sales_recent = "sales", rent
 ATTENTION_REPEAT_SALES_TYPES <- c("D", "F", "S", "T")
 ATTENTION_REPEAT_RECENT_START <- 2014L
 
-# Sourced into its own environment so its CONFIG does not mask the caller's.
-attention_repeat_panel_env <- local({
-  env <- new.env(parent = globalenv())
-  sys.source(
-    here::here("scripts", "R", "09_analysis", "05_news", "did_attention_repeat_extensive.R"),
-    envir = env, keep.source = FALSE
+
+# ==============================================================================
+# 1. Panel Settings and Loaders
+# ==============================================================================
+
+# Held in their own environment so its CONFIG does not mask the caller's.
+attention_repeat_panel_env <- new.env(parent = globalenv())
+local({
+  source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+  source(here::here("scripts", "R", "09_analysis", "05_news",
+                    "extensive_margin_news_utils.R"), local = TRUE)
+  source(here::here("scripts", "R", "09_analysis", "05_news",
+                    "long_run_repeat_panel_utils.R"), local = TRUE)
+
+  CONFIG <- list(
+    comparison = list(
+      comparison_id = "1000_vs_1000_2000", comparison_label = "0-1000m vs 1000-2000m",
+      near_min = 0L, near_max = 1000L, far_min = 1000L, far_max = 2000L
+    ),
+    lookup = here::here("data", "processed", "site_nearest_long_run.parquet"),
+    articles = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+    # The attention calendar runs from the first month of the stored article
+    # series, so the log stock is defined and smooth over both market windows.
+    calendar_start = as.Date("1989-03-01"),
+    calendar_end = as.Date("2024-12-01"),
+    event_months = c(post_march_2021 = "2021-03-01", post_august_2022 = "2022-08-01")
   )
-  env
-})
+
+  MARKETS <- list(
+    sales = list(
+      id = "house_id", date = "date_of_transfer", date_type = "timestamp_utc",
+      price = "price", start = as.Date("1995-01-01"), end = as.Date("2024-12-31"),
+      change_cols = "property_type",
+      history = here::here("data", "processed", "house_price_long_run.parquet"),
+      mapping = here::here("data", "processed", "repeated_transactions", "repeated_sales.parquet")
+    ),
+    rentals = list(
+      id = "rental_id", date = "rented_est", date_type = "date",
+      price = "listing_price", start = as.Date("2014-01-01"), end = as.Date("2023-12-31"),
+      change_cols = c("property_type", "bedrooms", "bathrooms"),
+      history = here::here("data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"),
+      mapping = here::here("data", "processed", "repeated_transactions", "repeated_rentals.parquet")
+    )
+  )
+
+  # Quarterly attention calendar: the stored series holds only months with at
+  # least one article, so absent months are zero before the cumulative sum.
+  load_attention <- function() {
+    monthly <- as.data.frame(arrow::read_parquet(
+      CONFIG$articles, col_select = c("year", "month", "article_count")
+    ))
+    key <- sprintf("%04d-%02d", as.integer(monthly$year), as.integer(monthly$month))
+    if (anyDuplicated(key) > 0L || anyNA(monthly$article_count)) {
+      stop("Article series has duplicate year-month keys or missing counts.", call. = FALSE)
+    }
+    if (min(key) != format(CONFIG$calendar_start, "%Y-%m")) {
+      stop("Article series starts at ", min(key), ", not at the calendar start.", call. = FALSE)
+    }
+    if (max(key) < format(CONFIG$calendar_end, "%Y-%m")) {
+      stop("Article series ends at ", max(key), ", before the calendar end.", call. = FALSE)
+    }
+    calendar <- data.table::as.data.table(as.data.frame(build_quarterly_article_series(
+      monthly, origin = CONFIG$calendar_start, end = CONFIG$calendar_end
+    )))[, .(year_quarter, log_cumulative_articles)]
+    for (measure in names(CONFIG$event_months)) {
+      event_quarter <- date_year_quarter(as.Date(CONFIG$event_months[[measure]]))
+      calendar[, (measure) := as.integer(year_quarter >= event_quarter)]
+    }
+    calendar
+  }
+
+  # Nearest-site lookup at unique-coordinate grain, with distance_m renamed to
+  # min_distance for build_extensive_margin_sample().
+  load_long_run_lookup <- function(path) {
+    lookup <- as.data.frame(arrow::read_parquet(
+      path, col_select = c("easting", "northing", "distance_m")
+    ))
+    data.table::setDT(lookup)
+    data.table::setnames(lookup, "distance_m", "min_distance")
+    if (anyDuplicated(lookup, by = c("easting", "northing")) > 0L ||
+        any(!is.finite(lookup$min_distance))) {
+      stop("Nearest-site lookup is not unique on coordinates or has non-finite distances.",
+           call. = FALSE)
+    }
+    lookup
+  }
+
+  # Repeat panel for one market with the year-quarter index, calendar year and
+  # quarter, the common trend in years since 2021 Q1, and the three attention
+  # measures attached.
+  prepare_analysis_data <- function(market, attention, lookup, comparison) {
+    dt <- build_long_run_repeat_panel(MARKETS[[market]], lookup, comparison)
+    dt[, `:=`(
+      year = data.table::year(date), quarter = data.table::quarter(date),
+      year_quarter = date_year_quarter(date)
+    )]
+    dt[, trend := (year_quarter - year_quarter_index(2021L, 1L)) / 4]
+    dt <- attention[dt, on = "year_quarter"]
+    if (anyNA(dt$log_cumulative_articles)) {
+      stop(market, ": observations outside the attention calendar.", call. = FALSE)
+    }
+    dt
+  }
+}, envir = attention_repeat_panel_env)
 
 # The pruning set nests the other two and only fixes each sample's rows, so it
 # keeps year-quarter effects whatever the time-effect setting.
@@ -47,7 +147,7 @@ ATTENTION_REPEAT_FIXED_EFFECTS <- local({
 
 
 # ==============================================================================
-# 1. Long-Run Repeat Panels
+# 2. Long-Run Repeat Panels
 # ==============================================================================
 
 # Repeat panel of one market with type_fixed, which is constant within a rental
@@ -84,7 +184,7 @@ load_attention_repeat_panel <- function(
 
 
 # ==============================================================================
-# 2. Fixed-Effect Pruning
+# 3. Fixed-Effect Pruning
 # ==============================================================================
 
 # Rows kept by the pruning fit. Fits with nested fixed effects keep them all.
@@ -105,7 +205,7 @@ build_recent_sales_sample <- function(panel) {
 
 
 # ==============================================================================
-# 3. Sample Assembly
+# 4. Sample Assembly
 # ==============================================================================
 
 check_attention_repeat_sample <- function(data, sample) {
