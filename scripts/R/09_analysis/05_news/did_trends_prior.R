@@ -6,7 +6,7 @@
 #          house prices and rents changes after public attention peaks.
 #
 # Author: Jacopo Olivieri
-# Date: 2025-01-08
+# Date: 2026-01-08
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
