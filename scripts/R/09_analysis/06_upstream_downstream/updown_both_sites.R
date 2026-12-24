@@ -309,8 +309,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
       notes = custom_notes,
       path = file.path(output_dir, paste0("ud_both_dir_count_dist_river_", file_suffix, count_table$file_suffix, ".tex")),
       add_rows = add_rows,
-      hspan = "even",
-      rowsep = "0.1pt"
+      hspan = "even"
     )
   }
 
@@ -364,8 +363,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     path = file.path(output_dir, paste0("ud_both_dir_count_dist_river_", file_suffix, "_ttest.tex")),
     add_rows = add_rows,
     gof_map = gof_map_ttest,
-    hspan = "even",
-    rowsep = "0.1pt"
+    hspan = "even"
   )
 
 
@@ -404,8 +402,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     notes = custom_notes,
     path = file.path(output_dir, paste0("ud_both_dir_hrs_dist_river_", file_suffix, ".tex")),
     add_rows = add_rows,
-    hspan = "even",
-    rowsep = "0.1pt"
+    hspan = "even"
   )
 
 
@@ -458,8 +455,7 @@ run_for_river_dist <- function(RIVER_DIST, window, dat_cs_sales, dat_cs_rentals)
     path = file.path(output_dir, paste0("ud_both_dir_hrs_dist_river_", file_suffix, "_ttest.tex")),
     add_rows = add_rows,
     gof_map = gof_map_ttest,
-    hspan = "even",
-    rowsep = "0.1pt"
+    hspan = "even"
   )
 }
 
