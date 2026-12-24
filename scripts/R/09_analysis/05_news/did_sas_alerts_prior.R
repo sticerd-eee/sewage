@@ -8,7 +8,6 @@
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-02
-# Date Modified: 2026-12-24
 #
 # Inputs:
 #   - data/processed/sas/sas_national_monthly.parquet
@@ -16,12 +15,11 @@
 #   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
-#   - scripts/R/09_analysis/05_news/windowed_article_effect_size_utils.R
-#   - scripts/R/09_analysis/05_news/sas_spec_utils.R
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_prior_<RAD>m.tex
+#   - output/tables/did_sas_alerts_prior_<RAD>m_lsoa.tex
+#   - output/tables/did_sas_alerts_prior_<RAD>m_district_year.tex
 #   - output/tables/did_sas_alerts_prior_radius_robustness.tex
 #   - output/tables/did_sas_alerts_windowed_prior.tex
 #   - output/tables/did_sas_alerts_windowed_prior_effect_sizes.csv
@@ -85,13 +83,6 @@ WINDOW_MEASURES <- c(
   setNames(paste0("log_notif_", SAS_WINDOWS, "q"), paste0(SAS_WINDOWS, "q"))
 )
 
-# Effect sizes for the preferred column only. Replaces the MSOA and LSOA list in
-# windowed_article_effect_size_utils.R.
-windowed_article_preferred_model_specs <- list(
-  sales = list(market = "sales", fixed_effects = PREFERRED_COLUMN),
-  rentals = list(market = "rentals", fixed_effects = PREFERRED_COLUMN)
-)
-
 
 # ==============================================================================
 # 2. Setup
@@ -121,36 +112,34 @@ run_for_radius <- function(rad, transactions, attention) {
               nrow(samples$sales), nrow(samples$rentals)))
 
   cat("\nEstimating regression models...\n")
-  models <- fit_both(samples, CORE, MAIN_COLUMNS)
-  export_two_market_table(
-    models,
-    coef_map = c(
-      "spill_count_weekly_avg" = "Spills per week (avg.)",
-      "attention" = "$\\log (\\text{SAS notifications})$",
-      "spill_count_weekly_avg:attention" = "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{SAS notifications})$}"
-    ),
-    title = "Effect of Sewage Spills on Property Values: Log Cumulative SAS Alert Notifications (Prior to Transaction)",
-    label = paste0("tbl:did-sas-alerts-prior-", rad, "m"),
-    notes = paste0(
-      "The sample includes all properties within ", rad, "m of a storm overflow in England, ",
-      SAS_PERIOD, " (no 2024 rental data are available). ", OUTCOME_NOTE,
-      "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
-      "recorded across all overflows within ", rad, "m from January 2021 to the transaction ",
-      "date. Observations with incomplete annual reporting within ", rad, "m (including ",
-      "overflows that stopped reporting and left the register) are excluded. ", SAS_MEASURE_NOTE,
-      "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
-      "and tenure for sales, and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
-      "and bathrooms for rentals. "
-    ),
-    path = out_path(paste0("prior_", rad, "m.tex"))
-  )
+  estimates <- purrr::map_dfr(names(TITLE_SUFFIXES), function(layout) {
+    models <- fit_both(samples, layout_formulas(CORE, layout))
+    export_two_market_table(
+      models, layout,
+      coef_map = c(
+        "spill_count_weekly_avg" = "Spills per week (avg.)",
+        "attention" = "$\\log (\\text{SAS notifications})$",
+        "spill_count_weekly_avg:attention" = "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{SAS notifications})$}"
+      ),
+      title = "Effect of Sewage Spills on Property Values: Log Cumulative SAS Alert Notifications (Prior to Transaction)",
+      label = paste0("tbl:did-sas-alerts-prior-", rad, "m"),
+      notes = paste0(
+        "The sample includes all properties within ", rad, "m of a storm overflow in England, ",
+        SAS_PERIOD, " (no 2024 rental data are available). ", outcome_note(layout),
+        "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
+        "recorded across all overflows within ", rad, "m from January 2021 to the transaction ",
+        "date. Observations with incomplete annual reporting within ", rad, "m (including ",
+        "overflows that stopped reporting and left the register) are excluded. ", SAS_MEASURE_NOTE,
+        "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
+        "and tenure for sales, and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
+        "and bathrooms for rentals. "
+      ),
+      path = out_path(paste0("prior_", rad, "m.tex"))
+    )
+    tidy_both(models, INTERACTION, radius = rad)
+  })
 
-  out <- list(estimates = tidy_both(models, INTERACTION, radius = rad))
-  if (rad == CONFIG$window_radius) {
-    out$samples <- samples
-    out$preferred <- purrr::map(models, PREFERRED_COLUMN)
-  }
-  out
+  list(estimates = estimates, samples = if (rad == CONFIG$window_radius) samples)
 }
 
 
@@ -158,17 +147,19 @@ run_for_radius <- function(rad, transactions, attention) {
 # 4. Trailing-Window Measures
 # ==============================================================================
 
-# Fit the preferred column with one attention measure.
+# Fit the headline column under MSOA and LSOA effects with one attention measure.
 fit_window_measure <- function(measure, samples) {
-  preferred_column <- purrr::keep(MAIN_COLUMNS, ~ .x$id == PREFERRED_COLUMN)
-  samples |>
+  models <- samples |>
     purrr::map(function(d) {
       d |>
         mutate(attention = .data[[measure]]) |>
         filter(is.finite(.data$attention))
     }) |>
-    fit_both(CORE, preferred_column) |>
-    purrr::map(PREFERRED_COLUMN)
+    fit_both(headline_formulas(CORE))
+  list(
+    sale_msoa = models$sales[[1]], sale_lsoa = models$sales[[2]],
+    rent_msoa = models$rentals[[1]], rent_lsoa = models$rentals[[2]]
+  )
 }
 
 # Print rounded zeros without a minus sign.
@@ -179,19 +170,34 @@ format_window_value <- function(x, digits) {
 }
 
 export_window_table <- function(effects, path) {
-  effects <- arrange(
-    effects, .data$market == "rentals", match(.data$measure, names(WINDOW_MEASURES))
-  )
-  stars <- significance_stars(effects$p_value)
-  window_row <- function(label, cells) paste0(paste(c(label, cells), collapse = " & "), " \\\\")
-  blank <- rep("", nrow(effects))
+  window_block <- function(fe) {
+    x <- effects |>
+      filter(.data$fixed_effects == fe) |>
+      arrange(.data$market == "rentals", match(.data$measure, names(WINDOW_MEASURES)))
+    stars <- significance_stars(x$p_value)
+    blank <- rep("", nrow(x))
+    c(
+      table_row(paste0("\\textbf{Property controls + ", toupper(fe), " FE + year FE}"), blank),
+      table_row("{Spills per week (avg.) \\\\ $\\times$ log (SAS measure)}",
+                paste0(format_window_value(x$estimate, 3L), stars)),
+      table_row("", paste0("(", format_window_value(x$std_error, 3L), ")")),
+      table_row("Implied price effect of 1-SD spills (\\%):", blank),
+      table_row("\\quad IQR increase in log measure",
+                paste0(format_window_value(x$effect_iqr_pct, 2L), stars)),
+      table_row("\\quad 1-SD increase in log measure",
+                paste0(format_window_value(x$effect_sd_pct, 2L), stars))
+    )
+  }
   notes <- paste0(
-    "Each column is a separate regression for properties within ", CONFIG$window_radius,
-    "m of an overflow. The SAS measure is the number of national SAS ",
+    "Each column of each fixed-effects block is a separate regression for properties within ",
+    CONFIG$window_radius, "m of an overflow. The SAS measure is the number of national SAS ",
     "notifications ", SAS_TIMING, " (Cumulative), or in the 1, 2, or 4 quarters before the ",
     "transaction quarter (1q, 2q, and 4q). Samples differ across columns, because quarters whose ",
     "window would reach before 2021 are dropped: transactions start in 2021 Q2 for Cumulative ",
-    "and 1q, 2021 Q3 for 2q, and 2022 Q1 for 4q. ", spatial_se_note(),
+    "and 1q, 2021 Q3 for 2q, and 2022 Q1 for 4q. The implied price effect is the interaction ",
+    "coefficient multiplied by the standard deviation of spills per week and by the ",
+    "interquartile range or standard deviation of the log measure, and it carries the stars ",
+    "of that coefficient. ", spatial_se_note(),
     " *** p<0.01, ** p<0.05, * p<0.1."
   )
 
@@ -210,23 +216,17 @@ export_window_table <- function(effects, path) {
     "hline{2}={2-9}{solid, black, 0.03em},",
     "hline{3}={1-9}{solid, black, 0.05em},",
     "hline{1}={1-9}{solid, black, 0.08em},",
-    "hline{9}={1-9}{solid, black, 0.08em},",
+    "hline{15}={1-9}{solid, black, 0.08em},",
     "cell{1}{2}={c=4}{halign=c},",
     "cell{1}{6}={c=4}{halign=c},",
     "cell{3}{1}={c=9}{halign=l},",
-    "cell{2-8}{2-9}={}{halign=c},",
+    "cell{9}{1}={c=9}{halign=l},",
+    "cell{2-14}{2-9}={}{halign=c},",
     "}",
     "& House Sales &  &  &  & House Rentals &  &  &  \\\\",
-    window_row("", effects$measure),
-    window_row(paste0("\\textbf{Property controls + ", FE_BLOCKS[[PREFERRED_COLUMN]], "}"), blank),
-    window_row("{Spills per week (avg.) \\\\ $\\times$ log (SAS measure)}",
-               paste0(format_window_value(effects$estimate, 3L), stars)),
-    window_row("", paste0("(", format_window_value(effects$std_error, 3L), ")")),
-    window_row("Implied price effect of 1-SD spills (\\%):", blank),
-    window_row("\\quad IQR increase in measure",
-               paste0(format_window_value(effects$effect_iqr_pct, 2L), stars)),
-    window_row("\\quad 1-SD increase in measure",
-               paste0(format_window_value(effects$effect_sd_pct, 2L), stars)),
+    table_row("", rep(names(WINDOW_MEASURES), 2L)),
+    window_block("msoa"),
+    window_block("lsoa"),
     "\\end{talltblr}",
     "\\end{table}"
   ), path)
@@ -263,10 +263,9 @@ main <- function() {
   )
 
   cat("\nEstimating trailing-window notification measures at ", CONFIG$window_radius, "m...\n", sep = "")
-  window_results <- results[[match(CONFIG$window_radius, CONFIG$radii)]]
-  models_by_measure <- c(
-    list(Cumulative = window_results$preferred),
-    purrr::map(WINDOW_MEASURES[-1], fit_window_measure, samples = window_results$samples)
+  models_by_measure <- purrr::map(
+    WINDOW_MEASURES, fit_window_measure,
+    samples = results[[match(CONFIG$window_radius, CONFIG$radii)]]$samples
   )
 
   # Price change (%) for a 1-SD higher spill exposure when the measure rises by
@@ -283,7 +282,7 @@ main <- function() {
   export_window_table(effects, out_path("windowed_prior.tex"))
 
   effects |>
-    transmute(market, measure, estimate = round(estimate, 4),
+    transmute(market, fixed_effects, measure, estimate = round(estimate, 4),
               std_error = round(std_error, 4), p_value = round(p_value, 3),
               n = effect_sample_n) |>
     print()

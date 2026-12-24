@@ -86,6 +86,10 @@ scripts/R/09_analysis/05_news/did_trends_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_prior_extensive.R
 scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R
+scripts/R/09_analysis/05_news/did_sas_alerts_prior.R
+scripts/R/09_analysis/05_news/did_sas_alerts_local_prior.R
+scripts/R/09_analysis/05_news/did_sas_alerts_prior_extensive.R
+scripts/R/09_analysis/05_news/did_sas_alerts_local_extensive.R
 scripts/R/09_analysis/05_news/did_trends_lagged_sales.R
 scripts/R/09_analysis/05_news/did_articles_lagged_sales.R
 scripts/R/09_analysis/05_news/did_trends_lagged_sales_extensive.R

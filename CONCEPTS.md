@@ -179,7 +179,7 @@ Exceptions: the dry-spill logit is a site-day model, not a transaction model, an
 The five columns shared by the reduced-form regression tables: no controls; property controls; property controls with MSOA effects and a Common Linear Trend; the same with Calendar Quarter effects added; and property controls with MSOA and year effects. The fifth column is the headline specification quoted in the text. Each main results table has two companions. The LSOA click-through repeats the five columns with LSOA in place of MSOA effects. The district-by-year click-through sets the headline column beside district-by-year and Calendar Quarter effects. Within-property tables drop the columns that property fixed effects absorb.
 
 ### Common Linear Trend
-One slope in transaction time shared by every property, measured in years and moving by quarter. It stands in for year effects in the third and fourth Main-Table Columns. Contrasts with the Near–Far Trend.
+One slope in transaction time shared by every property, measured in years and moving by quarter. It stands in for year effects in the third and fourth Main-Table Columns. Tables with a Near–Far Trend also keep it beside year effects in the fifth column, because year effects do not absorb a slope that moves by quarter. Contrasts with the Near–Far Trend.
 
 ## Repeat-Transactions Area
 

@@ -1,5 +1,5 @@
 # ==============================================================================
-# Validate the quarterly SAS attention measures and the FE column layout
+# Validate the quarterly SAS attention measures and the regression formulas
 # ==============================================================================
 # Run from the root with Rscript in the rv environment. Needs the parquets in
 # data/processed/sas from clean_sas_alerts.R and ssrs_site_group_link.R.
@@ -11,16 +11,8 @@ source(file.path(news_dir, "extensive_margin_news_utils.R"), local = TRUE)
 source(file.path(news_dir, "sas_local_attention_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
-# time_fe_setting() refuses year_quarter while output/ is the shared folder, so
-# the year-quarter layout is checked with the setting stubbed
-load_spec_utils <- function(time_effects = time_fe) {
-  env <- new.env()
-  env$build_quarterly_article_series <- build_quarterly_article_series
-  env$time_fe <- time_effects
-  sys.source(file.path(news_dir, "sas_spec_utils.R"), envir = env)
-  env
-}
-spec <- load_spec_utils()
+spec <- new.env()
+sys.source(file.path(news_dir, "sas_spec_utils.R"), envir = spec)
 
 sas_dir <- here::here("data", "processed", "sas")
 nat_path <- file.path(sas_dir, "sas_national_monthly.parquet")
@@ -77,18 +69,24 @@ tv <- spec$add_time_vars(tx)
 stopifnot(
   identical(tv$quarter[c(1, 3, 4, 12, 13)], c(1L, 1L, 2L, 4L, 1L)),
   identical(as.character(tv$lad[1]), "Leeds"),
-  # Same as near_trend in did_attention_cross_trend.R (peak_qtr_id = 7)
-  all(tv$t_c == (tv$qtr_id - 7L) / 4),
-  tv$t_c[tv$month_id == 20L] == 0
+  all(tv$trend == (tv$qtr_id - 1) / 4),
+  tv$trend[1] == 0
 )
 
-# 4. Column layout under each time FE setting ----------------------------------
-fe_strings <- function(env) vapply(env$MAIN_COLUMNS, env$column_fe, "")
+# 4. Regression formulas --------------------------------------------------------
+fixed_effects <- function(formula) sub("^[^|]*", "", deparse(formula, width.cutoff = 500L))
+has_trend <- function(formula) "trend" %in% all.vars(formula)
+main <- spec$layout_formulas("near_bin", "main", year_trend = TRUE)$sales
+grid <- spec$grid_formulas("near_bin")$rentals
 stopifnot(
-  identical(fe_strings(spec), c("", "", "| msoa", "| lsoa", "| lsoa + lad^year",
-                                "| lsoa + quarter + lad^year"))
+  identical(unname(vapply(main, fixed_effects, "")),
+            c("", "", "| msoa", "| msoa + quarter", "| msoa + year")),
+  identical(unname(vapply(main, has_trend, NA)), c(FALSE, FALSE, TRUE, TRUE, TRUE)),
+  !has_trend(spec$layout_formulas("near_bin")$sales$main_5),
+  identical(names(spec$headline_formulas("near_bin")$sales), c("main_5", "lsoa_5")),
+  length(grid) == 12L,
+  all(vapply(grid, has_trend, NA)),
+  identical(fixed_effects(grid[["lsoa_lad^year + quarter"]]), "| lsoa + lad^year + quarter")
 )
-spec_yq <- load_spec_utils(function(...) "qtr_id")
-stopifnot(identical(fe_strings(spec_yq)[6], "| lsoa + qtr_id + lad^year"))
 
 cat("All quarterly SAS attention checks passed.\n")
