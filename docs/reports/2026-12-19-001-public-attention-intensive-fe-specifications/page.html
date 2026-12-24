@@ -60,6 +60,7 @@ td { text-align:center; position:relative; font-size:13px; min-width:90px; paddi
 td.na { color:#9299a1; }
 td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
 tr:has(.head) td { padding-top:16px; }
+td.headline { background:#e6eff8; }
 td.hl { background:#f1f5f9; }
 td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .n { position:absolute; top:2px; right:4px; font-size:10px; color:var(--accent); }
@@ -92,7 +93,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 <template id="common-terms">
   <li><i>p<sub>it</sub></i>: sale price or weekly asking rent for property <i>i</i> on date <i>t</i></li>
   <li><i>S<sub>it</sub></i> measures the average weekly total of spill events across all storm overflows within <span class="distance"></span> of property <i>i</i> from January 2021 to the transaction date.</li>
-  <li><i>A<sub>t</sub></i>: log cumulative count of UK LexisNexis articles on sewage spills from January 2021 through the quarter before the transaction</li>
+  <li><i>A<sub>t</sub></i>: log cumulative count of UK LexisNexis articles on sewage spills from March 1989 through the quarter before the transaction</li>
 </template>
 <template id="common-controls">
  <div class="control">Radius
@@ -108,7 +109,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
    <button value="lsoa" aria-pressed="false">LSOA clustered</button><button value="robust" aria-pressed="false">Heteroskedasticity-robust</button>
   </div>
  </div>
- <span class="key">Intensive-margin table column</span>
+ <span class="key">Slide specification (headline shaded)</span>
 </template>
 <section id="cross">
 <h2>1. Across properties</h2>
@@ -127,7 +128,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
   <label class="extra"><input type="checkbox" id="extra"> Show additional rows without property controls</label>
 </div>
 <div class="grids"></div>
-<p class="notes">The sample covers 2021 Q2–2024 Q4 for sales and 2021 Q2–2023 Q4 for rentals. Most properties are in England, with a small number in Wales. Each property has at least one overflow within the selected radius. Recorded zeros are kept and incomplete spill records are excluded.</p>
+<p class="notes">The sample covers 2021–2024 for sales and 2021–2023 for rentals. Most properties are in England, with a small number in Wales. Each property has at least one overflow within the selected radius. Recorded zeros are kept and incomplete spill records are excluded.</p>
 <p class="notes">Sales controls include property type, new build status and tenure. Rental controls include property type, bedrooms and bathrooms.</p>
 <p class="notes">Brackets compare residual variation in the interaction with the specification that has the same property controls but no location or time controls. Dashes mark location effects absorbed by area-by-time effects.</p>
 </section>
@@ -145,7 +146,7 @@ td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 <h3>Regression Tables</h3>
 <div class="bar"></div>
 <div class="grids"></div>
-<p class="notes">The sample includes properties observed on at least two distinct eligible dates in 2021 Q2–2024 Q4 for sales or 2021 Q2–2023 Q4 for rentals. Property type and, for rentals, bedroom and bathroom counts must remain constant. Sales cover detached, semi-detached and terraced houses and flats. Fixed effects can remove additional observations.</p>
+<p class="notes">The sample includes properties observed on at least two distinct eligible dates in 2021–2024 for sales or 2021–2023 for rentals. Property type and, for rentals, bedroom and bathroom counts must remain constant. Sales cover detached, semi-detached and terraced houses and flats. Fixed effects can remove additional observations.</p>
 <p class="notes">Property fixed effects absorb location and stable property characteristics. Spill exposure can vary between transactions at the same property.</p>
 <p class="notes">Brackets compare residual variation in the interaction with the specification that has property fixed effects alone.</p>
 </section>
@@ -176,7 +177,9 @@ function render(section) {
   const rows = GRIDS[kind+"_"+state.radius];
   const selected = count(Number(state.radius)) + " m";
   section.querySelector(".distance").textContent = selected;
-  section.querySelector(".key").hidden = !cross;
+  const key = section.querySelector(".key");
+  key.hidden = !cross;
+  key.textContent = (state.radius === "1000" ? "Slide specification" : "Corresponding 1000 m slide specification") + " (headline shaded)";
   const grids = section.querySelector(".grids");
   const left = Array.from(grids.children, box => box.scrollLeft);
   grids.replaceChildren();
@@ -201,7 +204,7 @@ function render(section) {
         const index = BENCHMARKS[kind].findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
         const column = index + 1 + (panel==="Sales" ? 0 : BENCHMARKS[kind].length);
         const marker = index < 0 ? "" : `<span class="n">(${column})</span>`;
-        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
+        html += `<td class="k${marker ? " head":""}${marker && index === BENCHMARKS[kind].length-1 ? " headline":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
           ${marker}<span class="c">${number(r.coef)}${stars(r["p_"+state.se])}</span>
           <span class="s">(${number(r["se_"+state.se])})</span>
           <span class="v">[${base.identified ? pct(r.ss_resid / base.ss_resid) : "n/a"}]</span></td>`;

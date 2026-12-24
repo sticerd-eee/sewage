@@ -32,7 +32,7 @@ strict_error <- tryCatch(
 )
 stopifnot(inherits(strict_error, "error"))
 stopifnot(identical(unname(windowed_article_intensive_radii), c(250L, 500L, 1000L)))
-stopifnot(length(windowed_article_extensive_comparisons) == 4L)
+stopifnot(length(windowed_article_extensive_comparisons) == 5L)
 stopifnot(identical(names(windowed_article_quarterly_salience_cols), c("Cumulative", "1q", "2q", "4q")))
 
 boundary_transactions <- tibble::tibble(id = 1:3)

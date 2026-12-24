@@ -94,7 +94,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 - `cross_section_sales.R` and `cross_section_rental.R`: publish the fixed-window `study_period` sales (2021–2024) and rental (2021–2023) cross-sections from matched individual EDM events at 250, 500, and 1,000 m. Events are clipped to the window and spill counts recomputed under the 12/24 rule, the same measurement the prior-to-transaction builders use. They retain every source transaction and distinguish eligible zero exposure, unknown annual evidence, and spatial ineligibility.
 - `cross_section_sales_ea.R` and `cross_section_rental_ea.R`: publish the same cross-sections to `study_period_ea` from EA annual-return evidence instead. Both families share one pipeline in `cross_section_study_period_utils.R` and one missingness rule, so their outputs differ only in the exposure numbers; `scripts/R/testing/verify_study_period_exposure_sources.R` reports the difference.
 - `cross_section_prior_to_sale.R` and `cross_section_prior_to_rental.R`: build prior-to-transaction exposure at property-radius grain. This remains a separate estimand from the fixed-period product, now differing from it only in window.
-- `cross_section_prior_12m_to_sale.R` and `cross_section_prior_12m_to_rental.R`: build the twelve-month Fixed-Window Spill Exposure at 250 m, for transactions with a Site Group within 250 m.
+- `cross_section_prior_12m_to_sale.R` and `cross_section_prior_12m_to_rental.R`: build the twelve-month Fixed-Window Spill Exposure at 250, 500, and 1,000 m, for transactions with a Site Group within each radius. They also publish the property–overflow pairs behind it to `prior_12m_to_sale_house_site/` and `prior_12m_to_rental_rental_site/`, partitioned on `radius`, for the upstream/downstream tables.
 - `build_prior_characteristics.R`: reads the closed prior-to-transaction
   products and existing property–Site Group lookups without rebuilding either.
   It publishes joinable Hive-partitioned companions keyed by transaction ID and
@@ -111,7 +111,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 - `site_panel_sales.R` and `site_panel_rental.R`: build site-level panels.
 - `house_panel_within_radius.R` and `rental_panel_within_radius.R`: build within-radius property panels.
 - `sale_panel_exp.R` and `rental_panel_exp.R`: export the general panel datasets.
-- `grid_long_difference_sales.R` and `grid_long_difference_rentals.R`: build grid-level long-difference datasets.
+- `grid_long_difference_sales.R` and `grid_long_difference_rentals.R`: build grid-level long-difference datasets at 250, 500, and 1,000 m, partitioned on `radius`, at `data/processed/long_difference/long_diff_grid_house_sales/` and `data/processed/long_difference/long_diff_grid_rentals/`.
 - `repeat_sales.R` and `repeat_rentals.R`: thin market-specific entries over
   `scripts/R/utils/repeat_transactions_utils.R`. They build deterministic
   transaction-to-`repeat_id` mappings from the long-run cleaned supersets and
@@ -383,10 +383,10 @@ Rscript scripts/R/09_analysis/run_tools/run_redirected.R \
 
 Read `temp/analysis_runs/local_coverage_study_a/tables/ln_own_elsewhere_within.tex`.
 Each transaction takes the stocks at the end of the preceding quarter. The
-selected model uses property, calendar-quarter and MSOA-by-year fixed effects
-and 1 km Conley standard errors. The serial analysis runner includes the local
-table once the panel and property inputs are installed. The parallel national
-attention job list can still be run independently.
+selected model uses property and year fixed effects, a linear time trend, a
+Near trend, and 1 km Conley standard errors. The serial analysis runner
+includes the local table once the panel and property inputs are installed, as
+does the parallel public-attention job list.
 
 To run the local paper regression, provide the selected district-month panel,
 the postcode and LSOA lookup files, and the transaction, repeat-property and
@@ -490,7 +490,7 @@ RS
 
 ## Analysis Scripts
 
-The `scripts/R/09_analysis/` folder contains the main descriptive, hedonic, repeat-sales, long-difference, news, and dry-spill analysis scripts. These are organised by empirical approach rather than by pipeline layer.
+The `scripts/R/09_analysis/` folder contains the main descriptive, hedonic, repeat-sales, long-difference, news, upstream/downstream, and dry-spill analysis scripts. These are organised by empirical approach rather than by pipeline layer. The upstream/downstream scripts read signed river distances from `spill_house_signed.csv` and `spill_rental_signed.csv` in `data/processed/upstream_downstream/`.
 
 ### Analysis runner
 
@@ -506,16 +506,15 @@ bash scripts/R/09_analysis/run_all_analysis.sh
 `--dry-run` prints the active script order and checks that each script exists.
 The default run stops at the first failure; `--keep-going` continues and returns
 a nonzero status if any script fails. Data ingestion and dataset construction
-are separate prerequisites. The five Local Salience entry points run immediately
-after their parents, in this relative order (other analyses run between pairs):
+are separate prerequisites. `scripts/python/utils/convert_paper_tables_to_beamer.py`
+turns the script tables into slide tables. The three Local Salience entry points run immediately
+after their parents, in this relative order (other analyses run between them):
 
 | Parent, relative to `scripts/R/09_analysis/` | Immediately following script |
 |---|---|
 | `02_hedonic/hedonic_continuous_prior.R` | `02_hedonic/hedonic_continuous_prior_salience.R` |
-| `05_news/did_trends_prior.R` | `05_news/did_trends_prior_salience.R` |
-| `05_news/did_articles_prior.R` | `05_news/did_articles_prior_salience.R` |
-| `05_news/did_trends_prior_extensive.R` | `05_news/did_trends_prior_extensive_salience.R` |
-| `05_news/did_articles_prior_extensive.R` | `05_news/did_articles_prior_extensive_salience.R` |
+| `05_news/did_trends_prior.R` and `05_news/did_articles_prior.R` | `05_news/did_attention_prior_salience.R` |
+| `05_news/did_trends_prior_extensive.R` and `05_news/did_articles_prior_extensive.R` | `05_news/did_attention_prior_extensive_salience.R` |
 
 Each salience script also runs directly with `Rscript` from the root.
 The main runner estimates only the selected paper groups. The executable report
@@ -542,25 +541,24 @@ swimming, direct discharge, continuous designation or designation at transaction
 
 #### Paper specifications and outputs
 
-All five scripts run sales 2021–2024 and rentals 2021–2023. Paths in the first
+The three scripts run five analyses, each on sales 2021–2024 and rentals 2021–2023. Paths in the first
 column are relative to `scripts/R/09_analysis/`.
 
 | Script | Focal coefficient | Output prefix P |
 |---|---|---|
-| `05_news/did_trends_prior_extensive_salience.R` | Near × Post | `did_trends_prior_extensive_salience_groups` |
-| `05_news/did_articles_prior_extensive_salience.R` | Near × log cumulative articles | `did_articles_prior_extensive_salience_groups` |
-| `05_news/did_trends_prior_salience.R` | Weekly spill count × Post | `did_trends_prior_salience_groups` |
-| `05_news/did_articles_prior_salience.R` | Weekly spill count × log cumulative articles | `did_articles_prior_salience_groups` |
+| `05_news/did_attention_prior_extensive_salience.R` | Near × Post | `did_trends_prior_extensive_salience_groups` |
+| `05_news/did_attention_prior_extensive_salience.R` | Near × log cumulative articles | `did_articles_prior_extensive_salience_groups` |
+| `05_news/did_attention_prior_salience.R` | Weekly spill count × Post | `did_trends_prior_salience_groups` |
+| `05_news/did_attention_prior_salience.R` | Weekly spill count × log cumulative articles | `did_articles_prior_salience_groups` |
 | `02_hedonic/hedonic_continuous_prior_salience.R` | Weekly spill count | `hedonic_count_continuous_prior_salience_groups` |
 
-Extensive Near is 0–500 m inclusive; Far is >1,000 m and ≤2,000 m.
-Intensive and hedonic use properties within 250 m. Extensive and hedonic groups
-use the nearest Site Group; intensive groups use any bathing site and minimum
-coast distance in the 250 m companion. Attention models include LSOA and month
-FE, with LSOA-clustered SEs. Hedonic includes LSOA FE, no time FE, and
-heteroskedasticity-robust SEs; it retains the parent's joint count/hours
-availability restriction. All models retain parent property controls.
-Post begins in August 2022, inclusive; Articles is log cumulative UK coverage.
+Extensive Near is 0–1,000 m inclusive; Far is >1,000 m and ≤2,000 m.
+Intensive and hedonic use properties within 1,000 m. All groups use the nearest
+Site Group. All models include parent property controls, MSOA and year FE, and
+Conley SEs with a 1 km cutoff. Extensive models add a linear trend interacted
+with Near. Hedonic retains the parent's joint count/hours availability
+restriction. Post begins in 2022 Q3, inclusive; Articles is log cumulative UK
+coverage from March 1989 to the end of the quarter before the transaction.
 
 For each prefix P:
 
@@ -572,21 +570,21 @@ For each prefix P:
 | `output/logs/P_results.csv` | Exposure/attention estimates, SEs, 95% CIs, p-values and N. |
 
 Each script contains configuration, preparation, estimation, export and execution
-sections. Shared nearest-site selection, companion joins, group membership,
-sample audits and table formatting live in
+sections. Shared nearest-site selection, group membership,
+sample audits, table formatting, and results export live in
 `scripts/R/utils/salience_group_utils.R`. Estimation remains in each script.
 No exploratory variants or historical model dependencies remain in these
-entry points. They do not accept the retired `--reproduce` option.
+entry points.
 
 #### Inputs
 
 The data builders remain in layers 03 and 06. Analyses consume:
 `site_group_characteristics.parquet` (coast/designation by `site_id`);
 `spill_house_lookup.parquet` and `zoopla/spill_rental_lookup.parquet` (nearest
-Site Group within 2 km, ties broken by `site_id`); transaction prices, controls
+Site Group within 2 km, ties broken by `site_id`); transaction prices, controls,
 and regions from `house_price.parquet` and `zoopla/zoopla_rentals.parquet`;
-prior exposure from `cross_section/{sales,rentals}/prior_to_{sale,rental}/`;
-and the 250 m `prior_characteristics/` companions for intensive groups.
+and prior exposure from `cross_section/{sales,rentals}/prior_to_{sale,rental}/`.
+The report's exploration also reads the `prior_characteristics/` companions.
 All these paths are under `data/processed/`. Articles use
 `data/processed/lexis_nexis/monthly_search_hits.parquet`.
 
@@ -714,8 +712,8 @@ Integration scripts are executed earlier for dependency reasons; see steps 12 an
 41. `rental_panel_within_radius.R` — build within-radius rental panels.
 42. `sale_panel_exp.R` — export the general sales panel.
 43. `rental_panel_exp.R` — export the general rental panel.
-44. `grid_long_difference_sales.R` — build the sales long-difference grid dataset.
-45. `grid_long_difference_rentals.R` — build the rental long-difference grid dataset.
+44. `grid_long_difference_sales.R` — build the sales long-difference grid dataset at three radii.
+45. `grid_long_difference_rentals.R` — build the rental long-difference grid dataset at three radii.
 46. `repeat_sales.R` — build the long-run sales repeat mapping and review tables.
 47. `repeat_rentals.R` — build the long-run rental repeat mapping and review tables.
 

@@ -4,8 +4,6 @@
 #
 # Purpose: Estimate whether recent media coverage changes the price gap between
 #          properties nearer to versus farther from the nearest sewage overflow.
-#          Treatment is configurable proximity to the nearest mapped overflow
-#          rather than realised spill intensity.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-06-22
@@ -16,10 +14,9 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
-#   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex
+#   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex (1q, 2q, and 4q)
 #   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_effect_sizes.csv
 #   - output/tables/did_articles_windowed_prior_extensive_slide.tex
 #   - output/tables/did_articles_windowed_prior_extensive_slide_effects.csv
@@ -52,7 +49,6 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
 source(
@@ -81,6 +77,7 @@ source(
 CONFIG <- list(
   analysis_start_month_id = 1L,
   sales_end_month_id = 48L,
+  # December 2023, because no 2024 rental data are available.
   rental_end_month_id = 36L,
   sales_end_qtr_id = 16L,
   rental_end_qtr_id = 12L,
@@ -96,7 +93,7 @@ CONFIG <- list(
     "data", "processed", "zoopla", "spill_rental_lookup.parquet"
   ),
   output_dir = here::here("output", "tables"),
-  slide_comparison_id = "500_vs_1000_2000",
+  slide_comparison_id = "1000_vs_1000_2000",
   slide_table_path = here::here(
     "output", "tables", "did_articles_windowed_prior_extensive_slide.tex"
   ),
@@ -107,32 +104,17 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Package Management
+# 2. Helpers
 # ==============================================================================
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
 
-
-# ==============================================================================
-# 3. Helpers
-# ==============================================================================
+# Log columns of every article measure. The samples require all of them to be
+# finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
 
 interaction_term <- function(salience_col) {
   paste0("near_bin:", salience_col)
-}
-
-make_formula <- function(rhs, fixed_effects = NULL) {
-  stats::as.formula(paste0(
-    "log_price ~ ",
-    rhs,
-    if (!is.null(fixed_effects)) paste0(" | ", fixed_effects) else ""
-  ))
 }
 
 measure_slug <- function(measure) {
@@ -161,14 +143,14 @@ extensive_effect_size_path <- function(comparison) {
 
 
 # ==============================================================================
-# 4. Data Preparation
+# 3. Data Preparation
 # ==============================================================================
 
 #' Prepare the sales estimation sample
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
-#' @param sales Filtered sales transactions.
+#' @param sales Sales transactions within the study period.
 #' @param sales_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
 prepare_sales_analysis_data <- function(comparison, articles, sales, sales_lookup) {
@@ -184,7 +166,10 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
   ) |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$price)) |>
+    dplyr::mutate(
+      log_price = log(.data$price),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
@@ -208,7 +193,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
-#' @param rentals Filtered rental transactions.
+#' @param rentals Rental transactions within the study period.
 #' @param rental_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
 prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_lookup) {
@@ -224,7 +209,10 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
   ) |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$listing_price)) |>
+    dplyr::mutate(
+      log_price = log(.data$listing_price),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
@@ -245,7 +233,7 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
 
 
 # ==============================================================================
-# 5. Estimation
+# 4. Estimation
 # ==============================================================================
 
 #' Estimate the extensive-margin windowed articles models
@@ -253,76 +241,21 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
 #' @param dat Sales estimation sample.
 #' @param dat_rental Rental estimation sample.
 #' @param salience_col Log article-count measure column.
-#' @return Named list of fitted `fixest` models.
-estimate_models <- function(dat, dat_rental, salience_col) {
+#' @param columns Index of the main-table columns to estimate.
+#' @return List of `estimate_panels()` results: the main-table columns as `main`
+#'   and the headline column with LSOA effects as `lsoa`.
+estimate_models <- function(dat, dat_rental, salience_col, columns = TRUE) {
   cat("\nEstimating regression models...\n")
 
-  interaction <- interaction_term(salience_col)
-
-  base_terms <- paste0("near_bin + ", salience_col, " + ", interaction)
-  sales_controls <- paste0(base_terms, " + property_type + old_new + duration")
-  rental_controls <- paste0(base_terms, " + property_type + bedrooms + bathrooms")
-
+  rhs <- paste0(
+    "near_bin + ", salience_col, " + ", interaction_term(salience_col), " + near_bin:trend"
+  )
   models <- list(
-    model_sale_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat,
-      vcov = spatial_vcov()
+    main = estimate_panels(
+      rhs, dat, dat_rental, year_trend = TRUE, columns = columns
     ),
-    model_sale_1b = fixest::feols(
-      make_formula(sales_controls),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_3 = fixest::feols(
-      make_formula(sales_controls, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_5 = fixest::feols(
-      make_formula(sales_controls, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1b = fixest::feols(
-      make_formula(rental_controls),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_3 = fixest::feols(
-      make_formula(rental_controls, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_5 = fixest::feols(
-      make_formula(rental_controls, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
+    lsoa = estimate_panels(
+      rhs, dat, dat_rental, "lsoa", year_trend = TRUE, columns = HEADLINE_COLUMN
     )
   )
 
@@ -331,37 +264,34 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   models
 }
 
+# Headline column with MSOA and with LSOA effects, for the slide table and the
+# effect sizes. Both elements of `models` must hold only that column.
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$model_sale_3,
-    sale_lsoa = models$model_sale_5,
-    rent_msoa = models$model_rent_3,
-    rent_lsoa = models$model_rent_5
+    sale_msoa = models$main[["House Sales"]][[1]],
+    sale_lsoa = models$lsoa[["House Sales"]][[1]],
+    rent_msoa = models$main[["House Rentals"]][[1]],
+    rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
 
 
 # ==============================================================================
-# 6. Export Table
+# 5. Table Export
 # ==============================================================================
 
-#' Export one measure-stamped regression table
+#' Export the regression table for one article measure
 #'
-#' @param models Named list of fitted models.
+#' @param panels Main-table panels from `estimate_models()`.
 #' @param comparison Validated comparison config.
-#' @param measure Salience-measure display label.
+#' @param measure Article-measure display label.
 #' @param salience_col Log article-count measure column.
 #' @return Output path, invisibly.
-export_table <- function(models, comparison, measure, salience_col) {
+export_table <- function(panels, comparison, measure, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
-  cumulative <- measure == "Cumulative"
-  salience_label <- if (cumulative) {
-    "$\\log (\\text{Articles})$"
-  } else {
-    paste0("$\\log (\\text{Articles}_{", measure, "})$")
-  }
+  salience_label <- paste0("$\\log (\\text{Articles}_{", measure, "})$")
   interaction_label <- paste0(
     "{Near bin \\\\ $\\times$ ", salience_label, "}"
   )
@@ -369,116 +299,56 @@ export_table <- function(models, comparison, measure, salience_col) {
   coef_labels <- c(
     "near_bin" = "Near bin",
     stats::setNames(salience_label, salience_col),
-    stats::setNames(interaction_label, interaction)
+    stats::setNames(interaction_label, interaction),
+    "near_bin:trend" = "{Near bin \\\\ $\\times$ trend}"
   )
-
-  gof_map <- tibble::tribble(
-    ~raw, ~clean, ~fmt,
-    "nobs", "Observations", 0,
-    "adj.r.squared", "Adj. R-squared", 3
-  )
-
-  add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
-    ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls", "No", "Yes", "No", "Yes", "No", "Yes",
-    "No", "Yes", "No", "Yes", "No", "Yes",
-    "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label(),
-    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label()
-  )
-  attr(add_rows, "position") <- "coef_end"
 
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} ",
     "This table presents hedonic estimates of the relationship between proximity ",
     "to sewage overflows, public attention, and property values. ",
     comparison_note_text(comparison),
-    "The sales sample covers 2021 Q2--2024 Q4 and the rental sample covers ",
-    "2021 Q2--2023 Q4 (no 2024 rental data are available). The dependent variable is the log transaction price for sales ",
-    "(columns 1--6) or the log weekly asking rent for rentals ",
-    "(columns 7--12). Near bin is an indicator equal to one for properties in the ",
+    "The sales sample covers 2021--2024 and the rental sample covers ",
+    "2021--2023 (no 2024 rental data are available). The dependent variable is the log transaction price for sales ",
+    "(columns 1--5) or the log weekly asking rent for rentals ",
+    "(columns 6--10). Near bin is an indicator equal to one for properties in the ",
     comparison$near_band_label,
     " band and zero for properties in the ",
     comparison$far_band_label,
     " band. ",
-    salience_label,
-    if (cumulative) {
-      paste0(
-        " is the natural logarithm of cumulative UK news coverage of sewage spills ",
-        "from LexisNexis from January 2021 through the end of the quarter before ",
-        "the transaction quarter. "
-      )
-    } else {
-      paste0(
-        " is the natural logarithm of UK news coverage of sewage spills from ",
-        "LexisNexis over the ", sub("q$", "", measure),
-        "-quarter window ending with the quarter before the transaction quarter. "
-      )
-    },
+    gsub("\\", "\\\\", salience_label, fixed = TRUE),
+    " is the natural logarithm of UK news coverage of sewage spills from ",
+    "LexisNexis over the ", sub("q$", "", measure),
+    "-quarter window ending with the quarter before the transaction quarter. ",
     "Property controls include ",
     "type (flat, semi-detached, terraced, other), new build status, and tenure ",
     "for sales; and type (bungalow, detached, semi-detached, terraced), ",
     "bedrooms, and bathrooms for rentals. ",
+    spec_trend_note(), " ", near_trend_note(), " ",
     spatial_se_note(),
     " *** p<0.01, ** p<0.05, ",
     "* p<0.1.}},"
   )
 
-  panels <- list(
-    "House Sales" = list(
-      "(1)" = models$model_sale_1,
-      "(2)" = models$model_sale_1b,
-      "(3)" = models$model_sale_2,
-      "(4)" = models$model_sale_3,
-      "(5)" = models$model_sale_4,
-      "(6)" = models$model_sale_5
-    ),
-    "House Rentals" = list(
-      "(7)" = models$model_rent_1,
-      "(8)" = models$model_rent_1b,
-      "(9)" = models$model_rent_2,
-      "(10)" = models$model_rent_3,
-      "(11)" = models$model_rent_4,
-      "(12)" = models$model_rent_5
-    )
-  )
-
-  table_latex <- modelsummary::modelsummary(
+  output_path <- extensive_table_path(comparison, measure)
+  write_regression_table(
     panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
     coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
     title = paste0(
       "Effect of Overflow Proximity on Property Values: Log ",
-      if (cumulative) "Cumulative" else sub("q$", "-quarter", measure),
+      sub("q$", "-quarter", measure),
       " Media Coverage (Prior to Transaction, ",
       comparison$comparison_label,
       ")"
-    )
-  )
-
-  table_latex <- patch_modelsummary_latex(
-    table_latex = table_latex,
+    ),
     label = paste0(
       "tbl:did-articles-windowed-prior-extensive-", comparison$comparison_id,
       "-", measure_slug(measure)
     ),
-    notes = custom_notes
+    notes = custom_notes,
+    path = output_path,
+    add_rows = spec_add_rows(year_trend = TRUE)
   )
-
-  output_path <- extensive_table_path(comparison, measure)
-  ensure_output_dir(output_path)
-  writeLines(table_latex, output_path)
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
@@ -490,19 +360,6 @@ export_table <- function(models, comparison, measure, salience_col) {
 #' @param effect_inputs Model-level statistics from the effect-size export.
 #' @return One row per market, fixed-effect specification, measure, and effect.
 summarise_slide_effects <- function(effect_inputs) {
-  required_columns <- c(
-    "market", "fixed_effects", "measure", "term", "estimate", "std_error",
-    "p_value", "salience_iqr", "salience_sd", "effect_sample_n"
-  )
-  missing_columns <- setdiff(required_columns, names(effect_inputs))
-  if (length(missing_columns) > 0L) {
-    stop(
-      "Missing slide-effect input columns: ",
-      paste(missing_columns, collapse = ", "),
-      call. = FALSE
-    )
-  }
-
   rows <- list()
   row_id <- 0L
 
@@ -550,15 +407,9 @@ summarise_slide_effects <- function(effect_inputs) {
   dplyr::bind_rows(rows)
 }
 
-significance_stars <- function(p_value) {
-  if (p_value < 0.01) return("***")
-  if (p_value < 0.05) return("**")
-  if (p_value < 0.1) return("*")
-  ""
-}
-
 format_slide_number <- function(value, digits) {
   rounded <- round(value, digits)
+  # Avoid printing a rounded negative zero.
   if (abs(rounded) < 0.5 * 10^(-digits)) rounded <- 0
   sprintf(paste0("%.", digits, "f"), rounded)
 }
@@ -577,13 +428,6 @@ slide_effect_cells <- function(
         .data$measure == .env$measure,
         .data$effect == .env$effect
       )
-      if (nrow(row) != 1L) {
-        stop(
-          "Expected one slide-effect row for ",
-          paste(market, fixed_effects, measure, effect, sep = "/"),
-          call. = FALSE
-        )
-      }
 
       coefficient_row <- effect == "interaction"
       value_column <- if (coefficient_row) {
@@ -613,23 +457,19 @@ slide_table_row <- function(label, cells) {
 #' Export the compact window-comparison table used by the Beamer appendix
 #'
 #' @param effects Output from `summarise_slide_effects()`.
-#' @param measure_order Display order for the four salience measures.
+#' @param measure_order Display order for the four article measures.
 #' @param table_path Destination for the LaTeX table.
 #' @param effect_path Destination for the underlying transformed effects.
 #' @return Output path, invisibly.
 export_slide_table <- function(effects, measure_order, table_path, effect_path) {
-  if (
-    length(measure_order) != 4L || anyDuplicated(measure_order) ||
-      !setequal(unique(effects$measure), measure_order)
-  ) {
-    stop(
-      "`measure_order` must contain each of the table's four measures once.",
-      call. = FALSE
-    )
-  }
-
   label_row <- function(label) {
     slide_table_row(label, rep("", 8L))
+  }
+  panel_label <- function(location) {
+    paste0(
+      "\\textbf{Property controls + ", location,
+      " FE + year FE + linear trend}"
+    )
   }
   effect_rows <- function(fixed_effects) {
     shaded_label <- function(label) {
@@ -698,12 +538,12 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
     ),
     paste0(slide_table_row("", rep(measure_order, 2L)), " \\\\"),
     paste0(
-      label_row("\\textbf{Property controls + MSOA FE}"),
+      label_row(panel_label("MSOA")),
       " \\\\"
     ),
     effect_rows("msoa"),
     paste0(
-      label_row("\\textbf{Property controls + LSOA FE}"),
+      label_row(panel_label("LSOA")),
       " \\\\"
     ),
     effect_rows("lsoa"),
@@ -711,8 +551,6 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
     "\\end{table}"
   )
 
-  ensure_output_dir(table_path)
-  ensure_output_dir(effect_path)
   writeLines(table_latex, table_path)
   utils::write.csv(
     effects,
@@ -729,7 +567,7 @@ export_slide_table <- function(effects, measure_order, table_path, effect_path) 
 
 
 # ==============================================================================
-# 7. Per-Window Workflow
+# 6. Per-Comparison Workflow
 # ==============================================================================
 run_for_comparison <- function(
     comparison, articles, sales, rentals, sales_lookup, rental_lookup) {
@@ -750,8 +588,16 @@ run_for_comparison <- function(
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
-    models <- estimate_models(dat, dat_rental, salience_col)
-    export_table(models, comparison, measure, salience_col)
+    # The cumulative measure only enters the slide table and the effect sizes.
+    headline_only <- measure == "Cumulative"
+    models <- estimate_models(
+      dat, dat_rental, salience_col,
+      columns = if (headline_only) HEADLINE_COLUMN else TRUE
+    )
+    if (!headline_only) {
+      export_table(models$main, comparison, measure, salience_col)
+      models$main <- lapply(models$main, `[`, HEADLINE_COLUMN)
+    }
     preferred_models(models)
   })
 
@@ -770,17 +616,6 @@ run_for_comparison <- function(
       far_max = comparison$far_max
     )
   )
-  if (comparison$comparison_id == "500_vs_1000_2000") {
-    utils::write.csv(
-      effect_sizes,
-      file.path(
-        CONFIG$output_dir,
-        "did_articles_windowed_prior_extensive_effect_sizes.csv"
-      ),
-      row.names = FALSE,
-      na = ""
-    )
-  }
 
   if (comparison$comparison_id == CONFIG$slide_comparison_id) {
     slide_effects <- summarise_slide_effects(effect_sizes)
@@ -800,15 +635,14 @@ run_for_comparison <- function(
 
 
 # ==============================================================================
-# 8. Main Workflow
+# 7. Execution
 # ==============================================================================
 main <- function() {
-  initialise_environment()
-
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
   articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
+    origin = as.Date("1989-03-01"),
     windows = CONFIG$windows
   )
   sales <- load_sales_transactions(CONFIG$sales_path) |>

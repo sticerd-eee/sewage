@@ -45,10 +45,10 @@ load_district_coverage <- function() {
   coverage[, .(LAD25CD, month_index, ever_covered, first_month)]
 }
 
-# Pruned repeat-property sample (0-500m vs 1000-2000m): sales 1995-2024 or
+# Pruned repeat-property sample (0-1000m vs 1000-2000m): sales 1995-2024 or
 # rentals 2014-2023.
 load_repeat_sample <- function(market) {
-  sample <- local_coverage_env$CONFIG$samples[[market]]
+  sample <- c(sales = "sales_full", rentals = "rentals")[[market]]
   dat <- local_coverage_env$build_attention_repeat_samples(sample)[[1L]]
   dat[, month_index := (year - 1989L) * 12L + data.table::month(date)]
   dat

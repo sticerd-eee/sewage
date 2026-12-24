@@ -8,7 +8,6 @@
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-02
-# Date Modified: 2026-12-24
 #
 # Inputs:
 #   - data/processed/sas/sas_national_monthly.parquet
@@ -16,11 +15,11 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
-#   - scripts/R/09_analysis/05_news/sas_spec_utils.R
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_prior_extensive.tex
+#   - output/tables/did_sas_alerts_prior_extensive_lsoa.tex
+#   - output/tables/did_sas_alerts_prior_extensive_district_year.tex
 #   - output/tables/did_sas_alerts_prior_extensive_time_fe.tex
 #   - output/tables/did_sas_alerts_prior_extensive_robust_window.tex
 #   - output/tables/did_sas_alerts_prior_extensive_robust_rule.tex
@@ -68,15 +67,15 @@ source(here::here("scripts", "R", "09_analysis", "05_news", "sas_spec_utils.R"),
 
 CONFIG <- list(
   comparison = list(
-    comparison_id = "500_vs_1000_2000",
-    comparison_label = "0-500m vs 1000-2000m",
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
     near_min = 0L,
-    near_max = 500L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   ),
   # Near bands of 0 to each radius (m), against the fixed 1000-2000m control
-  robustness_radii = c(250L, 1000L),
+  robustness_radii = c(250L, 500L),
   # Trailing window in quarters
   window = 4L,
   sas_path = here::here("data", "processed", "sas", "sas_national_monthly.parquet"),
@@ -87,9 +86,9 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_prior_extensive", suffix))
 }
 
-# The trend has no main effect, as in the LexisNexis trend specification
-CORE <- "near_bin + attention + near_bin:attention + near_bin:t_c"
-TERMS <- c("attention", "near_bin:attention", "near_bin:t_c")
+# Regressors of interest, and the coefficients kept from each fit.
+CORE <- "near_bin + attention + near_bin:attention + near_bin:trend"
+TERMS <- c("attention", "near_bin:attention", "near_bin:trend")
 
 
 # ==============================================================================
@@ -138,32 +137,36 @@ run_estimation <- function(comparison, inputs) {
   for (m in names(samples)) print_extensive_margin_summary(samples[[m]], m, comparison)
 
   cat("\nEstimating main table...\n")
-  main <- fit_both(samples, CORE, MAIN_COLUMNS)
+  main <- fit_layouts(samples, CORE, year_trend = TRUE)
 
   cat("Estimating time-FE grid...\n")
-  grid <- estimate_both(samples, CORE, c(grid_columns("msoa"), grid_columns("lsoa")), TERMS,
+  grid <- estimate_both(samples, grid_formulas(CORE), TERMS,
                         table = "time_fe", variant = "main")
 
   cat("Estimating robustness variants...\n")
-  # Drop quarters whose trailing window would reach before 2021
+  main_formulas <- layout_formulas(CORE, year_trend = TRUE)
+  # Drop quarters whose trailing window would reach before 2021, when the SAS
+  # feed is incomplete
   window <- samples |>
     purrr::map(function(d) {
       d |>
         filter(.data$qtr_id > CONFIG$window) |>
         mutate(attention = .data[[paste0("log_notif_", CONFIG$window, "q")]])
     }) |>
-    fit_both(CORE, MAIN_COLUMNS)
+    fit_both(main_formulas)
   codebook <- build_samples(comparison, inputs, inputs$attention_codebook) |>
-    fit_both(CORE, MAIN_COLUMNS)
+    fit_both(main_formulas)
 
   bands <- purrr::map_dfr(CONFIG$robustness_radii, function(rad) {
+    # Clearing the labels makes validate_comparison_config() rebuild them.
     band <- modifyList(
       CONFIG$comparison,
       list(near_max = rad, comparison_id = NULL, comparison_label = NULL)
     )
     validate_comparison_config(band, allow_adjacent = TRUE) |>
       build_samples(inputs) |>
-      estimate_both(CORE, FE_COLUMNS, TERMS, table = "robustness", variant = paste0("band", rad))
+      estimate_both(headline_formulas(CORE, year_trend = TRUE), TERMS,
+                    table = "robustness", variant = paste0("band", rad))
   })
 
   list(
@@ -171,7 +174,7 @@ run_estimation <- function(comparison, inputs) {
     window = window,
     codebook = codebook,
     estimates = bind_rows(
-      tidy_both(main, TERMS, table = "main", variant = "main"),
+      purrr::map_dfr(main, tidy_both, TERMS, table = "main", variant = "main"),
       grid,
       tidy_both(window, TERMS, table = "robustness", variant = "window"),
       tidy_both(codebook, TERMS, table = "robustness", variant = "codebook"),
@@ -186,14 +189,16 @@ run_estimation <- function(comparison, inputs) {
 # ==============================================================================
 
 export_tables <- function(fits, comparison) {
-  export_near_far_table(
-    fits$main, comparison,
-    measure = "SAS notifications",
-    title_measure = "Log Cumulative SAS Alert Notifications",
-    measure_note = SAS_MEASURE_NOTE,
-    label = "tbl:did-sas-alerts-prior-extensive",
-    path = out_path(".tex")
-  )
+  purrr::iwalk(fits$main, function(models, layout) {
+    export_near_far_table(
+      models, comparison,
+      measure = "SAS notifications",
+      title_measure = "Log Cumulative SAS Alert Notifications",
+      measure_note = SAS_MEASURE_NOTE,
+      label = "tbl:did-sas-alerts-prior-extensive",
+      path = out_path(".tex"), layout = layout
+    )
+  })
   export_near_far_table(
     fits$window, comparison,
     measure = "SAS notifications",
@@ -201,9 +206,8 @@ export_tables <- function(fits, comparison) {
     title_extra = "Trailing 4-Quarter Notifications",
     measure_note = paste0(
       SAS_MEASURE_NOTE,
-      "Robustness: $A$ counts notifications in the 4 quarters before the transaction quarter ",
-      "instead of since January 2021, and the sample starts in 2022 Q1 so that no window uses ",
-      "the pre-2021 spill feed, which is incomplete. "
+      "In this table, the count covers only the 4 quarters before the transaction quarter. ",
+      "The sample starts in 2022 Q1 because the pre-2021 spill feed is incomplete. "
     ),
     period = SAS_WINDOW_PERIOD,
     label = "tbl:did-sas-alerts-prior-extensive-robust-window",
@@ -227,13 +231,14 @@ export_tables <- function(fits, comparison) {
   )
   export_variant_table(
     fits$estimates,
-    variants = c(band250 = "0--250m", main = "0--500m", band1000 = "0--1000m"),
+    variants = c(band250 = "0--250m", band500 = "0--500m", main = "0--1000m"),
     caption = "National SAS Alerts and Property Values: Near Band (Extensive Margin)",
     label = "tbl:did-sas-alerts-prior-extensive-band",
     notes = paste0(
-      "Each column changes the near band (main specification: 0--500m), and the control band ",
-      "stays 1000--2000m. Each cell is from a separate regression with property controls, ",
-      "Near $\\times$ trend, and the stated fixed effects."
+      "Each column changes the near band (main specification: 0--1000m), and the control band ",
+      "stays 1000--2000m. Each cell is from a separate regression with property controls, the ",
+      "stated fixed effects, a linear time trend, and its interaction with the near indicator. ",
+      "$A$ is log cumulative national SAS notifications ", SAS_TIMING, "."
     ),
     path = out_path("_robust_band.tex")
   )
@@ -247,7 +252,7 @@ export_tables <- function(fits, comparison) {
 main <- function() {
   initialise_environment()
 
-  comparison <- validate_comparison_config(CONFIG$comparison)
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   fits <- run_estimation(comparison, load_inputs())
 
   export_tables(fits, comparison)

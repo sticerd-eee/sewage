@@ -2,16 +2,17 @@
 # SAS Specification Utilities
 # ==============================================================================
 #
-# Purpose: Provide the attention series, estimation samples, column layouts,
+# Purpose: Provide the attention series, estimation samples, regression formulas,
 #          estimation, and table helpers shared by the Surfers Against Sewage
 #          (SAS) public-attention analyses.
+#
+# Calling scripts first source utils_table_formatting.R and
+# extensive_margin_news_utils.R.
 #
 # Author: Thoriq Akbar
 # Date: 2026-12-07
 #
 # ==============================================================================
-
-# Source utils_table_formatting.R and extensive_margin_news_utils.R first.
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
@@ -19,9 +20,6 @@ source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 # ==============================================================================
 # 1. Attention Series and Time Variables
 # ==============================================================================
-
-# Trend centred on 2022 Q3, the Google Trends peak
-TREND_CENTRE_QTR_ID <- 7L
 
 SAS_WINDOWS <- c(1L, 2L, 4L)
 
@@ -53,11 +51,11 @@ load_sas_national_quarterly <- function(path, count_col = "notif_count") {
 #' Add district, calendar, and trend variables used by the FE specifications
 #'
 #' @param data Estimation sample with `lsoa`, `month_id`, and `qtr_id`.
-#' @return `data` with `lad`, `year`, `quarter`, and `t_c`.
+#' @return `data` with `lad`, `year`, `quarter`, and `trend`.
 add_time_vars <- function(data) {
   data |>
     add_district_year() |>
-    dplyr::mutate(t_c = (.data$qtr_id - TREND_CENTRE_QTR_ID) / 4)
+    dplyr::mutate(trend = (.data$qtr_id - 1) / 4)
 }
 
 
@@ -124,6 +122,9 @@ keep_complete_transactions <- function(data, market) {
 }
 
 #' Transactions within `rad` metres of an overflow, with prior spill exposure
+#'
+#' Drops transactions with missing exposure, which marks unknown spill evidence
+#' at an overflow within the radius.
 build_intensive_sample <- function(market, rad, transactions) {
   spec <- MARKETS[[market]]
   arrow::open_dataset(spec$cross_section_path) |>
@@ -161,33 +162,20 @@ finalise_sample <- function(data, market) {
 
 
 # ==============================================================================
-# 3. Column Layouts
+# 3. Regression Formulas
 # ==============================================================================
 
-#' One table column: property controls and location/time FE
-spec_column <- function(id, controls, loc = "", time = "", lad_year = FALSE) {
-  list(id = id, controls = controls, loc = loc, time = time, lad_year = lad_year)
-}
-
-# Columns of the main tables, repeated for each market
-MAIN_COLUMNS <- list(
-  spec_column("none", controls = FALSE),
-  spec_column("ctrl", controls = TRUE),
-  spec_column("msoa", controls = TRUE, loc = "msoa"),
-  spec_column("lsoa", controls = TRUE, loc = "lsoa"),
-  spec_column("lsoa_lad_year", controls = TRUE, loc = "lsoa", lad_year = TRUE),
-  spec_column("lsoa_lad_year_q", controls = TRUE, loc = "lsoa",
-              time = time_fe(area_year = TRUE), lad_year = TRUE)
+# Title suffixes of the main table and its two companions, by layout
+TITLE_SUFFIXES <- c(
+  main = "",
+  lsoa = ": LSOA Fixed Effects",
+  district_year = ": District-by-Year Fixed Effects"
 )
-PREFERRED_COLUMN <- "lsoa_lad_year_q"
-# Columns with location FE, used by the compact robustness tables
-FE_COLUMNS <- purrr::keep(MAIN_COLUMNS, ~ nzchar(.x$loc))
 
-TIME_FE_LABELS <- c(
-  "year" = "Year",
-  "year + quarter" = "Year + calendar quarter",
-  "quarter" = "Calendar quarter",
-  "qtr_id" = "Year-quarter"
+# Block titles of the compact robustness tables: the headline column under MSOA
+# and LSOA effects
+HEADLINE_BLOCKS <- stats::setNames(
+  c("MSOA + year FE", "LSOA + year FE"), paste0(c("main_", "lsoa_"), HEADLINE_COLUMN)
 )
 
 # Time FE alternatives, alone and by district
@@ -200,29 +188,33 @@ TIME_FE_GRID <- c(
   "District $\\times$ year-quarter" = "lad^qtr_id"
 )
 
-#' Block label of a column, e.g. "LSOA + district x year + calendar quarter FE"
-fe_block_label <- function(col) {
-  parts <- c(toupper(col$loc), if (col$lad_year) "district $\\times$ year",
-             if (nzchar(col$time)) tolower(TIME_FE_LABELS[[col$time]]))
-  paste(paste(parts, collapse = " + "), "FE")
+#' Formulas of one `spec_columns()` layout by market, named e.g. "main_5"
+layout_formulas <- function(core, layout = "main", year_trend = FALSE) {
+  map_markets(function(m) {
+    controls <- paste(MARKETS[[m]]$controls, collapse = " + ")
+    formulas <- spec_formulas("log_price", core, controls, layout, year_trend)
+    stats::setNames(formulas, paste0(layout, "_", seq_along(formulas)))
+  })
 }
 
-FE_BLOCKS <- stats::setNames(vapply(FE_COLUMNS, fe_block_label, ""),
-                             vapply(FE_COLUMNS, `[[`, "", "id"))
-
-#' One column per TIME_FE_GRID alternative, with location FE at `loc`
-grid_columns <- function(loc) {
-  purrr::imap(TIME_FE_GRID, function(fe, label) {
-    spec_column(paste0(loc, "_", fe), controls = TRUE, loc = loc, time = fe)
-  }) |>
-    unname()
+#' Headline column under MSOA and LSOA effects, by market
+headline_formulas <- function(core, year_trend = FALSE) {
+  purrr::map2(
+    layout_formulas(core, "main", year_trend), layout_formulas(core, "lsoa", year_trend), c
+  ) |>
+    purrr::map(~ .x[names(HEADLINE_BLOCKS)])
 }
 
-#' Fixed-effect part of a column's formula ("" when there are none)
-column_fe <- function(col) {
-  fe <- c(col$loc, col$time, if (col$lad_year) "lad^year")
-  fe <- fe[nzchar(fe)]
-  if (length(fe)) paste("|", paste(fe, collapse = " + ")) else ""
+#' Every TIME_FE_GRID alternative with MSOA and LSOA effects, by market
+#'
+#' fixest drops the linear trend where the time effects absorb it.
+grid_formulas <- function(core) {
+  fe <- c(paste("msoa +", TIME_FE_GRID), paste("lsoa +", TIME_FE_GRID))
+  names(fe) <- sub(" + ", "_", fe, fixed = TRUE)
+  map_markets(function(m) {
+    rhs <- paste(c(core, MARKETS[[m]]$controls, "trend"), collapse = " + ")
+    lapply(fe, function(x) stats::as.formula(paste("log_price ~", rhs, "|", x)))
+  })
 }
 
 
@@ -230,16 +222,13 @@ column_fe <- function(col) {
 # 4. Estimation
 # ==============================================================================
 
-#' Fit every column of a layout for one market
+#' Fit a named list of formulas for one market
 #'
 #' Main effects absorbed by the FE are dropped by fixest as collinear.
-fit_columns <- function(data, market, core, columns) {
-  models <- lapply(columns, function(col) {
-    rhs <- paste(c(core, if (col$controls) MARKETS[[market]]$controls), collapse = " + ")
-    fml <- stats::as.formula(paste("log_price ~", rhs, column_fe(col)))
-    fixest::feols(fml, data = data, vcov = spatial_vcov())
+fit_columns <- function(data, formulas) {
+  lapply(formulas, function(formula) {
+    fixest::feols(formula, data = data, vcov = spatial_vcov())
   })
-  stats::setNames(models, vapply(columns, `[[`, "", "id"))
 }
 
 #' Tidy selected coefficients from a list of models, with `...` as extra columns
@@ -259,20 +248,28 @@ tidy_columns <- function(models, terms, ...) {
   })
 }
 
-#' Fit every column of a layout for both markets
-fit_both <- function(samples, core, columns) {
-  purrr::imap(samples, function(d, m) fit_columns(d, m, core, columns))
+#' Fit the formulas of both markets
+fit_both <- function(samples, formulas) {
+  purrr::imap(samples, function(d, m) fit_columns(d, formulas[[m]]))
 }
 
+#' Fit the main layout and its two companions, as a list named by layout
+fit_layouts <- function(samples, core, year_trend = FALSE) {
+  purrr::map(purrr::set_names(names(TITLE_SUFFIXES)), function(layout) {
+    fit_both(samples, layout_formulas(core, layout, year_trend))
+  })
+}
+
+#' Tidy selected coefficients from the models of both markets
 tidy_both <- function(models, terms, ...) {
   purrr::imap_dfr(models, function(ms, m) tidy_columns(ms, terms, market = m, ...))
 }
 
 #' Fit and tidy one column at a time, so the models are not held in memory
-estimate_both <- function(samples, core, columns, terms, ...) {
+estimate_both <- function(samples, formulas, terms, ...) {
   purrr::imap_dfr(samples, function(d, m) {
-    purrr::map_dfr(columns, function(col) {
-      tidy_columns(fit_columns(d, m, core, list(col)), terms, market = m, ...)
+    purrr::map_dfr(names(formulas[[m]]), function(id) {
+      tidy_columns(fit_columns(d, formulas[[m]][id]), terms, market = m, ...)
     })
   })
 }
@@ -281,31 +278,6 @@ estimate_both <- function(samples, core, columns, terms, ...) {
 # ==============================================================================
 # 5. Table Helpers
 # ==============================================================================
-
-#' FE/controls rows for a two-market table with the same columns per market
-#'
-#' @return Tibble for modelsummary's `add_rows`, columns "(1)".."(2k)".
-columns_add_rows <- function(columns) {
-  yes_no <- function(x) if (x) "Yes" else "No"
-  rows <- list(
-    "Property controls" = vapply(columns, function(c) yes_no(c$controls), ""),
-    "Location FE" = vapply(columns, function(c) {
-      if (nzchar(c$loc)) toupper(c$loc) else "No"
-    }, ""),
-    "Time FE" = vapply(columns, function(c) {
-      if (nzchar(c$time)) TIME_FE_LABELS[[c$time]] else "No"
-    }, ""),
-    "District $\\times$ year FE" = vapply(columns, function(c) yes_no(c$lad_year), "")
-  )
-  k <- length(columns)
-  out <- tibble::as_tibble(
-    do.call(rbind, lapply(rows, function(r) c(r, r))),
-    .name_repair = ~ paste0("(", seq_len(2L * k), ")")
-  )
-  out <- tibble::add_column(out, term = names(rows), .before = 1)
-  attr(out, "position") <- "coef_end"
-  out
-}
 
 #' Panels for modelsummary(shape = "cbind"), numbered across both markets
 market_panels <- function(sale_models, rent_models) {
@@ -316,16 +288,19 @@ market_panels <- function(sale_models, rent_models) {
   )
 }
 
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-#' Write a two-market table with the MAIN_COLUMNS layout
+#' Write a two-market table with one `spec_columns()` layout
 #'
 #' @param models Models by market, from `fit_both()`.
-#' @param notes Note text (double backslashes). The standard-error and stars
-#'   notes are added here.
-export_two_market_table <- function(models, coef_map, title, label, notes, path) {
+#' @param layout Layout of `spec_columns()`. The companion layouts add their
+#'   suffix to `title`, `label`, and `path`.
+#' @param notes Note text (double backslashes). The trend, standard-error, and
+#'   stars notes are added here.
+#' @param year_trend Whether the regressions include Near x trend, with the
+#'   common trend kept beside year effects.
+export_two_market_table <- function(models, layout, coef_map, title, label, notes, path,
+                                    year_trend = FALSE) {
+  suffix <- if (layout == "main") "" else paste0("_", layout)
+  path <- sub("\\.tex$", paste0(suffix, ".tex"), path)
   table_latex <- modelsummary::modelsummary(
     market_panels(models$sales, models$rentals),
     shape = "cbind", output = "latex", escape = FALSE,
@@ -337,14 +312,17 @@ export_two_market_table <- function(models, coef_map, title, label, notes, path)
       "nobs", "Observations", 0,
       "adj.r.squared", "Adj. R-squared", 3
     ),
-    add_rows = columns_add_rows(MAIN_COLUMNS), notes = " ", title = title
+    add_rows = spec_add_rows(layout, year_trend = year_trend), notes = " ",
+    title = paste0(title, TITLE_SUFFIXES[[layout]])
   )
   table_latex <- fit_tblr_latex(
     table_latex,
-    label = label,
+    label = paste0(label, gsub("_", "-", suffix)),
     notes = paste0(
-      "note{}={\\\\footnotesize{\\\\textbf{Notes:} ", notes, spatial_se_note(),
-      " *** p<0.01, ** p<0.05, * p<0.1.}},"
+      "note{}={\\\\footnotesize{\\\\textbf{Notes:} ", notes,
+      if (layout != "district_year" || year_trend) paste0(spec_trend_note(), " "),
+      if (year_trend) paste0(near_trend_note(), " "),
+      spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
     )
   )
   ensure_output_dir(path)
@@ -358,15 +336,16 @@ export_two_market_table <- function(models, coef_map, title, label, notes, path)
 #' @param title_measure,title_extra Measure and variant names in the title.
 #' @param measure_note Definition of the measure and sample, for the notes.
 export_near_far_table <- function(models, comparison, measure, title_measure, measure_note,
-                                  label, path, title_extra = "", period = SAS_PERIOD) {
+                                  label, path, layout = "main", title_extra = "",
+                                  period = SAS_PERIOD) {
   log_measure <- paste0("$\\log (\\text{", measure, "})$")
   export_two_market_table(
-    models,
+    models, layout,
     coef_map = c(
       "near_bin" = "Near bin",
       "attention" = log_measure,
       "near_bin:attention" = paste0("{Near bin \\\\ $\\times$ ", log_measure, "}"),
-      "near_bin:t_c" = "{Near bin \\\\ $\\times$ trend}"
+      "near_bin:trend" = "{Near bin \\\\ $\\times$ trend}"
     ),
     title = paste0(
       "Effect of Overflow Proximity on Property Values: ", title_measure, " (",
@@ -374,13 +353,14 @@ export_near_far_table <- function(models, comparison, measure, title_measure, me
     ),
     label = label,
     notes = paste0(
-      comparison_note_text(comparison), "The sample covers ", period, ". ", OUTCOME_NOTE,
+      comparison_note_text(comparison), "The sample covers ", period, ". ", outcome_note(layout),
       "Near bin is an indicator equal to one for properties in the ",
       comparison$near_band_label, " band and zero for properties in the ",
       comparison$far_band_label, " band. ",
-      measure_note, TREND_NOTE, CONTROLS_NOTE
+      measure_note, CONTROLS_NOTE
     ),
-    path = path
+    path = path,
+    year_trend = TRUE
   )
 }
 
@@ -451,36 +431,36 @@ write_compact_table <- function(cells, col_labels, caption, label, notes, path,
   invisible(path)
 }
 
-#' Spills x attention across radii, one block per location-FE column
+#' Spills x attention across radii, one block per headline column
 export_radius_table <- function(estimates, radii, caption, label, notes, path) {
   estimates |>
     dplyr::filter(
-      .data$term == "spill_count_weekly_avg:attention", .data$column %in% names(FE_BLOCKS)
+      .data$term == "spill_count_weekly_avg:attention", .data$column %in% names(HEADLINE_BLOCKS)
     ) |>
     dplyr::mutate(
-      block = FE_BLOCKS[.data$column],
+      block = HEADLINE_BLOCKS[.data$column],
       row = "Spills per week $\\times$ $A$",
       col = (.data$market == "rentals") * length(radii) + match(.data$radius, radii)
     ) |>
-    dplyr::arrange(match(.data$column, names(FE_BLOCKS))) |>
+    dplyr::arrange(match(.data$column, names(HEADLINE_BLOCKS))) |>
     write_compact_table(paste0(radii, "m"), caption, label, notes, path, show_n = TRUE)
 }
 
-#' Near x attention across sample variants, one block per location-FE column
+#' Near x attention across sample variants, one block per headline column
 #'
 #' @param variants Column labels, named by `variant` in `estimates`.
 export_variant_table <- function(estimates, variants, caption, label, notes, path) {
   estimates |>
     dplyr::filter(
-      .data$term == "near_bin:attention", .data$column %in% names(FE_BLOCKS),
+      .data$term == "near_bin:attention", .data$column %in% names(HEADLINE_BLOCKS),
       .data$table != "time_fe", .data$variant %in% names(variants)
     ) |>
     dplyr::mutate(
-      block = FE_BLOCKS[.data$column],
+      block = HEADLINE_BLOCKS[.data$column],
       row = "Near $\\times$ $A$",
       col = (.data$market == "rentals") * length(variants) + match(.data$variant, names(variants))
     ) |>
-    dplyr::arrange(match(.data$column, names(FE_BLOCKS))) |>
+    dplyr::arrange(match(.data$column, names(HEADLINE_BLOCKS))) |>
     write_compact_table(variants, caption, label, notes, path, show_n = TRUE)
 }
 
@@ -494,15 +474,16 @@ export_time_fe_table <- function(estimates, caption, label, measure_note, path) 
       fe = sub("^[a-z]+_", "", .data$column),
       block = paste(toupper(sub("_.*", "", .data$column)), "FE"),
       row = names(TIME_FE_GRID)[match(.data$fe, TIME_FE_GRID)],
-      col = (.data$market == "rentals") * 2L + (.data$term == "near_bin:t_c") + 1L
+      col = (.data$market == "rentals") * 2L + (.data$term == "near_bin:trend") + 1L
     ) |>
     write_compact_table(
       c("Near $\\times$ $A$", "Near $\\times$ trend"), caption, label,
       notes = paste0(
-        "Each row is a separate regression of the main specification (Near, $A$, Near $\\times$ ",
+        "Each row reports separate regressions for sales and rentals of the main specification (Near, $A$, Near $\\times$ ",
         "$A$, Near $\\times$ trend, property controls) with the stated location and time fixed ",
-        "effects. District is the local authority district, taken from the LSOA name. Calendar ",
-        "quarter is the quarter of the year (1 to 4). $A$ is ", measure_note, "."
+        "effects, and a linear time trend where the time effects do not absorb it. ",
+        spec_trend_note(), " District is the local authority district, taken from the LSOA name. ",
+        "Calendar quarter is the quarter of the year (1 to 4). $A$ is ", measure_note, "."
       ),
       path = path
     )
@@ -513,25 +494,26 @@ export_time_fe_table <- function(estimates, caption, label, measure_note, path) 
 # 6. Shared Note Text
 # ==============================================================================
 
-TREND_NOTE <- paste0(
-  "Near $\\\\times$ trend interacts the near indicator with quarterly linear time, centred on ",
-  "2022 Q3 and measured in years. "
-)
-
 SAS_TIMING <- "from January 2021 to the end of the quarter before the transaction quarter"
 SAS_PERIOD <- "2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals"
 SAS_WINDOW_PERIOD <- "2022 Q1--2024 Q4 for sales and 2022 Q1--2023 Q4 for rentals"
 
-OUTCOME_NOTE <- sprintf(
-  paste0("The dependent variable is the log transaction price for sales (columns 1--%d) or the ",
-         "log weekly asking rent for rentals (columns %d--%d). "),
-  length(MAIN_COLUMNS), length(MAIN_COLUMNS) + 1L, 2L * length(MAIN_COLUMNS)
-)
+#' Describe the outcome and the columns of each market for one layout
+outcome_note <- function(layout) {
+  n <- nrow(spec_columns(layout))
+  sprintf(
+    paste0("The dependent variable is the log transaction price for sales (columns 1--%d) or the ",
+           "log weekly asking rent for rentals (columns %d--%d). "),
+    n, n + 1L, 2L * n
+  )
+}
+
 CONTROLS_NOTE <- paste0(
   "Property controls include type, new build status, and tenure for sales, and type, bedrooms, ",
   "and bathrooms for rentals. "
 )
 
+# The notification rules are applied in clean_sas_alerts.R.
 SAS_CODEBOOK_NOTE <- paste0(
   "Notifications are reconstructed from SAS spill records under the rule in the SAS codebook: a ",
   "spill sends a notification unless one was sent for the same location in the preceding 48 ",

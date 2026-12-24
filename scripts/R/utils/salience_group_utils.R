@@ -1,8 +1,9 @@
-# ==============================================================================
-# Salience Group Evidence, Sample Audits and Table Formatting
-# Purpose: Classify published Site Group/property-radius evidence consistently
-#          across sales and rental analyses. No spatial matches or data builds.
-# ==============================================================================
+############################################################
+# Salience Group Utilities
+# Project: Sewage
+############################################################
+
+# The table export expects utils_table_formatting.R to be sourced.
 
 #' Select the nearest Site Group and attach its published characteristics
 #'
@@ -10,10 +11,10 @@
 #'   `site_id`, `distance_m`, and the property identifier.
 #' @param characteristics Published Site Group characteristics (data frame).
 #' @param id_col Property identifier: `house_id` or `rental_id`.
-#' @return One row per property within 2 km, ordered by property identifier;
-#'   ties use the lowest numeric Site Group ID. The `coverage` attribute audits
-#'   every eligible pair, not just the nearest pair. Missing characteristics
-#'   fail closed; a joined row with missing coast distance is retained.
+#' @return One row per property within 2 km, ordered by property identifier.
+#'   Ties use the lowest numeric Site Group ID. The `coverage` attribute audits
+#'   every eligible pair, not just the nearest pair. A pair without
+#'   characteristics is an error, but a missing coast distance is retained.
 nearest_salience_sites <- function(lookup, characteristics, id_col) {
   if (anyNA(characteristics$site_id) || anyDuplicated(characteristics$site_id)) {
     stop("Site Group characteristics must have unique, nonmissing site_id.", call. = FALSE)
@@ -49,49 +50,45 @@ nearest_salience_sites <- function(lookup, characteristics, id_col) {
   nearest
 }
 
-# Independent group membership. Positive bathing evidence needs no coast evidence.
-classify_salience_groups <- function(data, coast_rule_m = 2000,
-                                     source = c("nearest", "radius")) {
-  source <- match.arg(source)
-  coast_column <- if (source == "nearest") "distance_to_coast_m" else "min_coast_dist_m"
-  bath_column <- if (source == "nearest") "bath_ever_2124" else "any_bath_2124"
+#' Classify transactions into overlapping Salience Groups
+#'
+#' Membership of each group is decided independently, so a positive bathing
+#' association needs no coast distance. Missing evidence never establishes
+#' membership.
+#'
+#' @param data Rows with `region`, `bath_ever_2124`, and `distance_to_coast_m`.
+#' @param coast_rule_m Coast-distance threshold in metres.
+#' @return `data` with logical `london`, `bathing`, `coastal`, and `inland`.
+classify_salience_groups <- function(data, coast_rule_m = 2000) {
   if (length(coast_rule_m) != 1L || !is.finite(coast_rule_m) || coast_rule_m < 0) {
     stop("coast_rule_m must be one nonnegative finite distance.", call. = FALSE)
   }
   data |>
     dplyr::mutate(
       london = .data$region %in% "London",
-      bathing = .data[[bath_column]] %in% TRUE,
-      coastal = is.finite(.data[[coast_column]]) &
-        .data[[coast_column]] <= .env$coast_rule_m,
-      inland = is.finite(.data[[coast_column]]) &
-        .data[[coast_column]] > .env$coast_rule_m
+      bathing = .data$bath_ever_2124 %in% TRUE,
+      coastal = is.finite(.data$distance_to_coast_m) &
+        .data$distance_to_coast_m <= .env$coast_rule_m,
+      inland = is.finite(.data$distance_to_coast_m) &
+        .data$distance_to_coast_m > .env$coast_rule_m
     )
 }
 
+#' Return one logical row mask per Salience Group, before the London exclusion
 salience_group_masks <- function(data) {
   list(bathing = data$bathing %in% TRUE,
        coastal = data$coastal %in% TRUE,
        inland = data$inland %in% TRUE)
 }
 
-# Preserve the transaction grain when attaching the published 250m companion.
-join_salience_group_companion <- function(data, companion, id_column, radius = 250L,
-                                         coast_rule_m = 2000) {
-  evidence <- companion |>
-    dplyr::filter(.data$radius == .env$radius) |>
-    dplyr::select(dplyr::all_of(c(
-      id_column, "min_coast_dist_m", "any_bath_2124", "bath_unknown_2124"
-    ))) |>
-    dplyr::collect()
-  if (anyNA(evidence[[id_column]]) || anyDuplicated(evidence[[id_column]])) {
-    stop("Radius companion must have unique, nonmissing property keys.", call. = FALSE)
-  }
-  data |>
-    dplyr::left_join(evidence, by = id_column, relationship = "many-to-one") |>
-    classify_salience_groups(coast_rule_m, source = "radius")
-}
-
+#' Count each Salience Group's sample before and after the London exclusion
+#'
+#' Stops when a group is empty or when a near-far comparison has an empty cell.
+#'
+#' @param data Output of `classify_salience_groups()`, optionally with
+#'   `near_bin` and `post`.
+#' @param market Market name used in the counts and in error messages.
+#' @return One row per group.
 audit_salience_groups <- function(data, market) {
   masks <- salience_group_masks(data)
   dplyr::bind_rows(lapply(names(masks), function(group) {
@@ -122,7 +119,12 @@ audit_salience_groups <- function(data, market) {
   }))
 }
 
-# Read the covariance already stored by fixest; never change inference on export.
+#' Collect a model's coefficients, 95% confidence intervals, and p-values
+#'
+#' Uses the covariance stored in the fit, so exporting never changes inference.
+#'
+#' @param model A fitted fixest model.
+#' @return One row per coefficient.
 salience_group_results <- function(model) {
   table <- model$coeftable
   df <- attr(model$cov.scaled, "df.t")
@@ -140,42 +142,37 @@ salience_group_results <- function(model) {
 
 #' Paper-style sentences defining the Salience Groups for table notes
 #'
-#' @param source "nearest" when groups follow the property's nearest Site
-#'   Group; "radius" when they follow every Site Group within 250 m.
+#' @param coast_rule_m Coast-distance threshold in metres.
 #' @return One character string, written in the same register as the parent
 #'   table notes, to be spliced into a script's note text.
-salience_group_notes <- function(source = c("nearest", "radius"), coast_rule_m = 2000) {
-  source <- match.arg(source)
+salience_group_notes <- function(coast_rule_m = 2000) {
   coast <- paste0(format(coast_rule_m, scientific = FALSE), "m")
-  if (source == "nearest") {
-    paste0(
-      "Salience groups are defined by the property's nearest overflow. ",
-      "Coastal overflows lie within ", coast, " of the coastline (tidal Mean High Water line) ",
-      "and Inland overflows lie beyond ", coast, "; Bathing water overflows discharge to a ",
-      "designated bathing water in at least one year over 2021--2024. ",
-      "Bathing water overflows with observed coast distance also enter Coastal or Inland, so the groups overlap ",
-      "and observations should not be summed across columns. ",
-      "Overflows with missing coast distance enter neither the Coastal nor the Inland group, ",
-      "and overflows whose designation evidence is unresolved are not classified as Bathing water. "
-    )
-  } else {
-    paste0(
-      "Salience groups are defined by the overflows within 250m of the property. ",
-      "Properties are Coastal if the nearest coastline distance among these overflows is at most ",
-      coast, " (tidal Mean High Water line) and Inland if it exceeds ", coast, "; ",
-      "properties are Bathing water if any overflow within 250m discharges to a designated ",
-      "bathing water in at least one year over 2021--2024. ",
-      "Bathing water properties with observed coast distance also enter Coastal or Inland, so the groups overlap ",
-      "and observations should not be summed across columns. ",
-      "Properties with missing coast distance enter neither the Coastal nor the Inland group, ",
-      "and unresolved designation evidence does not establish Bathing water membership. "
-    )
-  }
+  paste0(
+    "Salience groups are defined by the property's nearest overflow. ",
+    "Coastal overflows lie within ", coast, " of the coastline (tidal Mean High Water line) ",
+    "and Inland overflows lie beyond ", coast, "; Bathing water overflows discharge to a ",
+    "designated bathing water in at least one year over 2021--2024. ",
+    "Bathing water overflows with observed coast distance also enter Coastal or Inland, so the groups overlap ",
+    "and observations should not be summed across columns. ",
+    "Overflows with missing coast distance enter neither the Coastal nor the Inland group, ",
+    "and overflows whose designation evidence is unresolved are not classified as Bathing water. "
+  )
 }
 
-# Formatting only: models, displayed coefficients and specification notes are
-# supplied by each paper script.
-export_salience_group_table <- function(models, coefficient_map, title, notes, path) {
+#' Write the sales and rentals table with one column per Salience Group
+#'
+#' The footer rows describe the headline column of the Main-Table Columns, so
+#' the models must use that specification.
+#'
+#' @param models Fitted models by market (`sales`, `rentals`), then by group.
+#' @param coefficient_map Named vector of displayed coefficients.
+#' @param title Table title.
+#' @param notes Table note text.
+#' @param path Output path, whose file name also gives the table label.
+#' @param linear_trend Whether to add the Common Linear Trend row.
+#' @return `path`, invisibly.
+export_salience_group_table <- function(models, coefficient_map, title, notes, path,
+                                        linear_trend = FALSE) {
   labels <- c(inland = "Inland", coastal = "Coastal", bathing = "Bathing water")
   ordered_models <- lapply(models[c("sales", "rentals")], function(market_models) {
     market_models[names(labels)]
@@ -196,19 +193,14 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
     stats::setNames(fitted, unname(labels[names(market_models)]))
   })
   names(panels) <- c("House Sales", "House Rentals")
-  add_rows <- tibble::tibble(term = c("Property controls", "Location FE", "Time FE"))
-  for (market in names(ordered_models)) {
-    controls <- if (market == "sales") c("property_type", "old_new", "duration") else
-      c("property_type", "bedrooms", "bathrooms")
-    for (group in names(labels)) {
-      model <- ordered_models[[market]][[group]]
-      add_rows[[paste(market, group, sep = "_")]] <- c(
-        if (all(controls %in% all.vars(model$fml))) "Yes" else "No",
-        if ("lsoa" %in% model$fixef_vars) "LSOA" else "No",
-        if (any(c("qtr_id", "year", "quarter") %in% model$fixef_vars)) time_fe_label() else "No"
-      )
-    }
-  }
+  footer <- c(
+    "Property controls" = "Yes", "Location FE" = "MSOA",
+    if (linear_trend) c("Linear time trend" = "Yes"), "Time FE" = "Year"
+  )
+  add_rows <- data.frame(
+    term = names(footer),
+    matrix(footer, nrow = length(footer), ncol = 6L)
+  )
   attr(add_rows, "position") <- "coef_end"
   latex <- modelsummary::modelsummary(
     panels, shape = "cbind", output = "latex", escape = FALSE,
@@ -230,4 +222,23 @@ export_salience_group_table <- function(models, coefficient_map, title, notes, p
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   writeLines(latex, path)
   invisible(path)
+}
+
+#' Save the models, sample audit, and coefficients of one analysis
+#'
+#' @param result List with `counts` and `results`, saved whole as an RDS file.
+#' @param output_prefix File-name prefix of the three outputs.
+#' @return `result`, invisibly.
+export_results <- function(result, output_prefix) {
+  for (folder in c("regs", "logs")) {
+    dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)
+  }
+  saveRDS(result, here::here("output", "regs", paste0(output_prefix, ".rds")))
+  utils::write.csv(result$counts, here::here(
+    "output", "logs", paste0(output_prefix, "_cell_counts.csv")
+  ), row.names = FALSE)
+  utils::write.csv(result$results, here::here(
+    "output", "logs", paste0(output_prefix, "_results.csv")
+  ), row.names = FALSE)
+  invisible(result)
 }

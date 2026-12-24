@@ -2,9 +2,9 @@
 # Repeat-Property Attention DiD with Own-District and Elsewhere Coverage
 # ==============================================================================
 #
-# Purpose: Estimate how the repeat-property near-far price gap (0-500m vs
-#          1000-2000m) varies with cumulative LexisNexis sewage-pollution
-#          coverage in a property's own district versus elsewhere.
+# Purpose: Estimate how the near-far price gap of repeat-observed properties
+#          varies with cumulative news coverage of sewage pollution in a
+#          property's own district versus elsewhere.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-08
@@ -37,13 +37,11 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 # ==============================================================================
 
 CONFIG <- list(
-  samples = c(sales = "sales_full", rentals = "rentals"),
+  samples = c(sales = "sales_recent", rentals = "rentals"),
   panel = here::here("data", "processed", "lexis_nexis", "district_month.parquet"),
   lsoa_names = here::here("data", "raw", "uk_postcodes", "Documents",
                           "LSOA (2011) names and codes UK as at 12_12.csv"),
   postcodes = here::here("data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"),
-  # repeat_id + <time FE> + msoa^year, with <time FE> set by SEWAGE_TIME_FE.
-  fixed_effects = ATTENTION_REPEAT_FIXED_EFFECTS$baseline,
   output_path = here::here("output", "tables", "ln_own_elsewhere_within.tex")
 )
 
@@ -52,8 +50,10 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# Map each English 2011 LSOA ("E01") to the May 2025 district holding most of
-# its postcodes, keyed by LSOA name to match the repeat-property panels.
+# Map each English 2011 LSOA ("E01") to the May 2025 district holding the
+# largest number of its postcodes, keyed by LSOA name to match the
+# repeat-property panels. Ties go to the district that appears first in the
+# postcode file.
 lsoa_districts <- function() {
   lsoa_names <- data.table::fread(CONFIG$lsoa_names, encoding = "UTF-8",
                                   col.names = c("lsoa11cd", "lsoa"))
@@ -69,8 +69,8 @@ lsoa_districts <- function() {
   ]
 }
 
-# Quarter-end (Mar/Jun/Sep/Dec) article stocks keyed to the following quarter,
-# so each transaction carries only articles published before its own quarter.
+# Quarter-end log(1 + articles) stocks keyed to the following quarter, so each
+# transaction carries only articles published before its own quarter.
 load_exposure <- function() {
   exposure <- data.table::as.data.table(arrow::read_parquet(
     CONFIG$panel, col_select = c("LAD25CD", "month", "own", "elsewhere")
@@ -83,17 +83,16 @@ load_exposure <- function() {
   )]
 }
 
-# Load the pre-pruned repeat-property sample (0-500m vs 1000-2000m), attach
-# each property's district and prior-quarter stocks, and verify complete joins.
-prepare_market_data <- function(market, districts, exposure) {
-  dat <- build_attention_repeat_samples(CONFIG$samples[[market]])[[1L]]
+# Attach each property's district, its prior-quarter article stocks, and the
+# Near-Far Trend.
+prepare_market_data <- function(dat, districts, exposure) {
   dat[districts, on = "lsoa", LAD25CD := i.LAD25CD]
   dat[
     exposure, on = .(LAD25CD, year_quarter),
     `:=`(own = i.own, elsewhere = i.elsewhere)
   ]
   stopifnot(!anyNA(dat$own))
-  dat
+  add_near_trend(dat)
 }
 
 
@@ -101,25 +100,22 @@ prepare_market_data <- function(market, districts, exposure) {
 # 3. Estimation
 # ==============================================================================
 
-# Property fixed effects absorb the Near main effect; own and elsewhere vary by
-# district and quarter, so both main effects stay identified under the baseline
-# fixed effects. Inference uses 1 km Conley standard errors via spatial_vcov().
-estimate_market <- function(market, districts, exposure) {
-  cat(sprintf("\nBuilding %s repeat-property sample...\n", market))
-  dat <- prepare_market_data(market, districts, exposure)
+# Property fixed effects absorb the Near main effect. Own and elsewhere vary by
+# district and quarter, so both main effects stay identified.
+estimate_market <- function(market, dat, districts, exposure) {
+  dat <- prepare_market_data(dat, districts, exposure)
   cat(sprintf("Estimating %s model on %s rows...\n",
               market, format(nrow(dat), big.mark = ",")))
 
   model <- fixest::feols(
-    stats::as.formula(paste(
-      "log_price ~ near_bin:own + near_bin:elsewhere + own + elsewhere |",
-      CONFIG$fixed_effects
-    )),
+    attention_repeat_headline_formula(
+      "near_bin:own + near_bin:elsewhere + own + elsewhere"
+    ),
     data = dat,
     vcov = spatial_vcov(),
     mem.clean = TRUE
   )
-  # Pre-pruned sample should drop no rows; verify FE solver convergence.
+  # The sample is already pruned, so the fit must keep every row.
   stopifnot(
     stats::nobs(model) == nrow(dat),
     all(model$iterations < model$fixef.iter)
@@ -131,11 +127,6 @@ estimate_market <- function(market, districts, exposure) {
   data.table::data.table(
     market = market,
     term = terms,
-    time_fe = if ("year_quarter" %in% model$fixef_vars) {
-      "Year-quarter"
-    } else {
-      "Calendar quarter"
-    },
     estimate = coef_table[, "Estimate"],
     std_error = coef_table[, "Std. Error"],
     p_value = coef_table[, "Pr(>|t|)"],
@@ -151,14 +142,6 @@ estimate_market <- function(market, districts, exposure) {
 # 4. Table Export
 # ==============================================================================
 
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
-}
-
 coefficient_rows <- function(label, coefficients) {
   c(
     table_row(label, sprintf("\\num{%.3f}%s", coefficients$estimate,
@@ -170,7 +153,7 @@ coefficient_rows <- function(label, coefficients) {
 # Write a bare booktabs/siunitx tabular fragment with columns in CONFIG$samples
 # order (sales, then rentals).
 write_table <- function(results) {
-  # One row per market column; also supplies column-level sample metadata.
+  # One row per market, which also supplies the years, observations, and fit.
   own <- results[term == "near_bin:own"]
   yes <- rep("Yes", nrow(own))
 
@@ -187,9 +170,10 @@ write_table <- function(results) {
     coefficient_rows("log(1 + Own-district articles)", results[term == "own"]),
     coefficient_rows("log(1 + Articles not assigned to own district)",
                      results[term == "elsewhere"]),
+    table_row("Near $\\times$ trend", yes),
     table_row("Property FE", yes),
-    table_row("Time FE", own$time_fe),
-    table_row("MSOA $\\times$ year FE", yes),
+    table_row("Linear time trend", yes),
+    table_row("Time FE", rep("Year", nrow(own))),
     table_row("Observations", sprintf("\\num{%d}", as.integer(own$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", own$adj_r2)),
     "\\bottomrule",
@@ -210,8 +194,11 @@ write_table <- function(results) {
 main <- function() {
   districts <- lsoa_districts()
   exposure <- load_exposure()
-  results <- data.table::rbindlist(lapply(
-    names(CONFIG$samples), estimate_market, districts = districts, exposure = exposure
+  cat("Building repeat-property samples...\n")
+  samples <- build_attention_repeat_samples(CONFIG$samples)
+  results <- data.table::rbindlist(Map(
+    estimate_market, names(CONFIG$samples), samples,
+    MoreArgs = list(districts = districts, exposure = exposure)
   ))
   write_table(results)
 

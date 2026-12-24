@@ -3,9 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate whether recent media coverage amplifies the capitalization
-#          of sewage spill exposure into house prices and rents. Uses trailing
-#          1-, 2-, and 4-quarter LexisNexis article counts, ending with the
-#          quarter before the transaction quarter, interacted with spill exposure.
+#          of sewage spill exposure into house prices and rents.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-06-22
@@ -16,12 +14,11 @@
 #   - data/processed/cross_section/rentals/prior_to_rental/
 #   - data/processed/house_price.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
-#   - output/tables/did_articles_windowed_prior_<RADIUS>m_<MEASURE>.tex
-#   - output/tables/did_articles_windowed_prior_comparison.tex
-#   - output/tables/did_articles_windowed_prior_<RADIUS>m_effect_sizes.csv
+#   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex (1q, 2q, and 4q)
+#   - output/tables/did_articles_windowed_prior_comparison.tex (1 km)
+#   - output/tables/did_articles_windowed_prior_<RAD>m_effect_sizes.csv
 #
 # ==============================================================================
 
@@ -44,15 +41,13 @@ REQUIRED_PACKAGES <- c(
   "modelsummary",
   "purrr",
   "rio",
-  "tibble",
-  "tinytable"
+  "tibble"
 )
 
 check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
-# Shared table formatting helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 
 source(
@@ -80,6 +75,7 @@ source(
 # ==============================================================================
 CONFIG <- list(
   sales_end_qtr_id = 16L,
+  # 2023 Q4, because no 2024 rental data are available.
   rental_end_qtr_id = 12L,
   windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
@@ -99,85 +95,31 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Package Management
-# ==============================================================================
-initialise_environment <- function() {
-  invisible(lapply("dplyr", function(pkg) {
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
-  }))
-}
-
-
-# ==============================================================================
-# 3. Shared Formatting Helpers
+# 2. Helpers
 # ==============================================================================
 interaction_term <- function(salience_col) {
   paste0("spill_count_weekly_avg:", salience_col)
 }
 
-make_formula <- function(rhs, fixed_effects = NULL) {
-  stats::as.formula(paste0(
-    "log_price ~ ",
-    rhs,
-    if (!is.null(fixed_effects)) paste0(" | ", fixed_effects) else ""
-  ))
-}
-
 format_estimate <- function(model, term, fmt = 3L) {
-  coef_table <- fixest::coeftable(model)
-
-  if (!term %in% rownames(coef_table)) {
-    stop("Required comparison coefficient is missing: ", term, call. = FALSE)
-  }
-
-  estimate <- coef_table[term, "Estimate"]
-  std_error <- coef_table[term, "Std. Error"]
-  p_value <- coef_table[term, "Pr(>|t|)"]
-
-  if (!all(is.finite(c(estimate, std_error, p_value)))) {
-    stop("Required comparison coefficient is non-finite: ", term, call. = FALSE)
-  }
-
-  stars <- dplyr::case_when(
-    p_value < 0.01 ~ "***",
-    p_value < 0.05 ~ "**",
-    p_value < 0.1 ~ "*",
-    TRUE ~ ""
-  )
+  coef_stats <- extract_fixest_term(model, term)
 
   paste0(
-    formatC(estimate, format = "f", digits = fmt),
-    stars,
+    formatC(coef_stats[["estimate"]], format = "f", digits = fmt),
+    significance_stars(coef_stats[["p_value"]]),
     " (",
-    formatC(std_error, format = "f", digits = fmt),
+    formatC(coef_stats[["std_error"]], format = "f", digits = fmt),
     ")"
   )
 }
 
-extract_estimate <- function(model, term) {
-  coef_table <- fixest::coeftable(model)
-
-  if (!term %in% rownames(coef_table)) {
-    stop("Required comparison coefficient is missing: ", term, call. = FALSE)
-  }
-
-  out <- c(
-    estimate = coef_table[term, "Estimate"],
-    std_error = coef_table[term, "Std. Error"],
-    p_value = coef_table[term, "Pr(>|t|)"]
-  )
-
-  if (!all(is.finite(out))) {
-    stop("Required comparison coefficient is non-finite: ", term, call. = FALSE)
-  }
-
-  out
-}
-
 
 # ==============================================================================
-# 4. Data Preparation
+# 3. Data Preparation
 # ==============================================================================
+
+# Log columns of every article measure. The samples require all of them to be
+# finite, so every measure is estimated on the same transactions.
 article_log_columns <- function(articles) {
   grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
 }
@@ -188,6 +130,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
   dat_cs_sales <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
     dplyr::filter(.data$radius == rad) |>
     dplyr::filter(.data$n_spill_sites > 0) |>
+    dplyr::select("house_id", "price", "spill_count_weekly_avg") |>
     dplyr::collect()
 
   cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), rad))
@@ -199,8 +142,12 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     dplyr::inner_join(sales, by = "house_id") |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$price.y)) |>
+    dplyr::mutate(
+      log_price = log(.data$price.y),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
+      # Exposure is NA when any nearby Site Group has unknown spill evidence.
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
       !is.na(.data$lsoa),
@@ -232,6 +179,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
   dat_cs_rentals <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
     dplyr::filter(.data$radius == rad) |>
     dplyr::filter(.data$n_spill_sites > 0) |>
+    dplyr::select("rental_id", "listing_price", "spill_count_weekly_avg") |>
     dplyr::collect()
 
   cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), rad))
@@ -243,7 +191,10 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     dplyr::inner_join(rentals, by = "rental_id") |>
     dplyr::inner_join(articles, by = "qtr_id") |>
     add_calendar_quarter() |>
-    dplyr::mutate(log_price = log(.data$listing_price.y)) |>
+    dplyr::mutate(
+      log_price = log(.data$listing_price.y),
+      trend = (.data$qtr_id - 1) / 4
+    ) |>
     dplyr::filter(
       !is.na(.data$spill_count_weekly_avg),
       dplyr::if_all(dplyr::all_of(log_cols), is.finite),
@@ -272,78 +223,18 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
 
 
 # ==============================================================================
-# 5. Estimation
+# 4. Estimation
 # ==============================================================================
-estimate_models <- function(dat, dat_rental, salience_col) {
+# `columns` indexes the main-table columns to estimate.
+estimate_models <- function(dat, dat_rental, salience_col, columns = TRUE) {
   cat("\nEstimating regression models...\n")
 
-  interaction <- interaction_term(salience_col)
-
-  base_terms <- paste0("spill_count_weekly_avg + ", salience_col, " + ", interaction)
-  sales_controls <- paste0(base_terms, " + property_type + old_new + duration")
-  rental_controls <- paste0(base_terms, " + property_type + bedrooms + bathrooms")
-
+  rhs <- paste0(
+    "spill_count_weekly_avg + ", salience_col, " + ", interaction_term(salience_col)
+  )
   models <- list(
-    model_sale_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_1b = fixest::feols(
-      make_formula(sales_controls),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_3 = fixest::feols(
-      make_formula(sales_controls, paste("msoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_sale_5 = fixest::feols(
-      make_formula(sales_controls, paste("lsoa +", time_fe())),
-      data = dat,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1 = fixest::feols(
-      make_formula(base_terms),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_1b = fixest::feols(
-      make_formula(rental_controls),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_2 = fixest::feols(
-      make_formula(base_terms, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_3 = fixest::feols(
-      make_formula(rental_controls, paste("msoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_4 = fixest::feols(
-      make_formula(base_terms, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    ),
-    model_rent_5 = fixest::feols(
-      make_formula(rental_controls, paste("lsoa +", time_fe())),
-      data = dat_rental,
-      vcov = spatial_vcov()
-    )
+    main = estimate_panels(rhs, dat, dat_rental, columns = columns),
+    lsoa = estimate_panels(rhs, dat, dat_rental, "lsoa", columns = HEADLINE_COLUMN)
   )
 
   cat("  Model battery estimated; using Conley 1 km SEs\n")
@@ -351,18 +242,20 @@ estimate_models <- function(dat, dat_rental, salience_col) {
   models
 }
 
+# Headline column with MSOA and with LSOA effects, for the window comparison and
+# the effect sizes. Both elements of `models` must hold only that column.
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$model_sale_3,
-    sale_lsoa = models$model_sale_5,
-    rent_msoa = models$model_rent_3,
-    rent_lsoa = models$model_rent_5
+    sale_msoa = models$main[["House Sales"]][[1]],
+    sale_lsoa = models$lsoa[["House Sales"]][[1]],
+    rent_msoa = models$main[["House Rentals"]][[1]],
+    rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
 
 
 # ==============================================================================
-# 6. Export Per-Window Tables
+# 5. Table Export
 # ==============================================================================
 measure_slug <- function(measure) {
   windowed_article_quarterly_measure_slugs[[measure]]
@@ -384,16 +277,11 @@ intensive_effect_size_path <- function(rad) {
   )
 }
 
-export_measure_table <- function(models, measure, rad, salience_col) {
+export_measure_table <- function(panels, measure, rad, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
-  cumulative <- measure == "Cumulative"
-  salience_label <- if (cumulative) {
-    "$\\log (\\text{Articles})$"
-  } else {
-    paste0("$\\log (\\text{Articles}_{", measure, "})$")
-  }
+  salience_label <- paste0("$\\log (\\text{Articles}_{", measure, "})$")
   interaction_label <- paste0(
     "{Spills per week (avg.) \\\\ $\\times$ ",
     salience_label,
@@ -406,93 +294,36 @@ export_measure_table <- function(models, measure, rad, salience_col) {
     stats::setNames(interaction_label, interaction)
   )
 
-  gof_map <- tibble::tribble(
-    ~raw, ~clean, ~fmt,
-    "nobs", "Observations", 0,
-    "adj.r.squared", "Adj. R-squared", 3
-  )
-
-  add_rows <- tibble::tribble(
-    ~term, ~`(1)`, ~`(2)`, ~`(3)`, ~`(4)`, ~`(5)`, ~`(6)`,
-    ~`(7)`, ~`(8)`, ~`(9)`, ~`(10)`, ~`(11)`, ~`(12)`,
-    "Property controls", "No", "Yes", "No", "Yes", "No", "Yes",
-    "No", "Yes", "No", "Yes", "No", "Yes",
-    "Location FE", "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "No", "No", "MSOA", "MSOA", "LSOA", "LSOA",
-    "Time FE", "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label(),
-    "No", "No", time_fe_label(), time_fe_label(), time_fe_label(), time_fe_label()
-  )
-  attr(add_rows, "position") <- "coef_end"
-
   custom_notes <- paste0(
     "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure, public attention, and property values. The sample includes all properties within ",
     rad,
-    "m of a storm overflow in England, 2021 Q2--2024 Q4 for sales and 2021 Q2--2023 Q4 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--6) or the log weekly asking rent for rentals (columns 7--12). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
+    "m of a storm overflow in England, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are available). The dependent variable is the log transaction price for sales (columns 1--5) or the log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ",
     rad,
-    "m from January 2021 to the transaction date. ",
-    salience_label,
-    if (cumulative) {
-      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from January 2021 through the end of the quarter before the transaction quarter. "
-    } else {
-      paste0(
-        " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
-        sub("q$", "", measure),
-        "-quarter window ending with the quarter before the transaction quarter. "
-      )
-    },
-    "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
-  )
-
-  panels <- list(
-    "House Sales" = list(
-      "(1)" = models$model_sale_1,
-      "(2)" = models$model_sale_1b,
-      "(3)" = models$model_sale_2,
-      "(4)" = models$model_sale_3,
-      "(5)" = models$model_sale_4,
-      "(6)" = models$model_sale_5
-    ),
-    "House Rentals" = list(
-      "(7)" = models$model_rent_1,
-      "(8)" = models$model_rent_1b,
-      "(9)" = models$model_rent_2,
-      "(10)" = models$model_rent_3,
-      "(11)" = models$model_rent_4,
-      "(12)" = models$model_rent_5
-    )
-  )
-
-  table_latex <- modelsummary::modelsummary(
-    panels,
-    shape = "cbind",
-    output = "latex",
-    escape = FALSE,
-    estimate = "{estimate}{stars}",
-    statistic = "({std.error})",
-    stars = c("*" = 0.1, "**" = 0.05, "***" = 0.01),
-    fmt = fmt_table,
-    coef_map = coef_labels,
-    gof_map = gof_map,
-    add_rows = add_rows,
-    notes = " ",
-    title = paste0(
-      "Effect of Sewage Spills on Property Values: ",
-      if (cumulative) "Log Cumulative" else paste0("Log ", sub("q$", "-quarter", measure)),
-      " Media Coverage (Prior to Transaction)"
-    )
-  )
-
-  table_latex <- patch_modelsummary_latex(
-    table_latex = table_latex,
-    label = paste0(
-      "tbl:did-articles-windowed-prior-", rad, "m-", measure_slug(measure)
-    ),
-    notes = custom_notes
+    "m from January 2021 to the transaction date. Observations with incomplete annual reporting within ",
+    rad,
+    "m (including overflows that stopped reporting and left the register) are excluded. ",
+    gsub("\\", "\\\\", salience_label, fixed = TRUE),
+    " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
+    sub("q$", "", measure),
+    "-quarter window ending with the quarter before the transaction quarter. ",
+    "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
   output_path <- intensive_table_path(rad, measure)
-  ensure_output_dir(output_path)
-  writeLines(table_latex, output_path)
+  write_regression_table(
+    panels,
+    coef_map = coef_labels,
+    title = paste0(
+      "Effect of Sewage Spills on Property Values: Log ",
+      sub("q$", "-quarter", measure),
+      " Media Coverage (Prior to Transaction)"
+    ),
+    label = paste0(
+      "tbl:did-articles-windowed-prior-", rad, "m-", measure_slug(measure)
+    ),
+    notes = custom_notes,
+    path = output_path
+  )
 
   cat(sprintf("LaTeX table exported to: %s\n", output_path))
 
@@ -501,7 +332,7 @@ export_measure_table <- function(models, measure, rad, salience_col) {
 
 
 # ==============================================================================
-# 7. Comparison Table and Summary
+# 6. Window Comparison Table
 # ==============================================================================
 write_window_comparison_table <- function(models_by_measure) {
   measure_labels <- names(models_by_measure)
@@ -528,7 +359,7 @@ write_window_comparison_table <- function(models_by_measure) {
   table_lines <- c(
     "\\begin{table}[H]",
     "\\centering",
-    "\\caption{Media Coverage and Property Values: Cumulative vs Windowed Article Counts}",
+    "\\caption{Media Coverage and Property Values: Cumulative vs Windowed Article Counts (1 km Radius)}",
     "\\label{tbl:did-articles-windowed-prior-comparison}",
     "\\begin{tblr}{",
     "width=\\linewidth,",
@@ -546,13 +377,13 @@ write_window_comparison_table <- function(models_by_measure) {
       ),
       " \\\\"
     ),
-    paste0(make_row("msoa", "Property controls + MSOA FE"), " \\\\"),
-    paste0(make_row("lsoa", "Property controls + LSOA FE"), " \\\\"),
+    paste0(make_row("msoa", "Property controls + MSOA FE + year FE"), " \\\\"),
+    paste0(make_row("lsoa", "Property controls + LSOA FE + year FE"), " \\\\"),
     "\\hline",
     "\\end{tblr}",
     "\\vspace{0.3em}",
     "\\begin{minipage}{\\linewidth}",
-    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021 Q2--2024 Q4 and rentals from 2021 Q2--2023 Q4 at the 250m radius and include property controls, the stated location fixed effects, and ", time_fe_note(), ". Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
+    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021--2024 and rentals from 2021--2023 at the 1 km radius and include property controls, the stated location fixed effects, and year fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
     "\\end{minipage}",
     "\\end{table}"
   )
@@ -561,7 +392,6 @@ write_window_comparison_table <- function(models_by_measure) {
     CONFIG$output_dir,
     "did_articles_windowed_prior_comparison.tex"
   )
-  ensure_output_dir(output_path)
   writeLines(table_lines, output_path)
 
   cat(sprintf("Comparison table exported to: %s\n", output_path))
@@ -569,12 +399,15 @@ write_window_comparison_table <- function(models_by_measure) {
   invisible(output_path)
 }
 
+
 # ==============================================================================
-# 8. Per-Window Workflow
+# 7. Per-Radius Workflow
 # ==============================================================================
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
+  # The transactions are not filtered by date, so the join on `qtr_id` ends each
+  # market's sample at these quarters.
   sales_articles <- dplyr::filter(
     articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
   )
@@ -586,8 +419,16 @@ run_for_radius <- function(rad, sales, rentals, articles) {
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
-    models <- estimate_models(dat, dat_rental, salience_col)
-    export_measure_table(models, measure, rad, salience_col)
+    # did_articles_prior.R writes the full table for the cumulative measure.
+    headline_only <- measure == "Cumulative"
+    models <- estimate_models(
+      dat, dat_rental, salience_col,
+      columns = if (headline_only) HEADLINE_COLUMN else TRUE
+    )
+    if (!headline_only) {
+      export_measure_table(models$main, measure, rad, salience_col)
+      models$main <- lapply(models$main, `[`, HEADLINE_COLUMN)
+    }
     preferred_models(models)
   })
 
@@ -600,7 +441,7 @@ run_for_radius <- function(rad, sales, rentals, articles) {
     spill_col = "spill_count_weekly_avg",
     metadata = list(radius = rad)
   )
-  if (rad == 250L) {
+  if (rad == 1000L) {
     write_window_comparison_table(models_by_measure)
   }
 
@@ -612,16 +453,15 @@ run_for_radius <- function(rad, sales, rentals, articles) {
 
 
 # ==============================================================================
-# 9. Main Workflow
+# 8. Execution
 # ==============================================================================
 main <- function() {
-  initialise_environment()
-
   dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
 
   cat("Loading LexisNexis article counts...\n")
   articles <- load_quarterly_articles_data(
     path = CONFIG$article_path,
+    origin = as.Date("1989-03-01"),
     windows = CONFIG$windows
   )
   cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))

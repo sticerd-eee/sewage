@@ -293,10 +293,10 @@ stopifnot(
   !any(grepl("(0.01)", table_text, fixed = TRUE)),
   !any(grepl("Near--far gap at mean salience", table_text, fixed = TRUE)),
   any(grepl(
-    "\\textbf{Property controls + MSOA FE}", table_text, fixed = TRUE
+    "\\textbf{Property controls + MSOA FE + year FE}", table_text, fixed = TRUE
   )),
   any(grepl(
-    "\\textbf{Property controls + LSOA FE}", table_text, fixed = TRUE
+    "\\textbf{Property controls + LSOA FE + year FE}", table_text, fixed = TRUE
   ))
 )
 

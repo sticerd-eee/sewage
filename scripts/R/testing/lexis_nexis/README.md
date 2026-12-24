@@ -11,13 +11,13 @@ Rscript scripts/R/testing/lexis_nexis/did_local_coverage.R
 Rscript scripts/R/testing/lexis_nexis/es_local_coverage.R
 ```
 
-Near properties are within 500 m of an overflow and far properties are more than 1 km and at most 2 km away. A district counts as covered from the calendar month of its first article with a qualifying incident location, so a transaction in that month can precede the article. The paper regression instead uses article stocks through the preceding quarter.
+Near properties are within 1 km of an overflow and far properties are more than 1 km and at most 2 km away. A district counts as covered from the calendar month of its first article with a qualifying incident location, so a transaction in that month can precede the article. The paper regression instead uses article stocks through the preceding quarter.
 
 | Study | Estimate and sample |
 |---|---|
 | T1 | Change in the near-far price gap after first district coverage in the 2021-24 sales and 2021-23 rental cross-sections, with near-by-district and near-by-month effects. |
 | T2 | The corresponding change among repeat properties, with property, MSOA-by-year and near-by-month effects. |
-| T3 | The staggered event study in repeat sales from 2009 and repeat rentals from 2014, by cohort of first coverage, with each cohort and event-year cell weighted by its near transactions. Read the pooled estimate alongside the joint pre-trend test, the cohort support and the leave-one-cohort-out estimates in `es_local_coverage_loco.csv`. On the selected panel the pooled estimates are not robust to leaving out one cohort. Rentals depend on the three-district 2019 cohort and sales on the seven-district 2014 cohort, so treat T3 as inconclusive. |
+| T3 | The staggered event study in repeat sales from 2009 and repeat rentals from 2014, by cohort of first coverage, with each cohort and event-year cell weighted by its near transactions. Read the pooled estimate alongside the joint pre-trend test, the cohort support and the leave-one-cohort-out estimates in `es_local_coverage_loco.csv`. On the selected panel the pooled estimates are not robust to leaving out one cohort. Rentals depend on the three-district 2019 cohort and sales on the seven-district 2014 cohort, so treat T3 as inconclusive. These T3 findings come from runs with a 500 m near band and have not been rerun at 1 km. |
 | T4 | Difference in the near-far response to the August 2022 shock across districts covered by July 2022, districts first covered through December 2024, and districts still uncovered at that date. The post period starts in August 2022. The cut-off dates are the same for both markets, so for rentals, which end in 2023, the middle group includes the districts first covered in 2024 (sixteen on the selected panel). |
 | T7 | Sensitivity of the T1 interaction to annual spill hours in the district and at the nearest overflow. Annual hours can include spills after the transaction. |
 

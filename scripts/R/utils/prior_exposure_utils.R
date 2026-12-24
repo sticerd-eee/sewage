@@ -3,6 +3,10 @@
 # Project: Sewage
 ############################################################
 
+# Expects spill_aggregation_utils.R, site_group_utils.R, and
+# dataset_publication_utils.R to be sourced first. Tags such as (R13) refer to
+# docs/plans/2026-08-17-002-refactor-layered-exposure-builders-plan.md.
+
 prior_exposure_schema_signature <- function(schema) {
   stats::setNames(
     vapply(schema$fields, function(field) field$type$ToString(), character(1)),
@@ -10,9 +14,7 @@ prior_exposure_schema_signature <- function(schema) {
   )
 }
 
-# The stable-sum discipline now lives in the shared measurement core; these
-# names stay as thin aliases so this engine's existing call sites keep reading
-# the same, and are retired when the engine moves onto the core wholesale.
+# Aliases for the stable sums in spill_aggregation_utils.R.
 prior_exposure_stable_sum <- function(value, na.rm = FALSE) {
   spill_stable_sum(value, na.rm = na.rm)
 }
@@ -184,8 +186,7 @@ prior_exposure_measurement_schema <- function(market) {
 #' Resolve the measurement-table build contract for one market.
 #'
 #' Shaped like `prior_exposure_variant()` so the shared loader and event join
-#' serve both, but carrying the measurement schema and asking for all four
-#' atomic evidence flags rather than their pre-combined verdict.
+#' serve both, but carrying the measurement schema.
 #'
 #' @param market One of `sale` or `rental`.
 #' @return A contract list with `grain` `"measurement"`.
@@ -248,6 +249,7 @@ prior_exposure_normalize_transactions <- function(
     transaction_endpoint = endpoint,
     n_days_in_window = n_days
   )
+  # Averages over fewer than 30 complete days are unstable.
   normalized <- normalized[n_days_in_window >= 30L]
   if (nrow(normalized) == 0L) {
     stop(
@@ -258,6 +260,8 @@ prior_exposure_normalize_transactions <- function(
       call. = FALSE
     )
   }
+  # The window excludes its endpoint, so a transaction at midnight on 1 January
+  # has the previous year as its cutoff.
   normalized[, cutoff_year := as.integer(format(
     transaction_endpoint - 1, "%Y", tz = "UTC"
   ))]
@@ -452,9 +456,8 @@ prior_exposure_join_events <- function(transaction_ids, data) {
     return(list(events_dt = NULL, lookup_chunk = public_lookup, internal_lookup = lookup_chunk))
   }
 
-  # Keep the historical event-join shape separate from the evidence attachment.
-  # data.table's grouped floating reducer is sensitive to the joined table's
-  # otherwise-unused columns, so project the exact established public shape.
+  # Keep only the pair and transaction fields that the event join carries, under
+  # their public names.
   event_sources <- data.table::copy(attached)
   event_metadata_fields <- intersect(
     c(
@@ -496,9 +499,8 @@ prior_exposure_event_order_key <- function() {
 prior_exposure_transaction_site_metrics <- function(joined, contract) {
   lookup <- data.table::copy(joined$internal_lookup)
   if (nrow(lookup) == 0L) return(NULL)
-  # No min(distance_m) dedupe: pair uniqueness is a validated property of the
-  # lookup (asserted by the measurement gate, R13), so each pair's own row is
-  # taken as it stands rather than collapsed.
+  # Pair uniqueness is asserted by the measurement gate (R13), so each pair's
+  # own row is taken as it stands.
   columns <- c("transaction_id", "site_id", "distance_m", "site_missing")
   if (contract$include_event_evidence) {
     columns <- c(columns, "has_unknown_event_evidence")
@@ -564,16 +566,18 @@ prior_exposure_reduce_radius <- function(site_metrics, transaction_ids, radii) {
   if (!"site_unknown_evidence" %in% names(site_metrics)) {
     site_metrics[, site_unknown_evidence := FALSE]
   }
-  # Preserve the historical accumulation order exactly: collapse distance ties,
-  # sort by distance, then take cumulative sums for rolling radius thresholds.
-  # Summing an expanded transaction/radius table changes low-order floating-point
-  # bits in production even though the mathematical result is equivalent.
+  # Collapse distance ties, sort by distance, and take cumulative sums, so a
+  # rolling join reads off the total at each radius. Summing an expanded
+  # transaction-by-radius table instead would change low-order floating-point
+  # bits.
   data.table::setorder(site_metrics, transaction_id, distance_m, site_id)
   site_agg <- site_metrics[, .(
     spill_hrs = prior_exposure_stable_sum(spill_hrs),
     spill_count = prior_exposure_stable_sum(spill_count),
     n_spill_sites = .N,
-    distance_sum = prior_exposure_stable_sum(distance_m),
+    # data.table gives a grouping variable length one within its group, so
+    # sum(distance_m) would count tied Site Groups once.
+    distance_sum = distance_m[1L] * .N,
     missing_sites = prior_exposure_stable_sum(site_missing),
     site_unknown_evidence = any(site_unknown_evidence),
     annual_returns_na_then_absent = any(annual_returns_na_then_absent)
@@ -631,7 +635,7 @@ prior_exposure_reduce_radius <- function(site_metrics, transaction_ids, radii) {
     )
   )]
   # No masking here: the cumulative measures stay as measured, and the
-  # derivation layer decides what has_missing_site hides (R16).
+  # derivation layer masks them where has_unknown_evidence is TRUE.
   metrics <- metrics[, .(
     transaction_id, radius, spill_hrs, n_spill_sites, spill_count,
     mean_distance, min_distance, has_missing_site, has_unknown_evidence,
@@ -715,8 +719,8 @@ prior_exposure_attach_rates <- function(result) {
 #'
 #' A thin derivation over the unmasked measurement grain: replicate each pair
 #' per configured radius that contains it, rejoin transaction metadata from
-#' the in-memory ledger, and apply the Stage-1 verdict — today's finding-11
-#' rule, the OR of `annual_returns_absent`, `annual_returns_na`, and
+#' the in-memory ledger, and apply the event-evidence verdict, the OR of
+#' `annual_returns_absent`, `annual_returns_na`, and
 #' `reported_positive_without_matched_events` (R15, R16). A transaction with
 #' no nearby Site Group keeps no rows here; only the radius grain
 #' re-enumerates the universe (R4). The rename of `annual_returns_absent` to
@@ -838,11 +842,9 @@ prior_exposure_calculate_metrics <- function(
 
 #' Build one chunk of the unmasked measurement table.
 #'
-#' The pair rows the engine already computes, kept rather than immediately
-#' masked (KTD1). Real pairs only, per R4: a transaction with no nearby Site
-#' Group contributes nothing, and no sentinel row stands in for it. No
-#' `min(distance_m)` dedupe, per R13 — pair uniqueness is asserted in the gate
-#' instead, so a duplicated lookup pair fails loudly rather than collapsing.
+#' Real pairs only, per R4: a transaction with no nearby Site Group contributes
+#' nothing, and no sentinel row stands in for it. Pair uniqueness is asserted in
+#' the gate (R13), so a duplicated lookup pair fails loudly.
 #'
 #' @param transaction_ids Transaction identifiers in this chunk.
 #' @param data Eagerly loaded prior-exposure inputs.
@@ -986,9 +988,8 @@ prior_exposure_measurement_key_columns <- function(contract) {
 
 #' Derive the exact pair keys a measurement chunk must contain.
 #'
-#' The lookup pairs themselves, unmodified. R13 replaces the engine's
-#' defensive `min(distance_m)` dedupe with this expectation plus the gate's
-#' uniqueness assertion, so a duplicated pair surfaces rather than collapsing.
+#' The lookup pairs themselves, unmodified, so that a duplicated pair fails the
+#' gate's uniqueness assertion (R13).
 #'
 #' @param transaction_ids Transaction identifiers in this chunk.
 #' @param data Eagerly loaded prior-exposure inputs.
@@ -1014,8 +1015,8 @@ prior_exposure_expected_measurement_keys <- function(transaction_ids, data,
 
 #' Stop on the first duplicated transaction-site pair, naming it.
 #'
-#' R13 replaced the engine's defensive `min(distance_m)` dedupe with an
-#' assertion, so both the chunk-local and stage-wide gates fail the same way.
+#' Shared by the chunk-local and stage-wide gates, so both fail the same way
+#' (R13).
 #'
 #' @param keys A table of the two key columns.
 #' @param contract The measurement contract.
@@ -1166,6 +1167,9 @@ publish_prior_exposure_measurement <- function(
   )
 }
 
+# Publication layer
+############################################################
+
 prior_exposure_validate_and_cast_public <- function(data, expected_schema) {
   was_tibble <- inherits(data, "tbl_df")
   data <- data.table::as.data.table(data)
@@ -1274,9 +1278,8 @@ prior_exposure_expected_chunk_keys <- function(transaction_ids, data, lookup = N
         radius = integer()
       )
     } else {
-      # The lookup pairs themselves, not a min(distance_m) collapse: pair
-      # uniqueness is asserted rather than deduped away (R13), so a duplicated
-      # pair surfaces as a duplicate-key failure downstream.
+      # The lookup pairs themselves, so a duplicated pair surfaces as a
+      # duplicate-key failure downstream (R13).
       lookup <- lookup[, .(transaction_id, site_id, distance_m)]
       keys <- lookup[rep(seq_len(.N), each = length(radii))]
       keys[, radius := rep(radii, times = nrow(lookup))]
@@ -1603,8 +1606,8 @@ prior_exposure_build_measurement <- function(config, market) {
 
 #' Publish a complete radius-partitioned prior-exposure generation.
 #'
-#' A complete in-memory candidate is staged for backwards compatibility. A
-#' caller may instead supply an incrementally assembled sibling `stage_path`.
+#' The caller supplies either a complete in-memory candidate, which is staged
+#' here, or an incrementally assembled sibling `stage_path`.
 #' Both paths use the same validation, backup, promotion, and restoration seam.
 #' Publication assumes one writer per canonical path.
 #'
@@ -1615,6 +1618,7 @@ prior_exposure_build_measurement <- function(config, market) {
 #' @param rename_path Injectable directory-rename seam used by focused tests.
 #' @param stage_path Existing incrementally assembled sibling stage.
 #' @param expected_rows Scalar expected row total for `stage_path`.
+#' @param remove_path Injectable removal seam used by focused tests.
 #' @return `output_path`, invisibly.
 publish_prior_exposure_dataset <- function(
     data, output_path, expected_schema, expected_radii,

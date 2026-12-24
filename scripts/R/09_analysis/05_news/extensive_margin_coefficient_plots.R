@@ -2,15 +2,11 @@
 # Extensive-Margin News Coefficient Plots
 # ==============================================================================
 #
-# Purpose: Estimate the near-far price gap for proximity to sewage overflow
-#          sites across six distance-band comparisons, and plot the post-break
-#          and news-coverage interaction coefficients for both the LSOA and
-#          MSOA fixed-effects specifications. Treatment is extensive-margin
-#          (near_bin = 1 for closer band, 0 for farther band).
+# Purpose: Test whether the effect of public attention on the near-far price gap
+#          depends on the distance bands that define near and far.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-02
 #
 # Inputs:
 #   - data/processed/house_price.parquet
@@ -19,7 +15,6 @@
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
 #
 # Outputs:
 #   - output/figures/extensive_margin_news_coefficients_lsoa.pdf
@@ -47,13 +42,10 @@ REQUIRED_PACKAGES <- c(
   "ggplot2",
   "glue",
   "here",
-  "lubridate",
   "modelsummary",
-  "purrr",
   "readxl",
   "rio",
   "rlang",
-  "scales",
   "showtext",
   "sysfonts",
   "stringr",
@@ -64,28 +56,31 @@ check_required_packages(REQUIRED_PACKAGES)
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
-# Shared table formatting and inference helpers
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
-news_utils <- new.env(parent = globalenv())
-sys.source(
+source(
   here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"),
-  envir = news_utils,
-  keep.source = FALSE
+  local = TRUE
+)
+source(
+  here::here(
+    "scripts", "R", "09_analysis", "05_news",
+    "windowed_article_effect_size_utils.R"
+  ),
+  local = TRUE
 )
 
 
 # ==============================================================================
 # 1. Configuration
 # ==============================================================================
-START_DATE <- as.Date("2021-01-01")
-SALES_END_DATE <- as.Date("2024-12-31")
-RENTAL_END_DATE <- as.Date("2023-12-31")
 SALES_END_MONTH_ID <- 48L
+# December 2023, because no 2024 rental data are available.
 RENTAL_END_MONTH_ID <- 36L
-LOOKUP_MAX_DISTANCE <- 10000
+LOOKUP_MAX_DISTANCE <- 2000
 
 PLOT_DPI <- 300
-FAMILIES <- c("post", "articles")
+# Attention measures plotted, with the variable that carries each.
+FAMILIES <- c(post = "post", articles = "log_cumulative_articles")
 
 # Paper and slides differ in canvas size, palette, and text scaling. Slides are
 # exported near their final Beamer display size (\linewidth is 14.6cm at
@@ -144,19 +139,19 @@ comparison_specs <- tibble::tribble(
   "250_vs_500_1000",    "0-250m vs 500-1000m",     0,  250,  500,  1000,
   "500_vs_500_1000",    "0-500m vs 500-1000m",     0,  500,  500,  1000,
   "500_vs_1000_2000",   "0-500m vs 1000-2000m",    0,  500, 1000,  2000,
-  "500_vs_500_2000",    "0-500m vs 500-2000m",     0,  500,  500,  2000
+  "500_vs_500_2000",    "0-500m vs 500-2000m",     0,  500,  500,  2000,
+  "1000_vs_1000_2000",  "0-1000m vs 1000-2000m",   0, 1000, 1000,  2000
 )
 
-time_label <- tolower(time_fe_label())
 spec_grid <- tibble::tribble(
-  ~spec_id,                ~spec_label,                                     ~controls, ~fe_unit,
-  "msoa_quarter_controls", paste("MSOA +", time_label, "FE + controls"), TRUE,      "msoa",
-  "lsoa_quarter_controls", paste("LSOA +", time_label, "FE + controls"), TRUE,      "lsoa"
+  ~spec_id,             ~fe_unit,
+  "msoa_year_controls", "msoa",
+  "lsoa_year_controls", "lsoa"
 )
 
 
 # ==============================================================================
-# 2. Package Management & Environment
+# 2. Package Attachment
 # ==============================================================================
 initialise_environment <- function() {
   invisible(
@@ -257,11 +252,6 @@ theme_pref <- function(settings) {
 
 # 4.1 General Utilities --------------------------------------------------------
 
-month_id_from_date <- function(x) {
-  x_date <- as.Date(x)
-  (lubridate::year(x_date) - 2021L) * 12L + lubridate::month(x_date)
-}
-
 controls_for_market <- function(market) {
   market <- tolower(as.character(market))
   switch(
@@ -292,10 +282,10 @@ pretty_market <- function(market) {
 
 # 4.2 Data Loading Functions ---------------------------------------------------
 
-#' Load quarterly LexisNexis article counts with cumulative totals
 load_articles <- function() {
-  news_utils$load_quarterly_articles_data(
-    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet")
+  load_quarterly_articles_data(
+    here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
+    origin = as.Date("1989-03-01")
   )
 }
 
@@ -327,260 +317,93 @@ load_nearest_lookup <- function(path, id_col) {
     dplyr::collect()
 }
 
-#' Load Land Registry sales transactions (2021-2024)
-load_sales_transactions <- function() {
-  rio::import(
-    here::here("data", "processed", "house_price.parquet"),
-    trust = TRUE
-  ) |>
-    tibble::as_tibble() |>
-    dplyr::select(dplyr::any_of(c(
-      "house_id", "price", "date_of_transfer", "property_type",
-      "old_new", "duration", "lsoa", "msoa", "latitude", "longitude", "qtr_id"
-    ))) |>
-    dplyr::mutate(
-      date_of_transfer = as.Date(.data$date_of_transfer),
-      month_id      = month_id_from_date(.data$date_of_transfer),
-      log_price     = log(.data$price),
-      property_type = forcats::fct_drop(forcats::as_factor(.data$property_type)),
-      old_new       = forcats::fct_drop(forcats::as_factor(.data$old_new)),
-      duration      = forcats::fct_drop(forcats::as_factor(.data$duration))
-    ) |>
-    dplyr::filter(
-      .data$date_of_transfer >= START_DATE,
-      .data$date_of_transfer <= SALES_END_DATE,
-      .data$month_id >= 1L,
-      .data$month_id <= SALES_END_MONTH_ID,
-      is.finite(.data$log_price)
-    )
-}
-
-#' Load Zoopla rental listings (2021-2023)
-load_rental_transactions <- function() {
-  rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    trust = TRUE
-  ) |>
-    tibble::as_tibble() |>
-    dplyr::select(dplyr::any_of(c(
-      "rental_id", "listing_price", "rented_est", "property_type",
-      "bedrooms", "bathrooms", "lsoa", "msoa", "latitude", "longitude", "qtr_id"
-    ))) |>
-    dplyr::mutate(
-      rented_est    = as.Date(.data$rented_est),
-      month_id      = month_id_from_date(.data$rented_est),
-      log_price     = log(.data$listing_price),
-      property_type = forcats::fct_drop(forcats::as_factor(.data$property_type))
-    ) |>
-    dplyr::filter(
-      .data$rented_est >= START_DATE,
-      .data$rented_est <= RENTAL_END_DATE,
-      .data$month_id >= 1L,
-      .data$month_id <= RENTAL_END_MONTH_ID,
-      is.finite(.data$log_price)
-    )
-}
-
-#' Prepare a market dataset by joining transactions to nearest-site lookups
-#' and merging in article counts and the post-break indicator
+#' Attach the article series, post-peak indicator, and trend to transactions,
+#' and pair them with the nearest-site lookup
 prepare_market_data <- function(market, peak_qtr_id, articles) {
   if (market == "sales") {
-    transactions   <- load_sales_transactions()
-    nearest_lookup <- load_nearest_lookup(
-      here::here("data", "processed", "spill_house_lookup.parquet"),
-      "house_id"
-    )
-    id_col <- "house_id"
+    transactions <- load_sales_transactions(
+      here::here("data", "processed", "house_price.parquet")
+    ) |>
+      dplyr::mutate(log_price = log(.data$price))
+    end_month_id <- SALES_END_MONTH_ID
+    lookup_path  <- here::here("data", "processed", "spill_house_lookup.parquet")
+    id_col       <- "house_id"
   } else {
-    transactions   <- load_rental_transactions()
-    nearest_lookup <- load_nearest_lookup(
-      here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-      "rental_id"
-    )
-    id_col <- "rental_id"
+    transactions <- load_rental_transactions(
+      here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+    ) |>
+      dplyr::mutate(log_price = log(.data$listing_price))
+    end_month_id <- RENTAL_END_MONTH_ID
+    lookup_path  <- here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    id_col       <- "rental_id"
   }
 
-  transactions |>
-    dplyr::inner_join(nearest_lookup, by = id_col) |>
+  transactions <- transactions |>
+    dplyr::filter(
+      .data$month_id >= 1L,
+      .data$month_id <= end_month_id,
+      is.finite(.data$log_price)
+    ) |>
     dplyr::left_join(
       articles |>
-        dplyr::select(
-          .data$qtr_id, .data$cumulative_articles, .data$log_cumulative_articles
-        ),
+        dplyr::select("qtr_id", "cumulative_articles", "log_cumulative_articles"),
       by = "qtr_id"
     ) |>
     add_calendar_quarter() |>
     dplyr::mutate(
-      post   = as.integer(.data$qtr_id >= peak_qtr_id),
-      market = market
+      post  = as.integer(.data$qtr_id >= peak_qtr_id),
+      trend = (.data$qtr_id - 1) / 4
     )
-}
 
-# 4.3 Sample Construction -----------------------------------------------------
-
-#' Restrict data to a near/far comparison band and flag near_bin
-build_comparison_sample <- function(data, comparison_row) {
-  data |>
-    dplyr::filter(
-      (.data$min_distance >= comparison_row$near_min &
-         .data$min_distance <= comparison_row$near_max) |
-        (.data$min_distance > comparison_row$far_min &
-           .data$min_distance <= comparison_row$far_max)
-    ) |>
-    dplyr::mutate(
-      near_bin         = as.integer(.data$min_distance <= comparison_row$near_max),
-      comparison_id    = comparison_row$comparison_id,
-      comparison_label = comparison_row$comparison_label
-    )
-}
-
-# 4.4 Estimation Functions -----------------------------------------------------
-
-# Conley standard errors with a 1 km cutoff for every specification, whatever
-# its fixed-effect unit, matching the sibling table scripts in this folder
-# (see "Property-Level Inference" in CONCEPTS.md).
-resolve_vcov <- function(spec_row) {
-  spatial_vcov()
-}
-
-build_formula <- function(family, spec_row, market) {
-  controls <- if (isTRUE(spec_row$controls)) controls_for_market(market) else character()
-  rhs <- c("near_bin")
-
-  if (family == "post") {
-    rhs <- c(rhs, "post", "near_bin:post")
-  } else if (family == "articles") {
-    rhs <- c(rhs, "log_cumulative_articles", "near_bin:log_cumulative_articles")
-  }
-
-  rhs <- c(rhs, controls)
-  rhs_text <- paste(rhs, collapse = " + ")
-
-  stats::as.formula(
-    glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + {time_fe()}")
+  list(
+    transactions = transactions,
+    lookup       = load_nearest_lookup(lookup_path, id_col),
+    id_col       = id_col
   )
 }
 
-required_vars_for_family <- function(family, spec_row, market) {
-  vars <- c("log_price", "near_bin")
-  if (family == "post") {
-    vars <- c(vars, "post")
-  } else if (family == "articles") {
-    vars <- c(vars, "log_cumulative_articles")
-  }
-  if (isTRUE(spec_row$controls)) {
-    vars <- c(vars, controls_for_market(market))
-  }
-  if (spec_row$fe_unit != "none") {
-    vars <- c(vars, spec_row$fe_unit, all.vars(stats::as.formula(paste("~", time_fe()))))
-  }
-  unique(vars)
-}
+# 4.3 Estimation Functions -----------------------------------------------------
 
-target_term_for_family <- function(family) {
-  dplyr::case_match(
-    family,
-    "post"     ~ "near_bin:post",
-    "articles" ~ "near_bin:log_cumulative_articles"
-  )
-}
-
-pick_term <- function(coef_names, target) {
-  reverse_target <- paste(rev(strsplit(target, ":", fixed = TRUE)[[1]]), collapse = ":")
-  hit <- coef_names[coef_names %in% c(target, reverse_target)]
-  if (length(hit) > 0) hit[[1]] else NA_character_
-}
-
-#' Extract a single coefficient row from a fitted model
-extract_model_term <- function(model, target_term, metadata) {
-  status_row <- function(status, nobs = NA_integer_) {
-    tibble::as_tibble(metadata) |>
-      dplyr::mutate(
-        term      = NA_character_,
-        estimate  = NA_real_,
-        std_error = NA_real_,
-        statistic = NA_real_,
-        p_value   = NA_real_,
-        nobs      = nobs,
-        adj_r2    = NA_real_,
-        status    = status
-      )
-  }
-
-  if (is.null(model)) return(status_row("model_null"))
-
-  ct <- as.data.frame(fixest::coeftable(model))
-  ct$term <- rownames(ct)
-  chosen_term <- pick_term(ct$term, target_term)
-
-  if (is.na(chosen_term)) {
-    return(status_row("target_term_missing", nobs = stats::nobs(model)))
-  }
-
-  ct |>
-    dplyr::filter(.data$term == chosen_term) |>
-    dplyr::transmute(
-      estimate  = Estimate,
-      std_error = `Std. Error`,
-      statistic = `t value`,
-      p_value   = `Pr(>|t|)`
-    ) |>
-    dplyr::mutate(
-      term   = chosen_term,
-      nobs   = stats::nobs(model),
-      adj_r2 = suppressWarnings(tryCatch(
-        as.numeric(fixest::fitstat(model, "ar2"))[[1]],
-        error = function(e) NA_real_
-      ))
-    ) |>
-    dplyr::bind_cols(tibble::as_tibble(metadata)) |>
-    dplyr::mutate(status = "ok")
-}
-
-#' Estimate a single model for one family x specification
+#' Estimate one attention measure with one location effect and return the
+#' interaction coefficient
+#'
+#' The common linear trend stays beside the year effects, which do not absorb a
+#' slope that moves by quarter.
 estimate_one_model <- function(sample, market, comparison_row, family, spec_row) {
-  metadata <- list(
-    market           = market,
-    comparison_id    = comparison_row$comparison_id,
-    comparison_label = comparison_row$comparison_label,
-    family           = family,
-    spec_id          = spec_row$spec_id,
-    spec_label       = spec_row$spec_label
-  )
+  controls  <- controls_for_market(market)
+  attention <- FAMILIES[[family]]
+  term      <- paste0("near_bin:", attention)
+  rhs       <- c("near_bin", attention, term, "near_bin:trend", "trend", controls)
+  rhs_text  <- paste(rhs, collapse = " + ")
 
-  needed   <- required_vars_for_family(family, spec_row, market)
+  needed <- c(
+    "log_price", "near_bin", "trend", attention, controls, spec_row$fe_unit, "year"
+  )
   data_est <- sample |>
     dplyr::filter(stats::complete.cases(dplyr::pick(dplyr::all_of(needed))))
 
-  if (nrow(data_est) == 0 || dplyr::n_distinct(data_est$near_bin) < 2) {
-    return(
-      tibble::as_tibble(metadata) |>
-        dplyr::mutate(
-          term = NA_character_, estimate = NA_real_, std_error = NA_real_,
-          statistic = NA_real_, p_value = NA_real_,
-          nobs = nrow(data_est), adj_r2 = NA_real_,
-          status = "insufficient_variation"
-        )
-    )
-  }
-
-  model <- tryCatch(
-    fixest::feols(
-      fml  = build_formula(family, spec_row, market),
-      data = data_est,
-      vcov = resolve_vcov(spec_row)
+  model <- fixest::feols(
+    stats::as.formula(
+      glue::glue("log_price ~ {rhs_text} | {spec_row$fe_unit} + year")
     ),
-    error = function(e) NULL
+    data = data_est,
+    vcov = spatial_vcov()
   )
+  coef_stats <- extract_fixest_term(model, term)
 
-  extract_model_term(model, target_term_for_family(family), metadata)
+  tibble::tibble(
+    market           = market,
+    comparison_label = comparison_row$comparison_label,
+    family           = family,
+    spec_id          = spec_row$spec_id,
+    estimate         = coef_stats[["estimate"]],
+    std_error        = coef_stats[["std_error"]]
+  )
 }
 
-# 4.5 Plot Function ------------------------------------------------------------
+# 4.4 Plot Function ------------------------------------------------------------
 
-#' Compact band labels for slides: "0-250m vs 250-500m" -> "0-250 vs 250-500 m"
-#' with en-dashes. Applied as a scale label function so the factor levels and
-#' ordering set in `prepare_plot_data()` are left untouched.
+#' Compact band labels for slides, such as "0–250 vs 250–500 m"
 slide_comparison_label <- function(x) {
   x |>
     stringr::str_remove("m(?= vs )") |>
@@ -629,18 +452,18 @@ make_coefficient_plot <- function(data, settings) {
 # 5. Data Loading
 # ==============================================================================
 cat("Loading reference data...\n")
-peak_qtr_id <- news_utils$load_google_trends_peak(
+peak_qtr_id <- load_google_trends_peak(
   here::here("data", "raw", "google_trends", "google_trends_uk.xlsx")
 )$peak_qtr_id
 articles <- load_articles()
 
 cat("Preparing sales data...\n")
 sales_data <- prepare_market_data("sales", peak_qtr_id, articles)
-cat("  ", nrow(sales_data), " matched sales transactions\n", sep = "")
+cat("  ", nrow(sales_data$transactions), " sales transactions\n", sep = "")
 
 cat("Preparing rentals data...\n")
 rentals_data <- prepare_market_data("rentals", peak_qtr_id, articles)
-cat("  ", nrow(rentals_data), " matched rental listings\n", sep = "")
+cat("  ", nrow(rentals_data$transactions), " rental listings\n", sep = "")
 
 market_data <- list(sales = sales_data, rentals = rentals_data)
 
@@ -658,9 +481,11 @@ for (market in names(market_data)) {
 
   for (i in seq_len(nrow(comparison_specs))) {
     comp   <- comparison_specs[i, ]
-    sample <- build_comparison_sample(data_market, comp)
+    sample <- build_extensive_margin_sample(
+      data_market$transactions, data_market$lookup, data_market$id_col, comp
+    )
 
-    for (family in FAMILIES) {
+    for (family in names(FAMILIES)) {
       for (j in seq_len(nrow(spec_grid))) {
         spec_row <- spec_grid[j, ]
         result_rows[[idx]] <- estimate_one_model(
@@ -675,16 +500,15 @@ for (market in names(market_data)) {
 main_results <- dplyr::bind_rows(result_rows) |>
   dplyr::mutate(
     market = pretty_market(.data$market),
-    family = factor(.data$family, levels = FAMILIES)
+    family = factor(.data$family, levels = names(FAMILIES))
   )
 
-cat("  ", sum(main_results$status == "ok"), " / ", nrow(main_results),
-    " models converged\n", sep = "")
+cat("  ", nrow(main_results), " models estimated\n", sep = "")
 
-# 6.1 Prepare Plot Data -------------------------------------------------------
+# Estimates under one location effect, with labels in plotting order
 prepare_plot_data <- function(results, target_spec_id) {
   results |>
-    dplyr::filter(.data$spec_id == target_spec_id, .data$status == "ok") |>
+    dplyr::filter(.data$spec_id == target_spec_id) |>
     dplyr::mutate(
       comparison_label = factor(
         .data$comparison_label,
@@ -695,8 +519,8 @@ prepare_plot_data <- function(results, target_spec_id) {
     )
 }
 
-preferred_plot_data <- prepare_plot_data(main_results, "lsoa_quarter_controls")
-msoa_plot_data      <- prepare_plot_data(main_results, "msoa_quarter_controls")
+lsoa_plot_data <- prepare_plot_data(main_results, "lsoa_year_controls")
+msoa_plot_data <- prepare_plot_data(main_results, "msoa_year_controls")
 
 
 # ==============================================================================
@@ -705,7 +529,7 @@ msoa_plot_data      <- prepare_plot_data(main_results, "msoa_quarter_controls")
 cat("Creating figures...\n")
 
 plot_data_by_fe <- list(
-  lsoa = preferred_plot_data,
+  lsoa = lsoa_plot_data,
   msoa = msoa_plot_data
 )
 

@@ -656,8 +656,23 @@ run_salience_extensive <- function(measure = c("trends", "articles"), reproduce_
     ))
   }
   for (market in c("sales", "rentals")) {
-    data <- if (market == "sales") parent$prepare_sales_analysis_data(comparison, attention_data) else
-      parent$prepare_rental_analysis_data(comparison, attention_data)
+    in_window <- function(d, end) dplyr::filter(
+      d, !is.na(.data$month_id),
+      .data$month_id >= parent$CONFIG$analysis_start_month_id, .data$month_id <= end
+    )
+    data <- if (market == "sales") {
+      parent$prepare_sales_analysis_data(
+        comparison, attention_data,
+        in_window(parent$load_sales_transactions(parent$CONFIG$sales_path), parent$CONFIG$sales_end_month_id),
+        parent$load_nearest_distance_lookup(parent$CONFIG$sales_lookup_path, "house_id", comparison$far_max)
+      )
+    } else {
+      parent$prepare_rental_analysis_data(
+        comparison, attention_data,
+        in_window(parent$load_rental_transactions(parent$CONFIG$rental_path), parent$CONFIG$rental_end_month_id),
+        parent$load_nearest_distance_lookup(parent$CONFIG$rental_lookup_path, "rental_id", comparison$far_max)
+      )
+    }
     unrestricted[[market]] <- fit_salience_extensive(data, market, attention)
     reproduction[[market]] <- verify_salience_reproduction(
       unrestricted[[market]], parent$CONFIG$output_path, market, attention
@@ -1193,11 +1208,16 @@ run_salience_hedonic <- function(reproduce_only = FALSE) {
 #| include: false
 
 PAPER_SCRIPTS <- c(
-  extensive_post = "05_news/did_trends_prior_extensive_salience.R",
-  extensive_articles = "05_news/did_articles_prior_extensive_salience.R",
-  intensive_post = "05_news/did_trends_prior_salience.R",
-  intensive_articles = "05_news/did_articles_prior_salience.R",
+  extensive_post = "05_news/did_attention_prior_extensive_salience.R",
+  extensive_articles = "05_news/did_attention_prior_extensive_salience.R",
+  intensive_post = "05_news/did_attention_prior_salience.R",
+  intensive_articles = "05_news/did_attention_prior_salience.R",
   hedonic = "02_hedonic/hedonic_continuous_prior_salience.R"
+)
+# Attention measure of each analysis within its script; the hedonic has none.
+PAPER_MEASURES <- c(
+  extensive_post = "trends", extensive_articles = "articles",
+  intensive_post = "trends", intensive_articles = "articles"
 )
 # Historical (pre-paper-group) output prefixes, used by the reproduction audit.
 REFERENCE_PREFIXES <- c(
@@ -1324,12 +1344,14 @@ This report retains the more detailed coefficients and 95% confidence intervals.
 #| include: false
 #| purl: false
 
-paper <- lapply(PAPER_SCRIPTS, function(path) {
+paper <- lapply(stats::setNames(nm = names(PAPER_SCRIPTS)), function(analysis) {
   script <- new.env(parent = globalenv())
-  sys.source(here::here("scripts", "R", "09_analysis", path), script)
-  result <- if (params$reestimate) script$main() else readRDS(here::here(
-    "output", "regs", paste0(script$CONFIG$output_prefix, ".rds")
-  ))
+  sys.source(here::here("scripts", "R", "09_analysis", PAPER_SCRIPTS[[analysis]]), script)
+  hedonic <- analysis == "hedonic"
+  config <- if (hedonic) script$CONFIG else script$MEASURES[[PAPER_MEASURES[[analysis]]]]
+  result <- if (!params$reestimate) {
+    readRDS(here::here("output", "regs", paste0(config$output_prefix, ".rds")))
+  } else if (hedonic) script$main() else script$run_measure(config)
   invisible(gc())
   result
 })

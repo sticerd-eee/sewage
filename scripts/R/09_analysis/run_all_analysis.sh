@@ -53,20 +53,17 @@ SCRIPT_LIST=$(cat <<'EOF'
 
 # 01_descriptive
 # scripts/R/09_analysis/01_descriptive/google_trends_article_counts_combined.R
-# scripts/R/09_analysis/01_descriptive/google_trends_sewage_spill.R
 # scripts/R/09_analysis/01_descriptive/cross_sectional_plots.R
-# scripts/R/09_analysis/01_descriptive/spill_maps.R
 # scripts/R/09_analysis/01_descriptive/spill_maps_inset.R
 # scripts/R/09_analysis/01_descriptive/spill_phase_diagrams.R
 
 # 02_hedonic
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior.R
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_salience.R
-scripts/R/09_analysis/02_hedonic/hedonic_bins_prior.R
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_full.R
 scripts/R/09_analysis/02_hedonic/hedonic_bins_full.R
 scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_idw.R
-scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_window_msoa.R
+scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_window.R
 scripts/R/09_analysis/02_hedonic/hedonic_spatial_fes.R
 scripts/R/09_analysis/02_hedonic/hedonic_time_series.R
 scripts/R/09_analysis/02_hedonic/hedonic_radius.R
@@ -75,41 +72,43 @@ scripts/R/09_analysis/02_hedonic/hedonic_radius.R
 scripts/R/09_analysis/03_repeat_sales/repeat_sales.R
 
 # 04_long_difference
-scripts/R/09_analysis/04_long_difference/longdiff_unweighted_all.R
-scripts/R/09_analysis/04_long_difference/longdiff_unweighted_exposed.R
-scripts/R/09_analysis/04_long_difference/longdiff_weighted_all.R
-scripts/R/09_analysis/04_long_difference/longdiff_weighted_exposed.R
+scripts/R/09_analysis/04_long_difference/longdiff_unweighted.R
 
 # 05_news
-scripts/R/09_analysis/05_news/did_trends_full.R
 scripts/R/09_analysis/05_news/did_trends_prior.R
-scripts/R/09_analysis/05_news/did_trends_prior_salience.R
-scripts/R/09_analysis/05_news/es_trends_prior.R
 scripts/R/09_analysis/05_news/did_articles_prior.R
-scripts/R/09_analysis/05_news/did_articles_prior_salience.R
+scripts/R/09_analysis/05_news/did_attention_prior_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior.R
-scripts/R/09_analysis/05_news/did_articles_lag4_prior.R
-scripts/R/09_analysis/05_news/did_trends_full_extensive.R
 scripts/R/09_analysis/05_news/did_trends_prior_extensive.R
-scripts/R/09_analysis/05_news/did_trends_prior_extensive_salience.R
-scripts/R/09_analysis/05_news/es_trends_prior_extensive.R
 scripts/R/09_analysis/05_news/did_articles_prior_extensive.R
-scripts/R/09_analysis/05_news/did_articles_prior_extensive_salience.R
+scripts/R/09_analysis/05_news/did_attention_prior_extensive_salience.R
 scripts/R/09_analysis/05_news/did_articles_windowed_prior_extensive.R
-scripts/R/09_analysis/05_news/did_articles_lag4_prior_extensive.R
+scripts/R/09_analysis/05_news/did_sas_alerts_prior.R
+scripts/R/09_analysis/05_news/did_sas_alerts_local_prior.R
+scripts/R/09_analysis/05_news/did_sas_alerts_prior_extensive.R
+scripts/R/09_analysis/05_news/did_sas_alerts_local_extensive.R
+scripts/R/09_analysis/05_news/did_trends_lagged_sales.R
+scripts/R/09_analysis/05_news/did_articles_lagged_sales.R
+scripts/R/09_analysis/05_news/did_trends_lagged_sales_extensive.R
+scripts/R/09_analysis/05_news/did_articles_lagged_sales_extensive.R
+scripts/R/09_analysis/05_news/summarise_lagged_attention_sales.R
+scripts/R/09_analysis/05_news/plot_lagged_attention_extensive_slides.R
+scripts/R/09_analysis/05_news/extensive_margin_coefficient_plots.R
 scripts/R/09_analysis/05_news/did_attention_repeat_extensive.R
 scripts/R/09_analysis/05_news/did_attention_repeat_local_coverage.R
 scripts/R/09_analysis/05_news/did_attention_repeat_trend.R
 scripts/R/09_analysis/05_news/did_attention_repeat_placebo_dates.R
 scripts/R/09_analysis/05_news/es_attention_repeat_annual.R
 scripts/R/09_analysis/05_news/es_attention_repeat_variation.R
-scripts/R/09_analysis/05_news/did_attention_cross_trend.R
 scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
 scripts/R/09_analysis/05_news/es_attention_cross_long_window.R
 scripts/R/09_analysis/05_news/public_attention_trends.R
 
 # 06_upstream_downstream
-#scripts/R/09_analysis/06_upstream_downstream/upstream_downstream.R
+scripts/R/09_analysis/06_upstream_downstream/updown_full.R
+scripts/R/09_analysis/06_upstream_downstream/updown_full_weighted.R
+scripts/R/09_analysis/06_upstream_downstream/updown_both_sites.R
+scripts/R/09_analysis/06_upstream_downstream/updown_bins_full_250.R
 
 # 07_dry_spills
 scripts/R/09_analysis/07_dry_spills/daily_rain_regimes_table.R

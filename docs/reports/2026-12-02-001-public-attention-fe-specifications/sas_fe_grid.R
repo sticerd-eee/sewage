@@ -3,15 +3,14 @@
 # ==============================================================================
 #
 # Purpose: Estimate Near x log(SAS notifications) on the across-property FE
-#          grid of the public-attention report, loading only the requested
-#          market and the four processed SAS overflow-link tables.
+#          grid of the public-attention report.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-02
 #
 # Inputs:
 #   - data/processed/sas/{site_group_ssrs_link,site_group_bw_status,
-#     ssrs_coverage,sas_notifications}.parquet
+#     ssrs_coverage,sas_notifications,sas_spills}.parquet
 #   - data/processed/house_price.parquet (or zoopla/zoopla_rentals.parquet)
 #   - data/processed/spill_house_lookup.parquet (or zoopla/spill_rental_lookup.parquet)
 #   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
@@ -51,6 +50,7 @@ suppressPackageStartupMessages({
 source(here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 source(here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"), local = TRUE)
+source(here("scripts", "R", "09_analysis", "05_news", "sas_local_attention_utils.R"), local = TRUE)
 source(here("docs", "reports", "_fe_grid_utils.R"), local = TRUE)
 setDTthreads(1)
 
@@ -72,107 +72,6 @@ CONTROLS <- c(
 # ==============================================================================
 # 2. SAS Overflow-Link & Sample Construction
 # ==============================================================================
-
-load_sas_overflow_link <- function(sas_dir, end_qtr_id) {
-  req_files <- c(
-    "site_group_ssrs_link.parquet",
-    "site_group_bw_status.parquet",
-    "ssrs_coverage.parquet",
-    "sas_notifications.parquet"
-  )
-  missing <- req_files[!file.exists(file.path(sas_dir, req_files))]
-  if (length(missing) > 0L) {
-    stop("Missing processed SAS files in ", sas_dir, ": ", paste(missing, collapse = ", "),
-         call. = FALSE)
-  }
-
-  link <- arrow::read_parquet(file.path(sas_dir, "site_group_ssrs_link.parquet"))
-  status <- arrow::read_parquet(file.path(sas_dir, "site_group_bw_status.parquet"))
-  coverage <- arrow::read_parquet(file.path(sas_dir, "ssrs_coverage.parquet")) |>
-    mutate(covered = TRUE)
-  locations <- sort(unique(link$location_key))
-
-  counts <- arrow::read_parquet(
-    file.path(sas_dir, "sas_notifications.parquet"),
-    col_select = c("location_key", "month_id")
-  ) |>
-    filter(
-      .data$location_key %in% locations,
-      .data$month_id >= 1L,
-      .data$month_id <= 3L * (end_qtr_id - 1L)
-    ) |>
-    mutate(notif_qtr = (.data$month_id - 1L) %/% 3L + 1L) |>
-    count(.data$location_key, .data$notif_qtr, name = "notif_count")
-
-  # Lag cumulative notifications by one quarter (`qtr_id = notif_qtr + 1L`) so
-  # each transaction reflects only alerts issued through the preceding quarter.
-  cum <- tidyr::expand_grid(location_key = locations, notif_qtr = seq_len(end_qtr_id - 1L)) |>
-    left_join(counts, by = c("location_key", "notif_qtr")) |>
-    mutate(notif_count = coalesce(.data$notif_count, 0L)) |>
-    arrange(.data$location_key, .data$notif_qtr) |>
-    mutate(cum_notif = cumsum(.data$notif_count), .by = "location_key") |>
-    mutate(
-      qtr_id = .data$notif_qtr + 1L,
-      year = 2021L + (.data$qtr_id - 1L) %/% 4L
-    ) |>
-    left_join(coverage, by = c("location_key", "year")) |>
-    mutate(covered = coalesce(.data$covered, FALSE)) |>
-    select("location_key", "qtr_id", "cum_notif", "covered")
-
-  stopifnot(
-    !anyDuplicated(status$site_id),
-    all(link$site_id %in% status$site_id[status$bw_status == "linked"])
-  )
-  list(link = link, status = status, cum = cum)
-}
-
-attach_overflow_attention <- function(base, lookup_path, id_col, area_radius, sas) {
-  ids <- unique(base$id)
-  pairs <- arrow::open_dataset(lookup_path) |>
-    select(all_of(c(id_col, "site_id", "distance_m"))) |>
-    filter(.data$distance_m <= area_radius) |>
-    collect() |>
-    rename(id = all_of(id_col)) |>
-    filter(.data$id %in% ids) |>
-    left_join(sas$status, by = "site_id") |>
-    mutate(bw_status = coalesce(.data$bw_status, "unknown"))
-
-  per_id <- pairs |>
-    summarise(
-      n_linked = sum(.data$bw_status == "linked"),
-      n_unknown = sum(.data$bw_status == "unknown"),
-      .by = "id"
-    )
-  # NA-Propagation Convention: require at least one SSRS-linked overflow within
-  # 2,000 m and drop properties with any overflow of unknown bathing-water status.
-  complete <- per_id$id[per_id$n_linked > 0L & per_id$n_unknown == 0L]
-
-  ssrs_sets <- pairs |>
-    filter(.data$bw_status == "linked", .data$id %in% complete) |>
-    select("id", "site_id") |>
-    inner_join(sas$link, by = "site_id", relationship = "many-to-many") |>
-    distinct(.data$id, .data$location_key)
-
-  scored <- base |>
-    filter(.data$id %in% complete) |>
-    select("id", "qtr_id") |>
-    inner_join(ssrs_sets, by = "id", relationship = "one-to-many") |>
-    left_join(sas$cum, by = c("location_key", "qtr_id")) |>
-    summarise(
-      cum_notif = sum(.data$cum_notif),
-      all_covered = all(.data$covered),
-      .by = c("id", "qtr_id")
-    )
-  stopifnot(!anyNA(scored$cum_notif))
-
-  # Require full SSRS platform coverage in the transaction year and strictly
-  # positive lagged notifications so log(cum_notif) is defined.
-  out <- base |>
-    inner_join(filter(scored, .data$all_covered, .data$cum_notif > 0), by = c("id", "qtr_id")) |>
-    mutate(attention = log(.data$cum_notif))
-  stopifnot(!anyDuplicated(out$id))
-  out
-}
 
 load_sas_sample <- function(market, radius) {
   sales <- market == "sales"
@@ -223,8 +122,8 @@ load_sas_sample <- function(market, radius) {
   # Drop 2021 Q1 (qtr_id == 1): lagged SAS notifications begin in 2021 Q2.
   base <- filter(base, .data$qtr_id >= 2L)
 
-  sas <- load_sas_overflow_link(SAS_DIR, end_qtr_id = (end_month - 1L) %/% 3L + 1L)
-  d <- attach_overflow_attention(base, lookup_path, id_col, AREA_RADIUS, sas)
+  sas <- load_sas_overflow_link(SAS_DIR)
+  d <- attach_overflow_attention(base, lookup_path, id_col, AREA_RADIUS, sas)$data
   d <- if (sales) standardise_sales_estimation_data(d) else standardise_rental_estimation_data(d)
   d <- add_district_year(d)
   rm(tx, lookup, base, sas); gc()
@@ -252,10 +151,12 @@ load_sas_sample <- function(market, radius) {
 estimate_spec <- function(d, s, market, radius) {
   fs <- fe_grid_fe_str(s$location, s$time, FE_GRID_LOC_TERMS, FE_GRID_TIME_TERMS_ATTENTION)
   # Local attention varies across properties, so time FEs never absorb it.
+  # Year effects alone do not span a trend that moves by quarter, so the Near
+  # trend brings the common trend with it there.
   rhs <- c(
     "near_bin", "attention", "x",
     if (s$controls) CONTROLS[[market]],
-    if (startsWith(s$time, "Linear trend")) "trend",
+    if (startsWith(s$time, "Linear trend") || (s$trend && s$time %in% YEAR_ONLY_TIME)) "trend",
     if (s$trend) "near_trend"
   )
   fml <- as.formula(paste(

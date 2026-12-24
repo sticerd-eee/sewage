@@ -8,7 +8,6 @@
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-16
-# Date Modified: 2026-12-23
 #
 # Inputs:
 #   - data/processed/sas/site_group_ssrs_link.parquet
@@ -22,12 +21,11 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
-#   - scripts/R/09_analysis/05_news/sas_local_attention_utils.R
-#   - scripts/R/09_analysis/05_news/sas_spec_utils.R
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_local_prior_<RAD>m.tex
+#   - output/tables/did_sas_alerts_local_prior_<RAD>m_lsoa.tex
+#   - output/tables/did_sas_alerts_local_prior_<RAD>m_district_year.tex
 #   - output/tables/did_sas_alerts_local_prior_radius.tex
 #   - output/tables/did_sas_alerts_local_prior_estimates.csv
 #   - output/tables/did_sas_alerts_local_prior_attrition.csv
@@ -84,6 +82,7 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_local_prior", suffix))
 }
 
+# Regressors of interest, and the coefficients kept from each fit.
 CORE <- "spill_count_weekly_avg + attention + spill_count_weekly_avg:attention"
 TERMS <- c("spill_count_weekly_avg:attention", "attention")
 
@@ -129,30 +128,33 @@ run_for_radius <- function(rad, transactions, sas) {
   samples <- build_samples(rad, transactions, sas)
 
   cat("\nEstimating regression models...\n")
-  models <- fit_both(purrr::map(samples, "data"), CORE, MAIN_COLUMNS)
-  export_two_market_table(
-    models,
-    coef_map = c(
-      "spill_count_weekly_avg" = "Spills per week (avg.)",
-      "attention" = "$\\log (\\text{local SAS notifications})$",
-      "spill_count_weekly_avg:attention" = "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{local SAS notifications})$}"
-    ),
-    title = paste0("Effect of Sewage Spills on Property Values: Local SAS Alert ",
-                   "Notifications via Overflow Links (", rad, "m)"),
-    label = paste0("tbl:did-sas-alerts-local-prior-", rad, "m"),
-    notes = paste0(
-      "The sample includes properties within ", rad, "m of a storm overflow in England, ",
-      SAS_PERIOD, ". ", OUTCOME_NOTE,
-      "Spill exposure is the average number of spill events per week (12/24 count) recorded ",
-      "across all overflows within ", rad, "m from January 2021 to the transaction date. ",
-      "Observations with incomplete annual reporting within ", rad, "m are excluded. ",
-      SAS_LOCAL_NOTE, CONTROLS_NOTE
-    ),
-    path = out_path(paste0("_", rad, "m.tex"))
-  )
+  estimates <- purrr::map_dfr(names(TITLE_SUFFIXES), function(layout) {
+    models <- fit_both(purrr::map(samples, "data"), layout_formulas(CORE, layout))
+    export_two_market_table(
+      models, layout,
+      coef_map = c(
+        "spill_count_weekly_avg" = "Spills per week (avg.)",
+        "attention" = "$\\log (\\text{local SAS notifications})$",
+        "spill_count_weekly_avg:attention" = "{Spills per week (avg.) \\\\ $\\times$ $\\log (\\text{local SAS notifications})$}"
+      ),
+      title = paste0("Effect of Sewage Spills on Property Values: Local SAS Alert ",
+                     "Notifications via Overflow Links (", rad, "m)"),
+      label = paste0("tbl:did-sas-alerts-local-prior-", rad, "m"),
+      notes = paste0(
+        "The sample includes properties within ", rad, "m of a storm overflow in England, ",
+        SAS_PERIOD, ". ", outcome_note(layout),
+        "Spill exposure is the average number of spill events per week (12/24 count) recorded ",
+        "across all overflows within ", rad, "m from January 2021 to the transaction date. ",
+        "Observations with incomplete annual reporting within ", rad, "m are excluded. ",
+        SAS_LOCAL_NOTE, CONTROLS_NOTE
+      ),
+      path = out_path(paste0("_", rad, "m.tex"))
+    )
+    tidy_both(models, TERMS, radius = rad)
+  })
 
   list(
-    estimates = tidy_both(models, TERMS, radius = rad),
+    estimates = estimates,
     attrition = purrr::map_dfr(samples, "attrition", .id = "market")
   )
 }

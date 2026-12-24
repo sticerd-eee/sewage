@@ -18,16 +18,17 @@ The builder writes the gitignored
 `../2026-12-02-001-public-attention-fe-specifications.html`. Numbered
 outlines mark the slide specifications.
 
-- Across properties, six columns per market for the presentation slides:
-  no controls, property controls, then property controls with MSOA effects
-  alone, with year effects, with district × year effects and with
-  district × year-quarter effects.
-- Within properties, four columns per market. Property effects alone replace
-  the first three columns above, because they absorb the location effects.
-  The others add year, district × year and district × year-quarter effects.
+- Across properties and for Surfers Against Sewage, five columns per market:
+  no controls, property controls, then property controls and MSOA effects
+  with a linear trend, with a linear trend and calendar-quarter effects,
+  and with year effects.
+- Within properties, three columns per market. Property effects enter with
+  a linear trend, with a linear trend and calendar-quarter effects, and
+  with year effects.
 
-The numbered outlines appear with the Near trend included. At 250 and
-1,000 m they mark the corresponding specifications.
+Shading marks the headline specification, the last column in each list. The
+numbered outlines appear with the Near trend included. The slides use 1,000 m.
+At other radii the outlines mark the corresponding specifications.
 
 Across properties, the first row has no property or time controls and the
 second adds property controls only. Every later row keeps property controls.
@@ -74,7 +75,7 @@ python3 "$report/build_page.py"
   properties sold at least twice from 2014 whether or not earlier sales
   enter the fit. Rebuild the panel for each radius, then prune with property,
   year-quarter, MSOA × year and property type × year-quarter effects.
-  Check the pipeline's original property and observation counts at 500 m.
+  Print the property and observation counts at 1,000 m to compare with the pipeline's.
   Individual fits can lose further singletons.
 - Both designs use the log of cumulative UK LexisNexis articles on sewage
   spills from March 1989 through the quarter preceding the transaction.
@@ -84,9 +85,11 @@ python3 "$report/build_page.py"
 
 ## Specifications
 
-The Near trend switch controls only Near × t, where t is the number of
-years since 2022 Q3 measured in quarterly steps. A common trend enters
-only in rows labelled Linear trend. Calendar quarter and month denote
+The Near trend switch adds Near × t, where t is the number of years since
+2022 Q3 measured in quarterly steps. A common trend enters in rows labelled
+Linear trend. With the Near trend on, it also enters in the Year and
+District x year rows, whose effects do not absorb a trend that moves by
+quarter. Calendar quarter and month denote
 seasonal effects. Year-quarter and year-month assign a separate effect to
 each dated period.
 
@@ -124,8 +127,8 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
 ## Surfers Against Sewage
 
 Section 3 reruns the SAS local-attention specification on the across-property
-grid. `sas_fe_grid.R` loads the requested market and processed SAS overflow-link
-tables directly from `data/processed/sas/`. Run it from the repository root.
+grid. `sas_fe_grid.R` builds the sample and the attention measure with the
+functions the SAS scripts use, in `sas_local_attention_utils.R`. Run it from the repository root.
 Each job takes a few minutes.
 
 ```bash
@@ -147,5 +150,5 @@ python3 "$report/build_page.py"
   overflows. It varies across properties, so time effects never absorb
   its main effect.
 - Rows, columns, standard errors and diagnostics follow the across-property
-  grid. At 500 m with the Near trend, the numbered cells reproduce the
-  twelve columns of the SAS table.
+  grid. At 1,000 m with the Near trend, the numbered cells reproduce the
+  ten columns of the SAS table.

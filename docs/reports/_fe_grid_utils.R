@@ -85,6 +85,9 @@ FE_GRID_TIME_TERMS_ATTENTION <- c(
   "LSOA x year + year-quarter" = "lsoa^year + yq"
 )
 
+# Time rows whose effects do not absorb a linear trend that moves by quarter.
+YEAR_ONLY_TIME <- c("Year", "District x year")
+
 
 # ==============================================================================
 # 2. Grid & Property-ID Helpers

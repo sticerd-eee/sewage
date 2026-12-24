@@ -25,23 +25,20 @@ TIMES = [
     "LSOA x year + calendar quarter", "LSOA x year + year-quarter",
 ]
 SLIDES = {
-    # The specifications for the presentation slides, per market.
+    # The specifications for the presentation slides, per market. The last is the headline.
     "cross": [
         [False, "None", "None"], [True, "None", "None"],
-        [True, "MSOA", "None"], [True, "MSOA", "Year"],
-        [True, "MSOA", "District x year"], [True, "MSOA", "District x year-quarter"],
+        [True, "MSOA", "Linear trend"],
+        [True, "MSOA", "Linear trend + calendar quarter"],
+        [True, "MSOA", "Year"],
     ],
     "repeat": [
-        [False, "Property", "None"], [False, "Property", "Year"],
-        [False, "Property", "District x year"], [False, "Property", "District x year-quarter"],
-    ],
-    # The six columns per market of the SAS table in the short presentation.
-    "sas": [
-        [False, "None", "None"], [True, "None", "None"],
-        [True, "MSOA", "None"], [True, "LSOA", "None"],
-        [True, "LSOA", "District x year"], [True, "LSOA", "District x year + calendar quarter"],
+        [False, "Property", "Linear trend"],
+        [False, "Property", "Linear trend + calendar quarter"],
+        [False, "Property", "Year"],
     ],
 }
+SLIDES["sas"] = SLIDES["cross"]
 FIELDS = (
     "panel", "radius", "trend", "controls", "location", "time", "n", "coef",
     "ss_resid", "properties", "properties_eff", "properties_80", "share_mixed",

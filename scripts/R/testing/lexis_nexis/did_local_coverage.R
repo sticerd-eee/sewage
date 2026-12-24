@@ -2,7 +2,7 @@
 # Near-Far Price Gap and Local Newspaper Coverage
 # ==============================================================================
 #
-# Purpose: Explore whether the near-far price gap (0-500m vs 1000-2000m) changes
+# Purpose: Explore whether the near-far price gap (0-1000m vs 1000-2000m) changes
 #          with local newspaper coverage of sewage incidents in a property's
 #          district, around the August 2022 attention peak and net of spills.
 #
@@ -16,7 +16,7 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/raw/shapefiles/local_authorities_uk_bgc/LAD_MAY_2025_UK_BGC_V2.shp
-#   - scripts/R/09_analysis/05_news/did_attention_cross_trend.R
+#   - scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
 #   - scripts/R/testing/lexis_nexis/local_coverage_utils.R
 #
 # Outputs:
@@ -54,10 +54,11 @@ CONFIG <- list(
 )
 
 # Sourced into its own environment so its CONFIG does not mask this one.
-cross_trend_env <- local({
+cross_window_env <- local({
   env <- new.env(parent = globalenv())
   sys.source(
-    here::here("scripts", "R", "09_analysis", "05_news", "did_attention_cross_trend.R"),
+    here::here("scripts", "R", "09_analysis", "05_news",
+               "did_attention_cross_long_window.R"),
     envir = env, keep.source = FALSE
   )
   env$initialise_environment()
@@ -69,21 +70,16 @@ cross_trend_env <- local({
 # 2. Data Preparation
 # ==============================================================================
 
-# Across-property sample (0-500m vs 1000-2000m): sales 2021-2024 or rentals
+# Across-property sample (0-1000m vs 1000-2000m): sales 2021-2024 or rentals
 # 2021-2023.
 load_cross_sample <- function(market) {
-  env <- cross_trend_env
-  builder <- env$load_sample_builder()
-  comparison <- builder$validate_comparison_config(env$CONFIG$comparison)
-  peak_info <- builder$load_google_trends_peak(
-    env$CONFIG$google_trends_path, env$CONFIG$google_trends_sheet, env$CONFIG$base_year
+  env <- cross_window_env
+  windows <- as.data.frame(env$CONFIG$windows)
+  window <- windows[windows$market == market & windows$start_year == 2021L, ]
+  dat <- env$build_window_sample(
+    window, env$load_sample_builder(), env$build_article_measures()
   )
-  dat <- if (market == "sales") {
-    builder$prepare_sales_analysis_data(comparison, peak_info)
-  } else {
-    builder$prepare_rental_analysis_data(comparison, peak_info)
-  }
-  stopifnot(nrow(dat) == env$CONFIG$expected_rows[[market]])
+  dat <- env$radius_sample(dat, env$CONFIG$near_radius)
 
   controls <- all.vars(stats::reformulate(env$CONFIG$controls[[market]]))
   keep <- c(CONFIG$ids[[market]], "log_price", "near_bin", "lsoa", "latitude", "longitude",
@@ -181,7 +177,7 @@ estimate_design <- function(dat, rhs, terms) {
 # T4 compares the response to the August 2022 peak across coverage groups. T7
 # adds spill severity to T1.
 estimate_market <- function(market, districts, coverage) {
-  controls <- cross_trend_env$CONFIG$controls[[market]]
+  controls <- cross_window_env$CONFIG$controls[[market]]
   coverage_terms <- c("near_bin:ever_covered", "ever_covered")
   coverage_rhs <- paste("near_bin:ever_covered + ever_covered +", controls)
   severity_rhs <- paste(

@@ -8,7 +8,6 @@
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-09
-# Date Modified: 2026-12-24
 #
 # Inputs:
 #   - data/processed/sas/site_group_ssrs_link.parquet
@@ -23,12 +22,11 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - scripts/R/09_analysis/05_news/extensive_margin_news_utils.R
-#   - scripts/R/09_analysis/05_news/sas_local_attention_utils.R
-#   - scripts/R/09_analysis/05_news/sas_spec_utils.R
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_local_extensive.tex
+#   - output/tables/did_sas_alerts_local_extensive_lsoa.tex
+#   - output/tables/did_sas_alerts_local_extensive_district_year.tex
 #   - output/tables/did_sas_alerts_local_extensive_time_fe.tex
 #   - output/tables/did_sas_alerts_local_extensive_robust_window.tex
 #   - output/tables/did_sas_alerts_local_extensive_robust_rule.tex
@@ -83,16 +81,17 @@ SAS_DIR <- here::here("data", "processed", "sas")
 
 CONFIG <- list(
   comparison = list(
-    comparison_id = "500_vs_1000_2000",
-    comparison_label = "0-500m vs 1000-2000m",
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
     near_min = 0L,
-    near_max = 500L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   ),
   # Local attention comes from the overflows within this radius of the property
   area_radius = 2000L,
-  # Coordinate-match robustness: nearest SSRS location within this radius
+  # The coordinate-match robustness check uses the nearest Safer Seas and Rivers
+  # Service (SSRS) location within this radius
   ssrs_radius = 2000L,
   # Trailing window in quarters
   window = 4L,
@@ -107,9 +106,9 @@ out_path <- function(suffix) {
   file.path(CONFIG$output_dir, paste0("did_sas_alerts_local_extensive", suffix))
 }
 
-# The trend has no main effect, as in the LexisNexis trend specification
-CORE <- "near_bin + attention + near_bin:attention + near_bin:t_c"
-TERMS <- c("attention", "near_bin:attention", "near_bin:t_c")
+# Regressors of interest, and the coefficients kept from each fit.
+CORE <- "near_bin + attention + near_bin:attention + near_bin:trend"
+TERMS <- c("attention", "near_bin:attention", "near_bin:trend")
 
 SAS_LOCAL_NOTE <- paste0(
   "$\\\\log (\\\\text{local SAS notifications})$ is the natural logarithm of the cumulative ",
@@ -125,10 +124,10 @@ SAS_LOCAL_NOTE <- paste0(
 SAS_COORDINATE_NOTE <- paste0(
   "$\\\\log (\\\\text{local SAS notifications})$ is the natural logarithm of the cumulative ",
   "number of reconstructed Surfers Against Sewage subscriber notifications, ", SAS_TIMING,
-  ", at the Safer Seas and Rivers Service (SSRS) location in ",
-  "England nearest to the property within 2km, instead of the SSRS ",
-  "locations linked to its overflows. The sample keeps properties with such a location, ",
-  "on the SSRS platform throughout the period counted, and at least one notification "
+  ", at the nearest Safer Seas and Rivers Service (SSRS) location in England that appears ",
+  "in the SAS spill records, within 2km of the property, instead of the SSRS locations ",
+  "linked to its overflows. The sample keeps properties whose matched location was on the ",
+  "SSRS platform throughout the period counted and sent at least one notification "
 )
 
 
@@ -165,7 +164,9 @@ attach_area_attention <- function(base, market, sas, radius = CONFIG$area_radius
   attach_overflow_attention(base, spec$lookup_path, spec$id_col, radius, sas)
 }
 
-# Attention at the nearest SSRS location within the radius of the property.
+# Attention at the nearest SSRS location in England that appears in the SAS
+# spill records, within the radius of the property. Ties go to the first
+# location key.
 attach_coordinate_attention <- function(base, market, sas) {
   nearest <- arrow::open_dataset(CONFIG$ssrs_lookup_paths[[market]]) |>
     filter(.data$country == "England", .data$in_feed, .data$distance_m <= CONFIG$ssrs_radius) |>
@@ -228,18 +229,20 @@ build_samples <- function(comparison, inputs) {
 
 run_estimation <- function(samples) {
   cat("\nEstimating main table...\n")
-  main <- fit_both(samples$main, CORE, MAIN_COLUMNS)
+  main <- fit_layouts(samples$main, CORE, year_trend = TRUE)
 
   cat("Estimating time-FE grid...\n")
-  grid <- estimate_both(samples$main, CORE, c(grid_columns("msoa"), grid_columns("lsoa")), TERMS,
+  grid <- estimate_both(samples$main, grid_formulas(CORE), TERMS,
                         table = "time_fe", variant = "main")
 
   cat("Estimating robustness variants...\n")
-  window <- fit_both(samples$window, CORE, MAIN_COLUMNS)
-  codebook <- fit_both(samples$codebook, CORE, MAIN_COLUMNS)
-  coordinate <- fit_both(samples$coordinate, CORE, MAIN_COLUMNS)
+  main_formulas <- layout_formulas(CORE, year_trend = TRUE)
+  window <- fit_both(samples$window, main_formulas)
+  codebook <- fit_both(samples$codebook, main_formulas)
+  coordinate <- fit_both(samples$coordinate, main_formulas)
   areas <- purrr::map_dfr(c("area3000", "area5000"), function(v) {
-    estimate_both(samples[[v]], CORE, FE_COLUMNS, TERMS, table = "robustness", variant = v)
+    estimate_both(samples[[v]], headline_formulas(CORE, year_trend = TRUE), TERMS,
+                  table = "robustness", variant = v)
   })
 
   list(
@@ -248,7 +251,7 @@ run_estimation <- function(samples) {
     codebook = codebook,
     coordinate = coordinate,
     estimates = bind_rows(
-      tidy_both(main, TERMS, table = "main", variant = "main"),
+      purrr::map_dfr(main, tidy_both, TERMS, table = "main", variant = "main"),
       grid,
       tidy_both(window, TERMS, table = "robustness", variant = "window"),
       tidy_both(codebook, TERMS, table = "robustness", variant = "codebook"),
@@ -272,14 +275,16 @@ sample_share_note <- function(attrition, variant) {
 }
 
 export_tables <- function(fits, attrition, comparison) {
-  export_near_far_table(
-    fits$main, comparison,
-    measure = "local SAS notifications",
-    title_measure = "Local SAS Alert Notifications via Overflow Links",
-    measure_note = paste0(SAS_LOCAL_NOTE, sample_share_note(attrition, "main")),
-    label = "tbl:did-sas-alerts-local-extensive",
-    path = out_path(".tex")
-  )
+  purrr::iwalk(fits$main, function(models, layout) {
+    export_near_far_table(
+      models, comparison,
+      measure = "local SAS notifications",
+      title_measure = "Local SAS Alert Notifications via Overflow Links",
+      measure_note = paste0(SAS_LOCAL_NOTE, sample_share_note(attrition, "main")),
+      label = "tbl:did-sas-alerts-local-extensive",
+      path = out_path(".tex"), layout = layout
+    )
+  })
   export_near_far_table(
     fits$window, comparison,
     measure = "local SAS notifications",
@@ -287,10 +292,10 @@ export_tables <- function(fits, attrition, comparison) {
     title_extra = "Trailing 4-Quarter Notifications",
     measure_note = paste0(
       SAS_LOCAL_NOTE, sample_share_note(attrition, "window"),
-      "Robustness: $A$ counts notifications in the 4 quarters before the ",
-      "transaction quarter instead of since January 2021. "
+      "In this table, the count covers only the 4 quarters before the transaction quarter. ",
+      "The sample starts in 2022 Q1, the first quarter with a full 4-quarter window. "
     ),
-    period = paste0(SAS_WINDOW_PERIOD, " (the first full 4-quarter window)"),
+    period = SAS_WINDOW_PERIOD,
     label = "tbl:did-sas-alerts-local-extensive-robust-window",
     path = out_path("_robust_window.tex")
   )
@@ -327,10 +332,11 @@ export_tables <- function(fits, attrition, comparison) {
     caption = "Local SAS Alerts and Property Values: Overflow Area (Extensive Margin)",
     label = "tbl:did-sas-alerts-local-extensive-robust-area",
     notes = paste0(
-      "Each column defines $A$ and the local sample restrictions with the overflows within ",
-      "the stated distance of the property (main specification: 2km). Each cell is from a ",
-      "separate regression with property controls, Near $\\times$ trend, and the stated fixed ",
-      "effects."
+      "$A$ is log cumulative SAS notifications at the SSRS locations linked to the overflows ",
+      "within the stated distance of the property (main specification: 2km), and the local ",
+      "sample restrictions use the same distance. Each cell is from a ",
+      "separate regression with property controls, the stated fixed effects, a linear time ",
+      "trend, and its interaction with the near indicator."
     ),
     path = out_path("_robust_area.tex")
   )
@@ -344,7 +350,7 @@ export_tables <- function(fits, attrition, comparison) {
 main <- function() {
   initialise_environment()
 
-  comparison <- validate_comparison_config(CONFIG$comparison)
+  comparison <- validate_comparison_config(CONFIG$comparison, allow_adjacent = TRUE)
   samples <- build_samples(comparison, load_inputs())
   fits <- run_estimation(samples$data)
 
