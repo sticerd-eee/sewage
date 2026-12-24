@@ -108,126 +108,7 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Data Preparation
-# ==============================================================================
-
-load_global_transactions <- function() {
-  cat("Loading global sales and rental transactions...\n")
-
-  sales <- arrow::open_dataset(CONFIG$sales_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$sales_end_month_id
-    ) |>
-    dplyr::select(
-      "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
-      "longitude", "property_type", "old_new", "duration"
-    ) |>
-    dplyr::collect() |>
-    add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(
-      property_type = forcats::as_factor(.data$property_type),
-      old_new = forcats::as_factor(.data$old_new),
-      duration = forcats::as_factor(.data$duration)
-    )
-
-  rentals <- arrow::open_dataset(CONFIG$rental_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$rental_end_month_id
-    ) |>
-    dplyr::select(
-      "rental_id", "listing_price", "month_id", "qtr_id", "lsoa", "msoa",
-      "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
-    ) |>
-    dplyr::collect() |>
-    add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
-
-  list(sales = sales, rentals = rentals)
-}
-
-prepare_sales_sample <- function(radius, sales) {
-  cat(sprintf("Loading %dm sales cross-section...\n", radius))
-
-  dat_cs <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
-    dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select(
-      "house_id", "price", "spill_count_weekly_avg",
-      "annual_returns_na_then_absent"
-    ) |>
-    dplyr::collect()
-
-  dat <- dat_cs |>
-    dplyr::inner_join(sales, by = "house_id") |>
-    dplyr::mutate(log_price = log(.data$price.y)) |>
-    dplyr::filter(
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$sales_end_month_id,
-      !is.na(.data$spill_count_weekly_avg),
-      !is.na(.data$lsoa),
-      !is.na(.data$msoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$old_new),
-      !is.na(.data$duration),
-      is.finite(.data$log_price)
-    ) |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      property_type = forcats::fct_drop(.data$property_type),
-      old_new = forcats::fct_drop(.data$old_new),
-      duration = forcats::fct_drop(.data$duration)
-    )
-
-  cat(sprintf("  Sales base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
-  dat
-}
-
-prepare_rental_sample <- function(radius, rentals) {
-  cat(sprintf("Loading %dm rental cross-section...\n", radius))
-
-  dat_cs <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
-    dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select(
-      "rental_id", "listing_price", "spill_count_weekly_avg",
-      "annual_returns_na_then_absent"
-    ) |>
-    dplyr::collect()
-
-  dat <- dat_cs |>
-    dplyr::inner_join(rentals, by = "rental_id") |>
-    dplyr::mutate(log_price = log(.data$listing_price.y)) |>
-    dplyr::filter(
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$rental_end_month_id,
-      !is.na(.data$spill_count_weekly_avg),
-      !is.na(.data$lsoa),
-      !is.na(.data$msoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$bedrooms),
-      !is.na(.data$bathrooms),
-      is.finite(.data$log_price)
-    ) |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      property_type = forcats::fct_drop(.data$property_type)
-    )
-
-  cat(sprintf("  Rental base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
-  dat
-}
-
-
-# ==============================================================================
-# 3. Estimation
+# 2. Estimation
 # ==============================================================================
 
 estimate_sales_lag_path <- function(base_sample, peak_qtr_id, radius) {
@@ -286,57 +167,8 @@ estimate_rental_benchmark <- function(base_sample, peak_qtr_id, radius) {
 
 
 # ==============================================================================
-# 4. Table and Results Export
+# 3. Table and Results Export
 # ==============================================================================
-
-model_result_row <- function(model, market, radius, lag) {
-  coef_stats <- extract_fixest_term(model, "spill_count_weekly_avg:post")
-  critical_value <- stats::qnorm(0.975)
-
-  tibble::tibble(
-    margin = "intensive",
-    market = market,
-    measure = "post",
-    radius = as.integer(radius),
-    lag = as.integer(lag),
-    sample = "full",
-    estimate = coef_stats[["estimate"]],
-    std_error = coef_stats[["std_error"]],
-    conf_low = coef_stats[["estimate"]] -
-      critical_value * coef_stats[["std_error"]],
-    conf_high = coef_stats[["estimate"]] +
-      critical_value * coef_stats[["std_error"]],
-    p_value = coef_stats[["p_value"]],
-    n = as.integer(stats::nobs(model))
-  )
-}
-
-build_component_results <- function(results_by_radius) {
-  rows <- list()
-  row_id <- 0L
-
-  for (radius in CONFIG$radii) {
-    radius_result <- results_by_radius[[paste0(radius, "m")]]
-    for (lag in CONFIG$lags) {
-      row_id <- row_id + 1L
-      rows[[row_id]] <- model_result_row(
-        radius_result$sales_models[[paste0("lag_", lag)]],
-        market = "sales",
-        radius = radius,
-        lag = lag
-      )
-    }
-    row_id <- row_id + 1L
-    rows[[row_id]] <- model_result_row(
-      radius_result$rental_model,
-      market = "rentals",
-      radius = radius,
-      lag = 0L
-    )
-  }
-
-  dplyr::bind_rows(rows)
-}
 
 format_grid_cell <- function(row) {
   paste0(
@@ -421,28 +253,9 @@ export_grid_table <- function(component_results, peak_info) {
   invisible(CONFIG$output_path)
 }
 
-export_component_results <- function(component_results) {
-  dir.create(
-    dirname(CONFIG$effect_size_output_path),
-    recursive = TRUE,
-    showWarnings = FALSE
-  )
-  utils::write.csv(
-    component_results,
-    CONFIG$effect_size_output_path,
-    row.names = FALSE,
-    na = ""
-  )
-  cat(sprintf(
-    "Component results exported to: %s\n",
-    CONFIG$effect_size_output_path
-  ))
-  invisible(CONFIG$effect_size_output_path)
-}
-
 
 # ==============================================================================
-# 5. Execution
+# 4. Execution
 # ==============================================================================
 
 main <- function() {
@@ -458,7 +271,14 @@ main <- function() {
     peak_info$peak_date, peak_info$peak_month_id, peak_info$peak_qtr_id
   ))
 
-  transactions <- load_global_transactions()
+  transactions <- load_intensive_transactions(
+    sales_path = CONFIG$sales_path,
+    rental_path = CONFIG$rental_path,
+    start_month_id = CONFIG$analysis_start_month_id,
+    sales_end_month_id = CONFIG$sales_end_month_id,
+    rental_end_month_id = CONFIG$rental_end_month_id,
+    base_year = CONFIG$base_year
+  )
   results_by_radius <- vector("list", length(CONFIG$radii))
   names(results_by_radius) <- paste0(CONFIG$radii, "m")
 
@@ -466,8 +286,22 @@ main <- function() {
     cat(sprintf("\n================ Radius: %dm ================\n", radius))
 
     # Build each radius's sample once and reuse the sales one at every lag.
-    sales_base <- prepare_sales_sample(radius, transactions$sales)
-    rental_base <- prepare_rental_sample(radius, transactions$rentals)
+    sales_base <- prepare_intensive_sales_base(
+      radius,
+      transactions$sales,
+      cross_section_path = CONFIG$sales_cross_section_path,
+      start_month_id = CONFIG$analysis_start_month_id,
+      end_month_id = CONFIG$sales_end_month_id,
+      drop_missing_msoa = TRUE
+    )
+    rental_base <- prepare_intensive_rental_base(
+      radius,
+      transactions$rentals,
+      cross_section_path = CONFIG$rental_cross_section_path,
+      start_month_id = CONFIG$analysis_start_month_id,
+      end_month_id = CONFIG$rental_end_month_id,
+      drop_missing_msoa = TRUE
+    )
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(
         sales_base, peak_info$peak_qtr_id, radius
@@ -478,9 +312,15 @@ main <- function() {
     )
   }
 
-  component_results <- build_component_results(results_by_radius)
+  component_results <- build_intensive_lag_results(
+    results_by_radius,
+    radii = CONFIG$radii,
+    lags = CONFIG$lags,
+    term = "spill_count_weekly_avg:post",
+    measure = "post"
+  )
   export_grid_table(component_results, peak_info)
-  export_component_results(component_results)
+  export_lag_results(component_results, CONFIG$effect_size_output_path)
 
   cat("\nScript completed successfully.\n")
   invisible(list(

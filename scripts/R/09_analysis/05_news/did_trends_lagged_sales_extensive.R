@@ -117,98 +117,7 @@ CONFIG <- list(
 
 
 # ==============================================================================
-# 2. Data Preparation
-# ==============================================================================
-
-#' Build the sales sample once, before assigning lag-specific post indicators
-prepare_sales_base_sample <- function(comparison) {
-  cat("Loading sales transactions...\n")
-
-  sales <- load_sales_transactions(CONFIG$sales_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$sales_end_month_id
-    )
-
-  sales_lookup <- load_nearest_distance_lookup(
-    path = CONFIG$sales_lookup_path,
-    id_col = "house_id",
-    max_distance = comparison$far_max
-  )
-
-  cat("Creating sales base sample...\n")
-
-  dat <- build_extensive_margin_sample(
-    transactions = sales,
-    lookup = sales_lookup,
-    id_col = "house_id",
-    comparison = comparison
-  ) |>
-    add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(log_price = log(.data$price), trend = (.data$qtr_id - 1) / 4) |>
-    dplyr::filter(
-      !is.na(.data$lsoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$old_new),
-      !is.na(.data$duration),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_sales_estimation_data()
-
-  print_extensive_margin_summary(dat, "Sales", comparison)
-  dat
-}
-
-#' Build the rental sample once, before assigning lag-specific post indicators
-prepare_rental_base_sample <- function(comparison) {
-  cat("Loading rental transactions...\n")
-
-  rentals <- load_rental_transactions(CONFIG$rental_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= CONFIG$analysis_start_month_id,
-      .data$month_id <= CONFIG$rental_end_month_id
-    )
-
-  rental_lookup <- load_nearest_distance_lookup(
-    path = CONFIG$rental_lookup_path,
-    id_col = "rental_id",
-    max_distance = comparison$far_max
-  )
-
-  cat("Creating rental base sample...\n")
-
-  dat <- build_extensive_margin_sample(
-    transactions = rentals,
-    lookup = rental_lookup,
-    id_col = "rental_id",
-    comparison = comparison
-  ) |>
-    add_calendar_quarter(CONFIG$base_year) |>
-    dplyr::mutate(log_price = log(.data$listing_price), trend = (.data$qtr_id - 1) / 4) |>
-    dplyr::filter(
-      !is.na(.data$lsoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$bedrooms),
-      !is.na(.data$bathrooms),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_rental_estimation_data()
-
-  print_extensive_margin_summary(dat, "Rentals", comparison)
-  dat
-}
-
-
-# ==============================================================================
-# 3. Estimation
+# 2. Estimation
 # ==============================================================================
 
 estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
@@ -258,7 +167,7 @@ estimate_lag_path <- function(base_sample, peak_qtr_id, market) {
 
 
 # ==============================================================================
-# 4. Table and Results Export
+# 3. Table and Results Export
 # ==============================================================================
 
 export_table <- function(sales_models, rental_models, comparison, peak_info) {
@@ -344,64 +253,9 @@ export_table <- function(sales_models, rental_models, comparison, peak_info) {
   invisible(CONFIG$output_path)
 }
 
-model_result_row <- function(model, market, lag) {
-  coef_stats <- extract_fixest_term(model, "near_bin:post")
-  critical_value <- stats::qnorm(0.975)
-
-  tibble::tibble(
-    margin = "extensive",
-    market = market,
-    measure = "post",
-    radius = 1000L,
-    lag = as.integer(lag),
-    sample = "full",
-    estimate = coef_stats[["estimate"]],
-    std_error = coef_stats[["std_error"]],
-    conf_low = coef_stats[["estimate"]] -
-      critical_value * coef_stats[["std_error"]],
-    conf_high = coef_stats[["estimate"]] +
-      critical_value * coef_stats[["std_error"]],
-    p_value = coef_stats[["p_value"]],
-    n = as.integer(stats::nobs(model))
-  )
-}
-
-export_effect_sizes <- function(sales_models, rental_models) {
-  rows <- list()
-  row_id <- 0L
-
-  for (market in c("sales", "rentals")) {
-    market_models <- if (market == "sales") sales_models else rental_models
-    for (lag in CONFIG$lags) {
-      row_id <- row_id + 1L
-      rows[[row_id]] <- model_result_row(
-        model = market_models[[paste0("lag_", lag)]],
-        market = market,
-        lag = lag
-      )
-    }
-  }
-
-  out <- dplyr::bind_rows(rows)
-
-  ensure_output_dir(CONFIG$effect_size_output_path)
-  utils::write.csv(
-    out,
-    CONFIG$effect_size_output_path,
-    row.names = FALSE,
-    na = ""
-  )
-  cat(sprintf(
-    "Component results exported to: %s\n",
-    CONFIG$effect_size_output_path
-  ))
-
-  invisible(out)
-}
-
 
 # ==============================================================================
-# 5. Execution
+# 4. Execution
 # ==============================================================================
 
 main <- function() {
@@ -420,8 +274,22 @@ main <- function() {
     peak_info$peak_month_id
   ))
 
-  sales_base <- prepare_sales_base_sample(comparison)
-  rental_base <- prepare_rental_base_sample(comparison)
+  sales_base <- prepare_extensive_sales_base(
+    comparison,
+    sales_path = CONFIG$sales_path,
+    lookup_path = CONFIG$sales_lookup_path,
+    start_month_id = CONFIG$analysis_start_month_id,
+    end_month_id = CONFIG$sales_end_month_id,
+    base_year = CONFIG$base_year
+  )
+  rental_base <- prepare_extensive_rental_base(
+    comparison,
+    rental_path = CONFIG$rental_path,
+    lookup_path = CONFIG$rental_lookup_path,
+    start_month_id = CONFIG$analysis_start_month_id,
+    end_month_id = CONFIG$rental_end_month_id,
+    base_year = CONFIG$base_year
+  )
 
   cat("\nEstimating full-sample sales lag path...\n")
   sales_models <- estimate_lag_path(sales_base, peak_info$peak_qtr_id, "sales")
@@ -433,7 +301,14 @@ main <- function() {
   )
 
   export_table(sales_models, rental_models, comparison, peak_info)
-  export_effect_sizes(sales_models, rental_models)
+  effect_sizes <- build_extensive_lag_results(
+    sales_models,
+    rental_models,
+    lags = CONFIG$lags,
+    term = "near_bin:post",
+    measure = "post"
+  )
+  export_lag_results(effect_sizes, CONFIG$effect_size_output_path)
 
   cat("\nScript completed successfully.\n")
 
