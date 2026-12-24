@@ -61,20 +61,18 @@ CONFIG <- list(
 # repeat rule is re-imposed.
 cut_sample <- function(data, start_year) {
   data <- data[year >= start_year & year <= CONFIG$end_year]
-  data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))]
+  add_near_trend(data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))])
 }
 
-# The property effects absorb the Near main effect, and the MSOA x year effects
-# absorb the placebo main effect, so only the interaction is estimated.
+# The property effects absorb the Near main effect, and the year effects absorb
+# the placebo main effect, because every placebo date is a 1 January.
 fit_placebo <- function(data, placebo_year) {
   data[, placebo := as.integer(year >= placebo_year)]
   # Near observations must fall on both sides of the placebo date.
   stopifnot(data[near_bin == 1L, data.table::uniqueN(placebo)] == 2L)
-  formula <- stats::as.formula(paste(
-    "log_price ~ near_bin:placebo |", ATTENTION_REPEAT_FIXED_EFFECTS$baseline
-  ))
+  formula <- attention_repeat_headline_formula("near_bin:placebo")
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), mem.clean = TRUE)
-  stopifnot(all(model$iterations < model$fixef.iter), length(stats::coef(model)) == 1L)
+  stopifnot(all(model$iterations < model$fixef.iter), length(stats::coef(model)) == 3L)
   model
 }
 
@@ -87,11 +85,12 @@ estimate_sample <- function(data, sample_id) {
     cat(sprintf("  %s rows, %s properties\n",
                 format(stats::nobs(model), big.mark = ","),
                 format(data[fixest::obs(model), data.table::uniqueN(repeat_id)], big.mark = ",")))
+    term <- "near_bin:placebo"
     coef_table <- fixest::coeftable(model)
     result <- data.table::data.table(
-      sample = sample_id, placebo_year = placebo_year, term = rownames(coef_table),
-      estimate = coef_table[1, "Estimate"], std_error = coef_table[1, "Std. Error"],
-      p_value = coef_table[1, "Pr(>|t|)"], nobs = stats::nobs(model),
+      sample = sample_id, placebo_year = placebo_year, term = term,
+      estimate = coef_table[term, "Estimate"], std_error = coef_table[term, "Std. Error"],
+      p_value = coef_table[term, "Pr(>|t|)"], nobs = stats::nobs(model),
       adj_r2 = fixest::fitstat(model, "ar2")[[1L]]
     )
     rm(model)
@@ -132,9 +131,10 @@ write_table <- function(results) {
     table_row("Near $\\times$ Placebo", sprintf("\\num{%.3f}%s", results$estimate,
                                                 significance_stars(results$p_value))),
     table_row("", sprintf("(\\num{%.3f})", results$std_error)),
+    table_row("Near $\\times$ trend", rep("Yes", n_columns)),
     table_row("Property FE", rep("Yes", n_columns)),
-    table_row(paste(time_fe_label(area_year = TRUE), "FE"), rep("Yes", n_columns)),
-    table_row("MSOA $\\times$ year FE", rep("Yes", n_columns)),
+    table_row("Linear time trend", rep("Yes", n_columns)),
+    table_row("Time FE", rep("Year", n_columns)),
     table_row("Observations", sprintf("\\num{%d}", as.integer(results$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", results$adj_r2)),
     "\\bottomrule",

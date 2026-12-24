@@ -2,7 +2,7 @@
 # Repeat-Property Attention Samples
 # ==============================================================================
 #
-# Purpose: Build the pruned repeat-property samples shared by the
+# Purpose: Build the pruned samples and define the specifications shared by the
 #          repeat-property attention scripts.
 #
 # Author: Jacopo Olivieri
@@ -137,23 +137,38 @@ local({
   }
 }, envir = attention_repeat_panel_env)
 
-# The pruning set nests the other two and only fixes each sample's rows, so it
-# keeps year-quarter effects whatever the time-effect setting.
-ATTENTION_REPEAT_FIXED_EFFECTS <- local({
-  baseline <- paste(
-    "repeat_id +", attention_repeat_panel_env$time_fe("year_quarter", area_year = TRUE),
-    "+ msoa^year"
-  )
-  list(
-    baseline = baseline,
-    type_year = paste(baseline, "+ type_fixed^year"),
-    pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
-  )
-})
+
+# ==============================================================================
+# 2. Shared Specifications
+# ==============================================================================
+
+# Fixed effects of the annual event study. The pruning set nests the other two
+# and only fixes each sample's rows.
+ATTENTION_REPEAT_FIXED_EFFECTS <- list(
+  baseline = "repeat_id + year",
+  type_year = "repeat_id + year + type_fixed^year",
+  pruning = "repeat_id + year_quarter + msoa^year + type_fixed^year_quarter"
+)
+
+# Near-Far Trend in years from the quarter of the August 2022 Google Trends
+# peak, as in did_attention_repeat_trend.R.
+add_near_trend <- function(data) {
+  env <- attention_repeat_panel_env
+  peak_quarter <- env$date_year_quarter(as.Date(env$CONFIG$event_months[["post_august_2022"]]))
+  data[, near_trend := near_bin * (year_quarter - peak_quarter) / 4]
+  data
+}
+
+# Headline column of the main within-property table in
+# did_attention_repeat_trend.R, with `rhs` the regressors of interest. The
+# common trend moves by quarter, so the year effects do not absorb it.
+attention_repeat_headline_formula <- function(rhs) {
+  stats::as.formula(paste("log_price ~", rhs, "+ near_trend + trend | repeat_id + year"))
+}
 
 
 # ==============================================================================
-# 2. Long-Run Repeat Panels
+# 3. Long-Run Repeat Panels
 # ==============================================================================
 
 # Repeat panel of one market with type_fixed, which is constant within a rental
@@ -190,7 +205,7 @@ load_attention_repeat_panel <- function(
 
 
 # ==============================================================================
-# 3. Fixed-Effect Pruning
+# 4. Fixed-Effect Pruning
 # ==============================================================================
 
 # Rows kept by the pruning fit, so that every specification with nested fixed
@@ -213,7 +228,7 @@ build_recent_sales_sample <- function(panel) {
 
 
 # ==============================================================================
-# 4. Sample Assembly
+# 5. Sample Assembly
 # ==============================================================================
 
 # Prints the size of one sample and returns it unchanged.

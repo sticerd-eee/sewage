@@ -16,7 +16,7 @@
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #
 # Outputs:
-#   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex
+#   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_<MEASURE>.tex (1q, 2q, and 4q)
 #   - output/tables/did_articles_windowed_prior_extensive_<COMPARISON>_effect_sizes.csv
 #   - output/tables/did_articles_windowed_prior_extensive_slide.tex
 #   - output/tables/did_articles_windowed_prior_extensive_slide_effects.csv
@@ -150,7 +150,7 @@ extensive_effect_size_path <- function(comparison) {
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
-#' @param sales Filtered sales transactions.
+#' @param sales Sales transactions within the study period.
 #' @param sales_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
 prepare_sales_analysis_data <- function(comparison, articles, sales, sales_lookup) {
@@ -193,7 +193,7 @@ prepare_sales_analysis_data <- function(comparison, articles, sales, sales_looku
 #'
 #' @param comparison Validated comparison config.
 #' @param articles Article-count panel from `load_quarterly_articles_data()`.
-#' @param rentals Filtered rental transactions.
+#' @param rentals Rental transactions within the study period.
 #' @param rental_lookup Nearest-overflow lookup covering every comparison.
 #' @return Tibble ready for estimation.
 prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_lookup) {
@@ -241,16 +241,19 @@ prepare_rental_analysis_data <- function(comparison, articles, rentals, rental_l
 #' @param dat Sales estimation sample.
 #' @param dat_rental Rental estimation sample.
 #' @param salience_col Log article-count measure column.
+#' @param columns Index of the main-table columns to estimate.
 #' @return List of `estimate_panels()` results: the main-table columns as `main`
 #'   and the headline column with LSOA effects as `lsoa`.
-estimate_models <- function(dat, dat_rental, salience_col) {
+estimate_models <- function(dat, dat_rental, salience_col, columns = TRUE) {
   cat("\nEstimating regression models...\n")
 
   rhs <- paste0(
     "near_bin + ", salience_col, " + ", interaction_term(salience_col), " + near_bin:trend"
   )
   models <- list(
-    main = estimate_panels(rhs, dat, dat_rental, year_trend = TRUE),
+    main = estimate_panels(
+      rhs, dat, dat_rental, year_trend = TRUE, columns = columns
+    ),
     lsoa = estimate_panels(
       rhs, dat, dat_rental, "lsoa", year_trend = TRUE, columns = HEADLINE_COLUMN
     )
@@ -262,12 +265,12 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 }
 
 # Headline column with MSOA and with LSOA effects, for the slide table and the
-# effect sizes.
+# effect sizes. Both elements of `models` must hold only that column.
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
+    sale_msoa = models$main[["House Sales"]][[1]],
     sale_lsoa = models$lsoa[["House Sales"]][[1]],
-    rent_msoa = models$main[["House Rentals"]][[HEADLINE_COLUMN]],
+    rent_msoa = models$main[["House Rentals"]][[1]],
     rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
@@ -288,12 +291,7 @@ export_table <- function(panels, comparison, measure, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
-  cumulative <- measure == "Cumulative"
-  salience_label <- if (cumulative) {
-    "$\\log (\\text{Articles})$"
-  } else {
-    paste0("$\\log (\\text{Articles}_{", measure, "})$")
-  }
+  salience_label <- paste0("$\\log (\\text{Articles}_{", measure, "})$")
   interaction_label <- paste0(
     "{Near bin \\\\ $\\times$ ", salience_label, "}"
   )
@@ -319,19 +317,9 @@ export_table <- function(panels, comparison, measure, salience_col) {
     comparison$far_band_label,
     " band. ",
     gsub("\\", "\\\\", salience_label, fixed = TRUE),
-    if (cumulative) {
-      paste0(
-        " is the natural logarithm of cumulative UK news coverage of sewage spills ",
-        "from LexisNexis from March 1989 through the end of the quarter before ",
-        "the transaction quarter. "
-      )
-    } else {
-      paste0(
-        " is the natural logarithm of UK news coverage of sewage spills from ",
-        "LexisNexis over the ", sub("q$", "", measure),
-        "-quarter window ending with the quarter before the transaction quarter. "
-      )
-    },
+    " is the natural logarithm of UK news coverage of sewage spills from ",
+    "LexisNexis over the ", sub("q$", "", measure),
+    "-quarter window ending with the quarter before the transaction quarter. ",
     "Property controls include ",
     "type (flat, semi-detached, terraced, other), new build status, and tenure ",
     "for sales; and type (bungalow, detached, semi-detached, terraced), ",
@@ -348,7 +336,7 @@ export_table <- function(panels, comparison, measure, salience_col) {
     coef_map = coef_labels,
     title = paste0(
       "Effect of Overflow Proximity on Property Values: Log ",
-      if (cumulative) "Cumulative" else sub("q$", "-quarter", measure),
+      sub("q$", "-quarter", measure),
       " Media Coverage (Prior to Transaction, ",
       comparison$comparison_label,
       ")"
@@ -600,8 +588,16 @@ run_for_comparison <- function(
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
-    models <- estimate_models(dat, dat_rental, salience_col)
-    export_table(models$main, comparison, measure, salience_col)
+    # The cumulative measure only enters the slide table and the effect sizes.
+    headline_only <- measure == "Cumulative"
+    models <- estimate_models(
+      dat, dat_rental, salience_col,
+      columns = if (headline_only) HEADLINE_COLUMN else TRUE
+    )
+    if (!headline_only) {
+      export_table(models$main, comparison, measure, salience_col)
+      models$main <- lapply(models$main, `[`, HEADLINE_COLUMN)
+    }
     preferred_models(models)
   })
 

@@ -16,8 +16,8 @@
 #   - data/processed/zoopla/zoopla_rentals.parquet
 #
 # Outputs:
-#   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex
-#   - output/tables/did_articles_windowed_prior_comparison.tex
+#   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex (1q, 2q, and 4q)
+#   - output/tables/did_articles_windowed_prior_comparison.tex (1 km)
 #   - output/tables/did_articles_windowed_prior_<RAD>m_effect_sizes.csv
 #
 # ==============================================================================
@@ -225,14 +225,15 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
 # ==============================================================================
 # 4. Estimation
 # ==============================================================================
-estimate_models <- function(dat, dat_rental, salience_col) {
+# `columns` indexes the main-table columns to estimate.
+estimate_models <- function(dat, dat_rental, salience_col, columns = TRUE) {
   cat("\nEstimating regression models...\n")
 
   rhs <- paste0(
     "spill_count_weekly_avg + ", salience_col, " + ", interaction_term(salience_col)
   )
   models <- list(
-    main = estimate_panels(rhs, dat, dat_rental),
+    main = estimate_panels(rhs, dat, dat_rental, columns = columns),
     lsoa = estimate_panels(rhs, dat, dat_rental, "lsoa", columns = HEADLINE_COLUMN)
   )
 
@@ -242,12 +243,12 @@ estimate_models <- function(dat, dat_rental, salience_col) {
 }
 
 # Headline column with MSOA and with LSOA effects, for the window comparison and
-# the effect sizes.
+# the effect sizes. Both elements of `models` must hold only that column.
 preferred_models <- function(models) {
   list(
-    sale_msoa = models$main[["House Sales"]][[HEADLINE_COLUMN]],
+    sale_msoa = models$main[["House Sales"]][[1]],
     sale_lsoa = models$lsoa[["House Sales"]][[1]],
-    rent_msoa = models$main[["House Rentals"]][[HEADLINE_COLUMN]],
+    rent_msoa = models$main[["House Rentals"]][[1]],
     rent_lsoa = models$lsoa[["House Rentals"]][[1]]
   )
 }
@@ -280,12 +281,7 @@ export_measure_table <- function(panels, measure, rad, salience_col) {
   cat("\nExporting regression table...\n")
 
   interaction <- interaction_term(salience_col)
-  cumulative <- measure == "Cumulative"
-  salience_label <- if (cumulative) {
-    "$\\log (\\text{Articles})$"
-  } else {
-    paste0("$\\log (\\text{Articles}_{", measure, "})$")
-  }
+  salience_label <- paste0("$\\log (\\text{Articles}_{", measure, "})$")
   interaction_label <- paste0(
     "{Spills per week (avg.) \\\\ $\\times$ ",
     salience_label,
@@ -307,15 +303,9 @@ export_measure_table <- function(panels, measure, rad, salience_col) {
     rad,
     "m (including overflows that stopped reporting and left the register) are excluded. ",
     gsub("\\", "\\\\", salience_label, fixed = TRUE),
-    if (cumulative) {
-      " is the natural logarithm of cumulative UK news coverage of sewage spills from LexisNexis from March 1989 through the end of the quarter before the transaction quarter. "
-    } else {
-      paste0(
-        " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
-        sub("q$", "", measure),
-        "-quarter window ending with the quarter before the transaction quarter. "
-      )
-    },
+    " is the natural logarithm of UK news coverage of sewage spills from LexisNexis over the ",
+    sub("q$", "", measure),
+    "-quarter window ending with the quarter before the transaction quarter. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
   )
 
@@ -324,8 +314,8 @@ export_measure_table <- function(panels, measure, rad, salience_col) {
     panels,
     coef_map = coef_labels,
     title = paste0(
-      "Effect of Sewage Spills on Property Values: ",
-      if (cumulative) "Log Cumulative" else paste0("Log ", sub("q$", "-quarter", measure)),
+      "Effect of Sewage Spills on Property Values: Log ",
+      sub("q$", "-quarter", measure),
       " Media Coverage (Prior to Transaction)"
     ),
     label = paste0(
@@ -369,7 +359,7 @@ write_window_comparison_table <- function(models_by_measure) {
   table_lines <- c(
     "\\begin{table}[H]",
     "\\centering",
-    "\\caption{Media Coverage and Property Values: Cumulative vs Windowed Article Counts}",
+    "\\caption{Media Coverage and Property Values: Cumulative vs Windowed Article Counts (1 km Radius)}",
     "\\label{tbl:did-articles-windowed-prior-comparison}",
     "\\begin{tblr}{",
     "width=\\linewidth,",
@@ -393,7 +383,7 @@ write_window_comparison_table <- function(models_by_measure) {
     "\\end{tblr}",
     "\\vspace{0.3em}",
     "\\begin{minipage}{\\linewidth}",
-    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021--2024 and rentals from 2021--2023 at the 250m radius and include property controls, the stated location fixed effects, and year fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
+    paste0("\\footnotesize \\textbf{Notes:} Each cell reports the coefficient on the interaction between weekly spill count and the stated public-attention measure. ", spatial_se_note(), " Models use sales from 2021--2024 and rentals from 2021--2023 at the 1 km radius and include property controls, the stated location fixed effects, and year fixed effects. Article-count measures differ in scale, so the comparison is intended to read the sign and significance pattern across windows rather than raw magnitudes. *** p<0.01, ** p<0.05, * p<0.1."),
     "\\end{minipage}",
     "\\end{table}"
   )
@@ -429,8 +419,16 @@ run_for_radius <- function(rad, sales, rentals, articles) {
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
-    models <- estimate_models(dat, dat_rental, salience_col)
-    export_measure_table(models$main, measure, rad, salience_col)
+    # did_articles_prior.R writes the full table for the cumulative measure.
+    headline_only <- measure == "Cumulative"
+    models <- estimate_models(
+      dat, dat_rental, salience_col,
+      columns = if (headline_only) HEADLINE_COLUMN else TRUE
+    )
+    if (!headline_only) {
+      export_measure_table(models$main, measure, rad, salience_col)
+      models$main <- lapply(models$main, `[`, HEADLINE_COLUMN)
+    }
     preferred_models(models)
   })
 
@@ -443,7 +441,7 @@ run_for_radius <- function(rad, sales, rentals, articles) {
     spill_col = "spill_count_weekly_avg",
     metadata = list(radius = rad)
   )
-  if (rad == 250L) {
+  if (rad == 1000L) {
     write_window_comparison_table(models_by_measure)
   }
 

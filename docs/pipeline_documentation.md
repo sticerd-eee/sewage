@@ -383,10 +383,10 @@ Rscript scripts/R/09_analysis/run_tools/run_redirected.R \
 
 Read `temp/analysis_runs/local_coverage_study_a/tables/ln_own_elsewhere_within.tex`.
 Each transaction takes the stocks at the end of the preceding quarter. The
-selected model uses property, calendar-quarter and MSOA-by-year fixed effects
-and 1 km Conley standard errors. The serial analysis runner includes the local
-table once the panel and property inputs are installed, as does the parallel
-public-attention job list.
+selected model uses property and year fixed effects, a linear time trend, a
+Near trend, and 1 km Conley standard errors. The serial analysis runner
+includes the local table once the panel and property inputs are installed, as
+does the parallel public-attention job list.
 
 To run the local paper regression, provide the selected district-month panel,
 the postcode and LSOA lookup files, and the transaction, repeat-property and

@@ -42,8 +42,6 @@ CONFIG <- list(
   lsoa_names = here::here("data", "raw", "uk_postcodes", "Documents",
                           "LSOA (2011) names and codes UK as at 12_12.csv"),
   postcodes = here::here("data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"),
-  # repeat_id + <time FE> + msoa^year, with <time FE> set by SEWAGE_TIME_FE.
-  fixed_effects = ATTENTION_REPEAT_FIXED_EFFECTS$baseline,
   output_path = here::here("output", "tables", "ln_own_elsewhere_within.tex")
 )
 
@@ -85,7 +83,8 @@ load_exposure <- function() {
   )]
 }
 
-# Attach each property's district and its prior-quarter article stocks.
+# Attach each property's district, its prior-quarter article stocks, and the
+# Near-Far Trend.
 prepare_market_data <- function(dat, districts, exposure) {
   dat[districts, on = "lsoa", LAD25CD := i.LAD25CD]
   dat[
@@ -93,7 +92,7 @@ prepare_market_data <- function(dat, districts, exposure) {
     `:=`(own = i.own, elsewhere = i.elsewhere)
   ]
   stopifnot(!anyNA(dat$own))
-  dat
+  add_near_trend(dat)
 }
 
 
@@ -109,10 +108,9 @@ estimate_market <- function(market, dat, districts, exposure) {
               market, format(nrow(dat), big.mark = ",")))
 
   model <- fixest::feols(
-    stats::as.formula(paste(
-      "log_price ~ near_bin:own + near_bin:elsewhere + own + elsewhere |",
-      CONFIG$fixed_effects
-    )),
+    attention_repeat_headline_formula(
+      "near_bin:own + near_bin:elsewhere + own + elsewhere"
+    ),
     data = dat,
     vcov = spatial_vcov(),
     mem.clean = TRUE
@@ -172,9 +170,10 @@ write_table <- function(results) {
     coefficient_rows("log(1 + Own-district articles)", results[term == "own"]),
     coefficient_rows("log(1 + Articles not assigned to own district)",
                      results[term == "elsewhere"]),
+    table_row("Near $\\times$ trend", yes),
     table_row("Property FE", yes),
-    table_row("Time FE", rep(time_fe_label(area_year = TRUE), nrow(own))),
-    table_row("MSOA $\\times$ year FE", yes),
+    table_row("Linear time trend", yes),
+    table_row("Time FE", rep("Year", nrow(own))),
     table_row("Observations", sprintf("\\num{%d}", as.integer(own$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", own$adj_r2)),
     "\\bottomrule",

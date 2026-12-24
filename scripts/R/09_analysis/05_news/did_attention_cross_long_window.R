@@ -265,9 +265,9 @@ build_window_sample <- function(window, builder, article_measures) {
   data
 }
 
-# Near band up to `radius` against the fixed 1000-2000m far band. The common
-# trend starts in 2021 Q1. The Near trend is zero in the peak quarter, an origin
-# that shifts only the Near main effect.
+# Near band up to `radius` against the fixed 1000-2000m far band. Both trends
+# are in years. The common trend is zero in 2021 Q1. The Near trend is zero in
+# the peak quarter, an origin that shifts only the Near main effect.
 radius_sample <- function(data, radius) {
   out <- data[min_distance <= radius | min_distance > 1000]
   out[, `:=`(
@@ -322,16 +322,12 @@ column_specifications <- function(measure, columns, near_trend = TRUE) {
   out[]
 }
 
-# MSOA and LSOA headline columns, each without and with the Near trend. The
-# long-run tables take the time effects set by SEWAGE_TIME_FE instead.
-trend_pair_specifications <- function(measure, headline) {
+# MSOA and LSOA headline columns, each without and with the Near trend.
+trend_pair_specifications <- function(measure) {
   columns <- rbind(
-    spec_columns("main", year_trend = headline)[HEADLINE_COLUMN, ],
-    spec_columns("lsoa", year_trend = headline)[HEADLINE_COLUMN, ]
+    spec_columns("main", year_trend = TRUE)[HEADLINE_COLUMN, ],
+    spec_columns("lsoa", year_trend = TRUE)[HEADLINE_COLUMN, ]
   )
-  if (!headline) {
-    columns$time_fe <- time_fe()
-  }
   column_specifications(
     measure, columns[c(1L, 1L, 2L, 2L), ], near_trend = rep(c(FALSE, TRUE), 2L)
   )
@@ -339,13 +335,11 @@ trend_pair_specifications <- function(measure, headline) {
 
 specifications <- function(start_year) {
   long_run <- rbind(
-    trend_pair_specifications("post", headline = FALSE),
-    trend_pair_specifications("cumulative", headline = FALSE)
+    trend_pair_specifications("post"),
+    trend_pair_specifications("cumulative")
   )
 
   tables_2014 <- rbind(
-    trend_pair_specifications("post", headline = TRUE),
-    trend_pair_specifications("cumulative", headline = TRUE),
     column_specifications("cumulative", spec_columns("main", year_trend = TRUE)),
     column_specifications("cumulative", spec_columns("lsoa", year_trend = TRUE)),
     column_specifications("cumulative", spec_columns("district_year", year_trend = TRUE)),
@@ -355,10 +349,10 @@ specifications <- function(start_year) {
   event <- column_specifications(
     if (start_year == 2021L) "event_quarter" else "event_year",
     data.table(
-      controls = TRUE, location = "lsoa", trend = FALSE,
+      controls = TRUE, location = "msoa", trend = FALSE,
       # The event-quarter main effects are the year-quarter effects, so the
-      # quarterly event study keeps them under every time-effect setting.
-      time_fe = if (start_year == 2021L) "qtr_id" else time_fe(),
+      # quarterly event study uses them in place of year effects.
+      time_fe = if (start_year == 2021L) "qtr_id" else "year",
       district_year = FALSE
     ),
     near_trend = FALSE
@@ -468,8 +462,8 @@ write_table <- function(rows, file_name) {
 }
 
 # MSOA and LSOA pairs with and without the Near trend, one panel per start year.
-write_trend_table <- function(estimates, measure, starts, file_name, headline = FALSE) {
-  specs <- trend_pair_specifications(measure, headline)$specification
+write_trend_table <- function(estimates, measure, starts, file_name) {
+  specs <- trend_pair_specifications(measure)$specification
   main_term <- if (measure == "post") "post" else "log_articles"
   attention_term <- paste0("near_bin:", main_term)
   main_label <- if (measure == "post") "Post" else "log(Articles)"
@@ -525,8 +519,8 @@ write_trend_table <- function(estimates, measure, starts, file_name, headline = 
     "\\midrule",
     table_row("Near $\\times$ trend", rep(c("No", "Yes"), 4L)),
     table_row("Property controls", rep("Yes", 8L)),
-    if (headline) table_row("Linear time trend", rep("Yes", 8L)),
-    table_row(paste(if (headline) "Year" else time_fe_label(), "FE"), rep("Yes", 8L)),
+    table_row("Linear time trend", rep("Yes", 8L)),
+    table_row("Year FE", rep("Yes", 8L)),
     "\\bottomrule",
     "\\end{tabular}"
   )
@@ -611,12 +605,10 @@ export_tables <- function(estimates) {
     estimates, "articles_4q", "did_articles_4q_prior_extensive_trend_2014_full.tex"
   )
   write_trend_table(
-    estimates, "cumulative", 2014L, "did_articles_prior_extensive_trend_2014.tex",
-    headline = TRUE
+    estimates, "cumulative", 2014L, "did_articles_prior_extensive_trend_2014.tex"
   )
   write_trend_table(
-    estimates, "post", 2014L, "did_trends_prior_extensive_trend_2014.tex",
-    headline = TRUE
+    estimates, "post", 2014L, "did_trends_prior_extensive_trend_2014.tex"
   )
   write_trend_table(
     estimates, "post", c(2014L, 2011L), "linear_trends_cross_post_long_run.tex"
