@@ -119,14 +119,15 @@ estimate_spec <- function(d, s, design, market, radius, loc_terms, controls_rhs)
   cross <- design == "cross"
   fs <- fe_grid_fe_str(s$location, s$time, loc_terms, FE_GRID_TIME_TERMS_ATTENTION,
                        strip_redundant_loc = cross)
-  # The trend button changes only the interaction. A complete set of dated
-  # quarter or month effects already spans the national article series.
+  # A complete set of dated quarter or month effects already spans the national
+  # article series. Year effects alone do not span a trend that moves by
+  # quarter, so the Near trend brings the common trend with it there.
   rhs <- c(
     if (cross) "near_bin",
     if (!grepl("yq|ym", fs)) "log_articles",
     "x",
     if (s$controls) controls_rhs,
-    if (startsWith(s$time, "Linear trend")) "trend",
+    if (startsWith(s$time, "Linear trend") || (s$trend && s$time %in% YEAR_ONLY_TIME)) "trend",
     if (s$trend) "near_trend"
   )
   fml <- as.formula(paste(
@@ -163,7 +164,7 @@ main <- function() {
   radius <- as.integer(match.arg(args[3], c("250", "500", "1000")))
   cross <- design == "cross"
 
-  # 500 m is the headline extensive-margin radius and omits the _<radius>m suffix.
+  # The 500 m files carry no _<radius>m suffix.
   out_path <- file.path(
     REPORT, "results",
     paste0(design, "_", market, if (radius != 500L) paste0("_", radius, "m"), ".json")

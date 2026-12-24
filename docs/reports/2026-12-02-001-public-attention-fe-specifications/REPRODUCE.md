@@ -85,9 +85,11 @@ python3 "$report/build_page.py"
 
 ## Specifications
 
-The Near trend switch controls only Near × t, where t is the number of
-years since 2022 Q3 measured in quarterly steps. A common trend enters
-only in rows labelled Linear trend. Calendar quarter and month denote
+The Near trend switch adds Near × t, where t is the number of years since
+2022 Q3 measured in quarterly steps. A common trend enters in rows labelled
+Linear trend. With the Near trend on, it also enters in the Year and
+District x year rows, whose effects do not absorb a trend that moves by
+quarter. Calendar quarter and month denote
 seasonal effects. Year-quarter and year-month assign a separate effect to
 each dated period.
 
@@ -125,8 +127,8 @@ the interaction coefficient by the Frisch–Waugh–Lovell theorem.
 ## Surfers Against Sewage
 
 Section 3 reruns the SAS local-attention specification on the across-property
-grid. `sas_fe_grid.R` loads the requested market and processed SAS overflow-link
-tables directly from `data/processed/sas/`. Run it from the repository root.
+grid. `sas_fe_grid.R` builds the sample and the attention measure with the
+functions the SAS scripts use, in `sas_local_attention_utils.R`. Run it from the repository root.
 Each job takes a few minutes.
 
 ```bash
