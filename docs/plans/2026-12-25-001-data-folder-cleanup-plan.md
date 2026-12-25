@@ -205,6 +205,7 @@ The check reads code and runs none of it.
 - **Classification.** Each reference is an input, an output, a test fixture, or a historical mention. Only inputs must exist. Outputs must fall in a folder the mapping allows.
 - **Rules enforced.** Every input exists in the tree and in the dataset manifest, no old path remains in live code, and no stage 01 to 05 script reads a stage 06 output.
 - **Fallbacks.** Every `file.exists()` call on a renamed path is listed for a reviewer to read, because a script that takes another route when a file is missing would change behaviour without raising an error.
+- **Path text used in logic.** Every place where the text of a path feeds something other than a file read or write is listed, because a rename would change that behaviour without a missing-file error. Those scripts join the rerun set.
 - **Exemption.** `duckdb.duckdb` is absent from the sandbox and is exempt there.
 
 **The check is itself tested before it is trusted.** It must recover every read and write row of the existing reference map for `main`. It must also fail when paths in a clone are deliberately broken.
@@ -220,11 +221,12 @@ The check reads code and runs none of it.
 
 **The rerun set** is computed from the static check's output once the mapping table is approved.
 
-1. Every script in the builder family.
-2. For each renamed dataset that at least one runnable analysis script reads, at least one such script, chosen so that the set is as small as possible.
-3. Every script that builds a path from pieces at run time.
+1. Every script in the builder family, because its sample code changed.
+2. Every script that builds a path from pieces at run time.
+3. Every script that uses the text of a path for anything other than opening a file, such as a label, an output file name, or a condition.
+4. One script from each job family, as a general confirmation.
 
-Renamed datasets that no runnable analysis script reads are listed as coverage exceptions, and are verified by the static check alone.
+The owner chose this lighter rule over one that reran a reader of every renamed dataset. Reruns exist for the rename only where the static check cannot see a mistake. Every other renamed path rests on the static check and on the per-file comparison of resolved paths. The risk accepted is a path that points at the wrong file, where that file also exists, slipping past the per-file comparison.
 
 **What "identical" means for each kind of output.**
 
@@ -285,8 +287,9 @@ Editors and classifiers do not start until phase 0 has finished.
 ### Phase 3: code update (about 30 Opus editors and 10 checkers)
 
 - Apply approved harmonisations first, each in its own commit.
-- Take baseline B, twice.
-- Write the static check and test it. Write the path-updating script and apply it to this branch. Write the move script.
+- Write the static check and test it on the old layout. Its output gives the rerun set.
+- Take baseline B, twice, for that rerun set.
+- Write the path-updating script and apply it to this branch. Write the move script.
 - Editors handle the references the script cannot rewrite, in batches by folder, and checkers confirm each file on resolved paths.
 
 ### Phase 4: verify (about 3 reviewers, plus scripts)
@@ -388,6 +391,7 @@ These were not put to the owner one by one. Any of them can be vetoed at checkpo
 | The move fails half-way. | A journal, resume and reverse paths rehearsed in phase 4, and deletion only after the moves are verified. |
 | A dataset is deleted that someone needed. | The evidence standard covers every branch, worktree, language, and the Dropbox-side code, a Fable reviewer attacks each verdict, the owner approves the list, and two undo routes exist. |
 | A path is built at run time and missed. | The static check fails on any unresolved expression, and those scripts are always rerun. |
+| An edited path points at the wrong file, and that file exists. | The per-file comparison of resolved paths against the mapping table. This is not backed by a rerun for most scripts. |
 | A script takes a fallback route when a renamed file is missing. | Every `file.exists()` on a renamed path is listed and read. |
 | The static check is wrong. | It must reproduce the existing reference map and fail on deliberately broken paths before it is used. |
 | A colleague's unpushed work breaks. | Advance notice, plus the path-updating script. |
