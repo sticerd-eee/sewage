@@ -14,7 +14,7 @@ status: revised after two independent reviews, awaiting the instruction to start
 - **Objective:** Reorganise the shared `data/` folder into a consistent layout with consistent names, remove stale datasets, and move the hand-written estimation-sample code of one script family onto shared builders, without changing any result except where a harmonisation is approved explicitly.
 - **Means:** A branch and worktree `jo/rename-data` that holds only code, documentation, a dataset manifest, and the tooling. The shared Dropbox folder is not touched until one scripted cutover, driven by a per-file move manifest. All testing happens against local copy-on-write clones of the data.
 - **Authority:** The decisions below were settled one at a time in the design interview of 25 December 2026, supported by nine read-only fact-finding and discussion agents. The plan was then reviewed independently by a Fable agent and by Astra, and revised. Technical choices govern implementation within the decisions.
-- **Execution profile:** A swarm of about 105 agents in two unattended runs, with four points where everything stops for the project owner's decision. The cutover itself is attended.
+- **Execution profile:** A swarm of about 55 agents in two unattended runs, with four points where everything stops for the project owner's decision. Scripts do the mechanical work and agents do the judgement. The cutover itself is attended.
 - **Stop conditions:** A stop halts its own phase only, and the other phases of the same run continue. Stop a phase if building a clone reduces free disk space by more than 5 GB, if a builder cannot reproduce a table byte for byte, if the static check cannot resolve a path expression, or if any step would delete a file in a protected area. Stop the cutover on any condition listed in the cutover protocol. Do not work around a stop condition.
 - **Completion and handoff:** The job is complete when the cutover has run, the five verification checks have passed, the other worktrees have been updated on the owner's word, and the README and pipeline documentation describe the new layout. Committing, pushing, opening a pull request, and merging each happen only on the owner's instruction. The merge instruction is given during the cutover sitting.
 
@@ -51,7 +51,7 @@ All counts come from static text scans and file metadata. No data file was opene
 | D9 | Code update | Paths stay written in each script with `here::here`, updated from one mapping table. A static check confirms every referenced path exists. |
 | D10 | Cutover timing | As soon as the branch is ready, on a day the owner chooses. Other worktrees and colleagues' copies are updated afterwards. |
 | D11 | Proof | Five checks, with a targeted rerun chosen by rule. Pipeline stages 01 to 06, the book, and the report code are verified by inspection and the static check and are not rerun. |
-| D12 | Swarm | About 105 agents, mostly Opus with Fable on the deletion and naming reviews, in two unattended runs with four stopping points. |
+| D12 | Swarm | About 55 agents, mostly Opus with Fable on the deletion and naming reviews, in two unattended runs with four stopping points. Effort is medium for workers and high for the builder implementers and the deletion reviewers. |
 
 The decision to drop the `final` tier is recorded separately in [ADR 0004](../adr/0004-single-derived-data-tier.md).
 
@@ -261,7 +261,7 @@ The owner chose this lighter rule over one that reran a reader of every renamed 
 - Link `rv/library`.
 - Add the missing job entries.
 - Take baseline A, twice.
-- Compute checksums for the duplicate candidates, and split the reference map into one extract per phase 2 worker.
+- Build the evidence table with a script. For every in-scope dataset it records the readers and writers found in each place the evidence standard names, the producing script if there is one, the size and dates, any twin in another format, and a checksum for each duplicate candidate. It extends the existing reference map and opens no data file.
 
 Editors and classifiers do not start until phase 0 has finished.
 
@@ -272,10 +272,11 @@ Editors and classifiers do not start until phase 0 has finished.
 - Write the drift report.
 - **Checkpoint 1:** the owner rules on each harmonisation.
 
-### Phase 2: classify and name (about 45 Opus workers)
+### Phase 2: classify and name (about 14 Opus workers)
 
-- One worker per folder or batch of loose files. Each gathers who reads and writes every dataset in its unit, under the evidence standard above, and proposes keep, stale, or no-producer, and a new name under the convention.
-- Workers in `raw/` propose folder groupings only.
+- The evidence table from phase 0 settles the clear cases mechanically: a dataset with a reader is kept.
+- About 10 workers take the judgement cases in batches by topic. These are the datasets with no recorded reader (about 80) and the datasets with no producing script (about 60). For the first group, the worker reads the code to confirm that no folder-level read, glob, or computed path reaches the dataset. For the second, the worker describes what the dataset appears to be and what, if anything, uses it, for the owner's ruling.
+- About 4 workers propose names. Each takes one part of the tree whole (the `raw/` folder groupings, the topic folders of `processed/`, and `analysis_datasets/`), so that names are chosen with their neighbours in view.
 
 ### Phase 2b: review (about 12 Fable reviewers)
 
@@ -284,13 +285,13 @@ Editors and classifiers do not start until phase 0 has finished.
 - Output: the deletion list, the no-producer ruling list, the mapping table, and the draft dataset manifest.
 - **Checkpoint 2:** the owner approves the deletion list, rules on the no-producer datasets, and approves the mapping table.
 
-### Phase 3: code update (about 30 Opus editors and 10 checkers)
+### Phase 3: code update (about 18 Opus agents)
 
 - Apply approved harmonisations first, each in its own commit.
 - Write the static check and test it on the old layout. Its output gives the rerun set.
 - Take baseline B, twice, for that rerun set.
 - Write the path-updating script and apply it to this branch. Write the move script.
-- Editors handle the references the script cannot rewrite, in batches by folder, and checkers confirm each file on resolved paths.
+- About 3 implementers write the static check, the path-updating script, and the move script. About 10 editors then handle the references the script cannot rewrite, which are mainly paths built at run time and paths joined from folder variables, in batches by folder. About 5 checkers confirm each file on resolved paths.
 
 ### Phase 4: verify (about 3 reviewers, plus scripts)
 
@@ -347,14 +348,18 @@ The protocol is in the next section.
 
 ## The swarm
 
-| Phase | Agents | Model |
-|---|---|---|
-| 1. Shared builders | about 6 | Opus |
-| 2. Classify and name | about 45 | Opus |
-| 2b. Review | about 12 | Fable |
-| 3. Code update | about 40 | Opus |
-| 4. Verify | about 3 | Fable |
-| Total | about 105 | about 90 Opus, about 15 Fable |
+| Phase | Agents | Model | Effort |
+|---|---|---|---|
+| 1. Shared builders | about 6 | Opus | High for implementers, medium for checkers |
+| 2. Classify and name | about 14 | Opus | Medium |
+| 2b. Review | about 12 | Fable | High |
+| 3. Code update | about 18 | Opus | High for the three tooling implementers, medium for editors and checkers |
+| 4. Verify | about 3 | Fable | High |
+| Total | about 55 | about 40 Opus, about 15 Fable | |
+
+**Why the swarm is this size.** An agent's token use is dominated by what it reads, and every agent has to load the brief, the conventions, and its evidence before it starts. The first draft of this plan used about 105 agents. The reviews then moved the mechanical work into scripts (the evidence table, the path-updating script, and the static check), so agents are now assigned only where judgement is needed.
+
+**Rough estimate.** About 14 to 16 million tokens and five to seven hours of unattended running across the two runs, scaled from about 185,000 tokens per agent in the planning session. The reruns account for most of the time and almost none of the tokens. Extra rounds on the shared builders are the main source of uncertainty.
 
 **Standing rules in every agent brief.**
 
