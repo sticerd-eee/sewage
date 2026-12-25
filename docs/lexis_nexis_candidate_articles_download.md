@@ -47,13 +47,14 @@ The files and progress logs go straight to Dropbox. Please leave them where they
   twice in a row, the script stops. Wait for Jacopo before running it again.
 
 - **Lost connection?** The script waits and searches again, for up to two hours.
-- **A download never arrived?** After 30 minutes the script gives up on it and tries
-  again after the usual wait. If two in a row never arrive, it stops. Try again tomorrow.
+- **A download never arrived or was cut off?** The script gives up on it after 30 minutes,
+  or straight away if it was cut off, and tries again after the usual wait. If two in a
+  row fail, it stops. Try again tomorrow.
 - **Interrupted?** Once the script has stopped, run the same command again. It skips
   completed dates and may wait before resuming.
 - **Nexis says searches are throttled?** The script stops. Try again tomorrow.
 - **Nexis refused a request?** That is Nexis's daily limit, so the script stops.
-  Run it again after midnight.
+  The limit seems to reset late in the morning, so run it again after 12:00 UK time.
 - **A single day exceeds 500 articles, or an error keeps coming back?**
   Send Jacopo the dates and the terminal message.
 

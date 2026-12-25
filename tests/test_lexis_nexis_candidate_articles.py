@@ -285,6 +285,21 @@ class ExportFailures(unittest.TestCase):
         self.assertFalse(downloader.complete(self.row))
 
 
+class Saving(unittest.TestCase):
+    def test_canceled_download_is_reported_as_cut_off(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        stamp = root / "last_delivery"
+        download = Mock()
+        download.save_as.side_effect = downloader.PlaywrightError("Download.save_as: canceled")
+        downloads = []
+        page = Mock()
+        page.locator.return_value.click.side_effect = lambda: downloads.append(download)
+        with patch.object(downloader, "STAMP", stamp):
+            with self.assertRaisesRegex(ConnectionError, "cut off .*canceled"):
+                downloader.deliver(page, downloads, root / "newspapers" / "range.zip")
+        self.assertFalse(stamp.exists())
+
+
 class Deliveries(unittest.TestCase):
     """Run the delivery loop with temporary logs, a simulated clock and no browser."""
 
@@ -397,6 +412,18 @@ class Deliveries(unittest.TestCase):
 
     def test_two_stalls_in_a_row_stop_the_run(self):
         self.send.side_effect = [TimeoutError("Nexis did not send it.")] * 2
+        self.run_block(limit=None)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertFalse(self.log.exists())
+
+    def test_cut_off_download_uses_no_slot_and_the_run_continues(self):
+        self.send.side_effect = [ConnectionError("The download was cut off.")] + [True] * 5
+        self.run_block()
+        self.assertEqual(self.send.call_count, 6)
+        self.assertEqual(len(downloader.read_rows(self.log)), 5)
+
+    def test_a_stall_then_a_cut_off_download_stop_the_run(self):
+        self.send.side_effect = [TimeoutError("Nexis did not send it."), ConnectionError("Cut off.")]
         self.run_block(limit=None)
         self.assertEqual(self.send.call_count, 2)
         self.assertFalse(self.log.exists())
