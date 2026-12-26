@@ -118,13 +118,11 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
   price_col <- if (market == "sales") "price" else "listing_price"
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
     c("property_type", "bedrooms", "bathrooms")
-  factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
       id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "easting", "northing", controls
-    ))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
+    )))
   build_radius_sample(
     market = market,
     radius_m = CONFIG$radius,
@@ -135,8 +133,7 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
     quarter_data = attention_data,
     quarter_required = measure$attention,
     spatial_policy = "any_overflow",
-    calendar = "quarter",
-    factor_policy = "controls_msoa"
+    calendar = "quarter"
   )
 }
 

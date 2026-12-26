@@ -326,13 +326,21 @@ load_nearest_distance_lookup <- function(path, id_col, max_distance) {
     tibble::as_tibble()
 }
 
+#' Load sales or rental transactions with raw controls
+#'
+#' @param path Character path to the sales or rental transactions.
+#' @return Tibble of all property transactions.
+load_news_transactions <- function(path) {
+  rio::import(path, trust = TRUE) |>
+    tibble::as_tibble()
+}
+
 #' Load house sales transactions for the news analyses
 #'
 #' @param path Character path to `house_price.parquet`.
 #' @return Tibble with property-type fields coerced to factors.
 load_sales_transactions <- function(path) {
-  rio::import(path, trust = TRUE) |>
-    tibble::as_tibble() |>
+  load_news_transactions(path) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -345,8 +353,7 @@ load_sales_transactions <- function(path) {
 #' @param path Character path to `zoopla_rentals.parquet`.
 #' @return Tibble with `property_type` coerced to a factor.
 load_rental_transactions <- function(path) {
-  rio::import(path, trust = TRUE) |>
-    tibble::as_tibble() |>
+  load_news_transactions(path) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type)
     )

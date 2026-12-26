@@ -95,7 +95,7 @@ cat(sprintf(
 # 4.2 Sale prices, dates, property characteristics, and locations --------------
 cat("Loading house price data...\n")
 
-sales <- load_sales_transactions(
+sales <- load_news_transactions(
   here::here("data", "processed", "house_price.parquet")
 )
 
@@ -104,7 +104,7 @@ cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 # 4.3 Asking rents, dates, property characteristics, and locations -------------
 cat("Loading rental transactions...\n")
 
-rentals <- load_rental_transactions(
+rentals <- load_news_transactions(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
 )
 
@@ -166,8 +166,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   ) |>
     mutate(post = as.integer(qtr_id >= PEAK_QTR_ID), .after = log_price)
 
@@ -190,8 +189,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   ) |>
     mutate(post = as.integer(qtr_id >= PEAK_QTR_ID), .after = log_price)
 

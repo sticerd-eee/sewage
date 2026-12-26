@@ -112,12 +112,7 @@ sales <- rio::import(
     "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
     "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+)
 
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
@@ -138,8 +133,7 @@ dat_sales_clean <- build_radius_sample(
   join_left = "transactions",
   before_filter = add_spill_bins,
   calendar = "month",
-  trend = TRUE,
-  factor_policy = "controls"
+  trend = TRUE
 ) |>
   mutate(
     spill_count_bin = forcats::fct_drop(spill_count_bin),
@@ -174,10 +168,7 @@ rentals <- rio::import(
     "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
     "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+)
 
 # Prepare Rental Data ----------------------------------------------------------
 cat("Preparing rental data...\n")
@@ -195,8 +186,7 @@ dat_rental_clean <- build_radius_sample(
   join_left = "transactions",
   before_filter = add_spill_bins,
   calendar = "month",
-  trend = TRUE,
-  factor_policy = "controls"
+  trend = TRUE
 ) |>
   mutate(
     spill_count_bin = forcats::fct_drop(spill_count_bin),

@@ -29,7 +29,7 @@ if (!requireNamespace("here", quietly = TRUE)) {
        call. = FALSE)
 }
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
-REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
+REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
@@ -73,13 +73,11 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
   price_col <- if (market == "sales") "price" else "listing_price"
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
     c("property_type", "bedrooms", "bathrooms")
-  factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
       id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "easting", "northing", controls
-    ))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
+    )))
   build_radius_sample(
     market = market,
     radius_m = CONFIG$radius,
@@ -90,8 +88,7 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
     spatial_policy = "any_overflow",
-    calendar = "month",
-    factor_policy = "controls_msoa"
+    calendar = "month"
   )
 }
 

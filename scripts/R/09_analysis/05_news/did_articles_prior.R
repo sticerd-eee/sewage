@@ -94,7 +94,7 @@ cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 # 4.2 Sale prices, dates, property characteristics, and locations --------------
 cat("Loading house price data...\n")
 
-sales <- load_sales_transactions(
+sales <- load_news_transactions(
   here::here("data", "processed", "house_price.parquet")
 )
 
@@ -103,7 +103,7 @@ cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 # 4.3 Asking rents, dates, property characteristics, and locations -------------
 cat("Loading rental transactions...\n")
 
-rentals <- load_rental_transactions(
+rentals <- load_news_transactions(
   here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
 )
 
@@ -167,8 +167,7 @@ run_for_radius <- function(RAD) {
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   )
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
@@ -192,8 +191,7 @@ run_for_radius <- function(RAD) {
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   )
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))

@@ -39,7 +39,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -90,12 +89,7 @@ sales <- rio::import(
     "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
     "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+)
 
 # Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
@@ -106,10 +100,7 @@ rentals <- rio::import(
     "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
     "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+)
 
 
 # ==============================================================================
@@ -155,8 +146,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls"
+    trend = TRUE
   )
 
   cat("  Sales observations:", nrow(dat_sales_clean), "\n")
@@ -181,8 +171,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls"
+    trend = TRUE
   )
 
   cat("  Rental observations:", nrow(dat_rental_clean), "\n")

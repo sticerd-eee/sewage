@@ -99,12 +99,13 @@ map_markets <- function(f, ...) {
 #' @param intensive Leave the study-period filter to the radius sample builder.
 load_transactions <- function(intensive = FALSE) {
   cat("Loading sales and rental transactions...\n")
-  transactions <- list(
+  if (intensive) {
+    return(purrr::map(MARKETS, function(spec) load_news_transactions(spec$transactions_path)))
+  }
+  list(
     sales = load_sales_transactions(MARKETS$sales$transactions_path),
     rentals = load_rental_transactions(MARKETS$rentals$transactions_path)
-  )
-  if (intensive) return(transactions)
-  transactions |>
+  ) |>
     purrr::imap(function(d, market) {
       dplyr::filter(d, .data$month_id >= 1L, .data$month_id <= MARKETS[[market]]$end_month_id)
     })
@@ -144,8 +145,7 @@ build_intensive_sample <- function(market, rad, transactions) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   ) |>
     dplyr::rename(id = dplyr::all_of(MARKETS[[market]]$id_col))
 }

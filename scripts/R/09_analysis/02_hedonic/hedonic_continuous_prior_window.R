@@ -33,7 +33,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -65,7 +64,6 @@ MARKETS <- list(
     exposure = here::here(
       "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
     ),
-    factors = c("property_type", "old_new", "duration"),
     columns = c(
       "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
       "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
@@ -76,7 +74,6 @@ MARKETS <- list(
     exposure = here::here(
       "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
     ),
-    factors = "property_type",
     columns = c(
       "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
       "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
@@ -91,8 +88,7 @@ MARKETS <- list(
 # ==============================================================================
 
 load_properties <- function(market) {
-  rio::import(market$properties, trust = TRUE, col_select = market$columns) |>
-    mutate(across(all_of(market$factors), forcats::as_factor))
+  rio::import(market$properties, trust = TRUE, col_select = market$columns)
 }
 
 load_market_sample <- function(name, market, radius_m, properties) {
@@ -107,8 +103,7 @@ load_market_sample <- function(name, market, radius_m, properties) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls"
+    trend = TRUE
   )
 }
 

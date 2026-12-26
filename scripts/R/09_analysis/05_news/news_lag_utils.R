@@ -134,12 +134,7 @@ load_intensive_transactions <- function(
       "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
       "longitude", "easting", "northing", "property_type", "old_new", "duration"
     ) |>
-    dplyr::collect() |>
-    dplyr::mutate(
-      property_type = forcats::as_factor(.data$property_type),
-      old_new = forcats::as_factor(.data$old_new),
-      duration = forcats::as_factor(.data$duration)
-    )
+    dplyr::collect()
 
   rentals <- arrow::open_dataset(rental_path) |>
     dplyr::select(
@@ -147,8 +142,7 @@ load_intensive_transactions <- function(
       "latitude", "longitude", "easting", "northing", "property_type", "bedrooms",
       "bathrooms"
     ) |>
-    dplyr::collect() |>
-    dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
+    dplyr::collect()
 
   list(sales = sales, rentals = rentals)
 }
@@ -180,8 +174,7 @@ prepare_intensive_sales_base <- function(
       "annual_returns_na_then_absent"
     ),
     spatial_policy = "any_overflow",
-    calendar = "quarter",
-    factor_policy = "controls_msoa"
+    calendar = "quarter"
   )
 
   cat(sprintf("  Sales base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
@@ -214,8 +207,7 @@ prepare_intensive_rental_base <- function(
       "annual_returns_na_then_absent"
     ),
     spatial_policy = "any_overflow",
-    calendar = "quarter",
-    factor_policy = "controls_msoa"
+    calendar = "quarter"
   )
 
   cat(sprintf("  Rental base sample: %s observations\n", format(nrow(dat), big.mark = ",")))

@@ -6,7 +6,7 @@
 #          exposure measured within a radius, shared by the hedonic and
 #          public-attention analyses.
 #
-# The calling script loads the transactions, with their factor controls, and
+# The calling script loads the transactions with their property controls and
 # passes the path of the exposure cross-section. Each sample rule prints the
 # number of rows it drops:
 #
@@ -17,7 +17,7 @@
 #       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
 #     ),
 #     spatial_policy = "any_overflow",
-#     calendar = "month", trend = TRUE, factor_policy = "controls"
+#     calendar = "month", trend = TRUE
 #   )
 #
 # Author: Jacopo Olivieri
@@ -36,14 +36,18 @@ EXPOSURE_MARKETS <- list(
     id = "house_id",
     price = "price",
     controls = c("property_type", "old_new", "duration"),
-    factor_controls = c("property_type", "old_new", "duration")
+    control_levels = list(
+      property_type = c("T", "O", "D", "F", "S"),
+      old_new = c("N", "Y"),
+      duration = c("F", "L")
+    )
   ),
   rentals = list(
     end_year = 2023L,
     id = "rental_id",
     price = "listing_price",
     controls = c("property_type", "bedrooms", "bathrooms"),
-    factor_controls = "property_type"
+    control_levels = list(property_type = c("F", "T", "D", "S", "B"))
   )
 )
 
@@ -61,6 +65,25 @@ radius_month_bounds <- function(market, window = "prior") {
   full_months <- if (window == "prior_12m") 12L else 0L
   last_month <- (EXPOSURE_MARKETS[[market]]$end_year - RADIUS_BASE_YEAR + 1L) * 12L
   c(max(1L, first_spill_month + full_months), last_month)
+}
+
+#' Order the observed levels of a categorical control
+#'
+#' @param x Character or factor vector.
+#' @param level_order Ordered categories, with the required reference first.
+#'   Any remaining categories follow in radix order.
+#' @return An unordered factor without unused levels.
+radius_factor <- function(x, level_order = NULL) {
+  values <- as.character(x)
+  labels <- sort(unique(values), method = "radix")
+  if (length(level_order) && length(values)) {
+    reference <- level_order[[1L]]
+    if (!reference %in% labels) {
+      stop("Missing reference category: ", reference, ".", call. = FALSE)
+    }
+    labels <- c(intersect(level_order, labels), setdiff(labels, level_order))
+  }
+  factor(values, levels = labels)
 }
 
 #' Print the rows dropped by one sample rule
@@ -84,6 +107,9 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' Columns come in this order: the left table of the join, the right table,
 #' `quarter_data`, the columns added by `before_filter`, `log_price`, the
 #' optional trend, and the calendar columns.
+#' Property types use terraced houses as the reference for sales and flats
+#' for rentals. Established and freehold properties are the sales references
+#' for new-build status and tenure. Locations follow radix order.
 #'
 #' @param market Character market name (`sales` or `rentals`).
 #' @param radius_m Integer search radius in metres.
@@ -106,9 +132,6 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param calendar `month` adds `lad`, `year`, and `quarter` from the transaction
 #'   month, and `quarter` adds `year` and `quarter` from the transaction quarter.
 #' @param trend Whether to add a linear trend in years, with 2021 Q1 at zero.
-#' @param factor_policy `as_loaded` leaves every column as it is. The others drop
-#'   the unused levels of the factor controls, and `controls_msoa` and
-#'   `controls_msoa_lsoa` also make those locations factors.
 #' @return Data frame of the class of the left table, with `log_price` added
 #'   and rows in ascending order of transaction identifier.
 build_radius_sample <- function(
@@ -124,8 +147,7 @@ build_radius_sample <- function(
   join_left = "exposure",
   before_filter = identity,
   calendar = "none",
-  trend = FALSE,
-  factor_policy = "as_loaded"
+  trend = FALSE
 ) {
   market <- match.arg(market, names(EXPOSURE_MARKETS))
   window <- match.arg(window, c("prior", "prior_12m", "study_period"))
@@ -139,22 +161,30 @@ build_radius_sample <- function(
   if (!is.logical(trend) || length(trend) != 1L || is.na(trend)) {
     stop("`trend` must be TRUE or FALSE.", call. = FALSE)
   }
-  factor_policy <- match.arg(
-    factor_policy, c("as_loaded", "controls", "controls_msoa", "controls_msoa_lsoa")
-  )
   if (spatial_policy == "eligible_any_overflow" && window != "study_period") {
     stop("Only the study-period cross-section holds `spatially_eligible`.", call. = FALSE)
   }
 
   spec <- EXPOSURE_MARKETS[[market]]
   month_bounds <- radius_month_bounds(market, window)
+  coordinates <- c("latitude", "longitude", "easting", "northing")
+  transaction_columns <- c(
+    spec$id, spec$price, spec$controls, "month_id", "qtr_id", "lsoa", "msoa", coordinates
+  )
+  missing_cols <- setdiff(transaction_columns, names(transactions))
+  if (length(missing_cols)) {
+    stop("Missing transaction columns: ", paste(missing_cols, collapse = ", "), call. = FALSE)
+  }
+  missing_quarter <- setdiff(quarter_required, names(quarter_data))
+  if (length(missing_quarter)) {
+    stop("Missing quarterly columns: ", paste(missing_quarter, collapse = ", "), call. = FALSE)
+  }
   if (!is.numeric(transactions$month_id) || !is.numeric(transactions$qtr_id)) {
     stop("Transactions require numeric `month_id` and `qtr_id` columns.", call. = FALSE)
   }
-  coordinates <- c("latitude", "longitude", "easting", "northing")
-  missing_geo <- setdiff(c("lsoa", "msoa", coordinates), names(transactions))
-  if (length(missing_geo)) {
-    stop("Missing transaction geography: ", paste(missing_geo, collapse = ", "), call. = FALSE)
+  if (market == "rentals" &&
+      (!is.numeric(transactions$bedrooms) || !is.numeric(transactions$bathrooms))) {
+    stop("Bedroom and bathroom counts must be numeric.", call. = FALSE)
   }
   log_step <- function(rule, n_before, n_after) {
     log_sample_step(market, radius_m, window, rule, n_before, n_after)
@@ -220,6 +250,9 @@ build_radius_sample <- function(
   # Sample rules ---------------------------------------------------------------
   keep <- rep(TRUE, nrow(data))
   apply_rule <- function(rule, passes) {
+    if (length(passes) != nrow(data)) {
+      stop("Expected one result per row for ", rule, ".", call. = FALSE)
+    }
     kept <- keep & !is.na(passes) & passes
     log_step(rule, sum(keep), sum(kept))
     keep <<- kept
@@ -259,20 +292,11 @@ build_radius_sample <- function(
   } else if (calendar == "quarter") {
     data <- add_calendar_quarter(data)
   }
-  if (factor_policy != "as_loaded") {
-    locations <- switch(
-      factor_policy,
-      controls = character(),
-      controls_msoa = "msoa",
-      controls_msoa_lsoa = c("msoa", "lsoa")
-    )
-    data <- data |>
-      dplyr::mutate(
-        dplyr::across(
-          dplyr::all_of(locations), ~ forcats::fct_drop(forcats::as_factor(.x))
-        ),
-        dplyr::across(dplyr::all_of(spec$factor_controls), forcats::fct_drop)
-      )
+  for (col in names(spec$control_levels)) {
+    data[[col]] <- radius_factor(data[[col]], spec$control_levels[[col]])
+  }
+  for (col in intersect(c("lsoa", "msoa", "lad"), names(data))) {
+    data[[col]] <- radius_factor(data[[col]])
   }
 
   if (anyNA(data[[spec$id]]) || anyDuplicated(data[[spec$id]]) > 0L) {

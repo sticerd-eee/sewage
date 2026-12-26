@@ -132,8 +132,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   )
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
@@ -164,8 +163,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
-    trend = TRUE,
-    factor_policy = "controls_msoa_lsoa"
+    trend = TRUE
   )
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
@@ -418,11 +416,11 @@ main <- function() {
   cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 
   cat("Loading house price data...\n")
-  sales <- load_sales_transactions(CONFIG$sales_path)
+  sales <- load_news_transactions(CONFIG$sales_path)
   cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 
   cat("Loading rental transactions...\n")
-  rentals <- load_rental_transactions(CONFIG$rental_path)
+  rentals <- load_news_transactions(CONFIG$rental_path)
   cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
 
   results <- purrr::map(

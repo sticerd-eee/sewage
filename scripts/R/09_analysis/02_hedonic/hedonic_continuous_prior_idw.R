@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -78,12 +77,7 @@ sales <- rio::import(
     "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
     "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+)
 
 # Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
@@ -94,10 +88,7 @@ rentals <- rio::import(
     "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
     "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+)
 
 # Inverse-Distance-Weighted Exposure -------------------------------------------
 # See "Inverse-Distance-Weighted Spill Exposure" in CONCEPTS.md. The aggregation
@@ -162,8 +153,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls"
+    trend = TRUE
   )
 
   # Attach Distance-Weighted Sales Exposure ------------------------------------
@@ -204,8 +194,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = TRUE,
-    factor_policy = "controls"
+    trend = TRUE
   )
 
   # Attach Distance-Weighted Rental Exposure -----------------------------------
