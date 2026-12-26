@@ -116,12 +116,6 @@ format_estimate <- function(model, term, fmt = 3L) {
 # 3. Data Preparation
 # ==============================================================================
 
-# Log columns of every article measure. The samples require all of them to be
-# finite, so every measure is estimated on the same transactions.
-article_log_columns <- function(articles) {
-  grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
-}
-
 prepare_sales_analysis_data <- function(rad, articles, sales) {
   cat("Creating sales analysis dataset...\n")
 
@@ -135,7 +129,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
       "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
     quarter_data = articles,
-    quarter_required = article_log_columns(articles),
+    quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
     trend = "since_2021q1",
@@ -167,7 +161,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
       "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
     quarter_data = articles,
-    quarter_required = article_log_columns(articles),
+    quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
     trend = "since_2021q1",

@@ -151,17 +151,28 @@ estimate_rental_model <- function(dat) {
   )
 }
 
+prepare_lagged_articles <- function(base_sample, articles, market, radius, lag) {
+  joined <- join_lagged_cumulative_articles(
+    base_sample, articles, lag, start_qtr_id = CONFIG$article_start_qtr_id
+  )
+  log_sample_step(
+    market, radius, "prior", paste("article coverage at lag", lag),
+    nrow(base_sample), nrow(joined)
+  )
+  sample <- dplyr::filter(joined, is.finite(.data$log_cumulative_articles))
+  log_sample_step(
+    market, radius, "prior", paste("log_cumulative_articles finite at lag", lag),
+    nrow(joined), nrow(sample)
+  )
+  sample
+}
+
 estimate_sales_lag_path <- function(base_sample, articles, radius) {
   models <- vector("list", length(CONFIG$lags))
   names(models) <- paste0("lag_", CONFIG$lags)
 
   for (lag in CONFIG$lags) {
-    dat <- join_lagged_cumulative_articles(
-      base_sample,
-      articles,
-      lag = lag,
-      start_qtr_id = CONFIG$article_start_qtr_id
-    )
+    dat <- prepare_lagged_articles(base_sample, articles, "sales", radius, lag)
 
     models[[paste0("lag_", lag)]] <- estimate_sales_model(dat)
     cat(sprintf(
@@ -174,12 +185,7 @@ estimate_sales_lag_path <- function(base_sample, articles, radius) {
 }
 
 estimate_rental_benchmark <- function(base_sample, articles, radius) {
-  dat <- join_lagged_cumulative_articles(
-    base_sample,
-    articles,
-    lag = 0L,
-    start_qtr_id = CONFIG$article_start_qtr_id
-  )
+  dat <- prepare_lagged_articles(base_sample, articles, "rentals", radius, lag = 0L)
   model <- estimate_rental_model(dat)
   cat(sprintf(
     "  Rentals %dm contemporaneous benchmark: N = %s\n",
