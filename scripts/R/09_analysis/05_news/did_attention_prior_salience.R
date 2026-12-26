@@ -133,7 +133,6 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
     month_bounds = c(1L, end_month),
     quarter_data = attention_data,
     quarter_required = measure$attention,
-    price_policy = "finite_log",
     spatial_policy = "any_overflow",
     calendar = "quarter",
     factor_policy = "controls_msoa"

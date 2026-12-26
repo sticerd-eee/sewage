@@ -205,7 +205,6 @@ prepare_intensive_sales_base <- function(
     ),
     required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
-    price_policy = "finite_log",
     spatial_policy = "any_overflow",
     factor_policy = "controls_msoa"
   )
@@ -245,7 +244,6 @@ prepare_intensive_rental_base <- function(
     ),
     required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
-    price_policy = "finite_log",
     spatial_policy = "any_overflow",
     factor_policy = "controls_msoa"
   )

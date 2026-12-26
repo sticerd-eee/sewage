@@ -113,7 +113,6 @@ load_market_sample <- function(name, market, radius_m, properties) {
     # Spill records start in January 2021, so only transactions from January 2022
     # (month_id 13) have a full twelve-month window.
     month_bounds = c(13L, Inf),
-    price_policy = "unchecked",
     spatial_policy = "any_overflow",
     calendar = "month",
     trend = "calendar_year",

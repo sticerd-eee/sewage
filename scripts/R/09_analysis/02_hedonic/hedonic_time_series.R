@@ -106,7 +106,6 @@ quarterly_changes <- function(properties, market, spec, radius_m) {
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
     required = "qtr_id",
-    price_policy = "positive",
     spatial_policy = "any_overflow"
   ) |>
     select(-spill_hrs_weekly_avg, -lsoa, -all_of(spec$price))

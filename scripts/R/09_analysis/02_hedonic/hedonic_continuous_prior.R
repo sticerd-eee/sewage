@@ -152,7 +152,6 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    price_policy = "unchecked",
     spatial_policy = "any_overflow",
     calendar = "month",
     trend = "calendar_year",
@@ -179,7 +178,6 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    price_policy = "unchecked",
     spatial_policy = "any_overflow",
     calendar = "month",
     trend = "calendar_year",

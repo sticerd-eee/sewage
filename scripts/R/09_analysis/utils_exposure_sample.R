@@ -16,7 +16,7 @@
 #     exposure_columns = c(
 #       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
 #     ),
-#     price_policy = "unchecked", spatial_policy = "any_overflow",
+#     spatial_policy = "any_overflow",
 #     calendar = "month", trend = "calendar_year", factor_policy = "controls"
 #   )
 #
@@ -79,7 +79,6 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param quarter_data Data frame with one row per `qtr_id`, or `NULL`.
 #'   Transactions in other quarters are dropped.
 #' @param quarter_required Columns of `quarter_data` that must be finite.
-#' @param price_policy `unchecked`, `positive`, or `finite_log`.
 #' @param spatial_policy `any_overflow` keeps properties with an overflow within
 #'   the radius. `eligible_any_overflow` also requires `spatially_eligible`,
 #'   which only the study-period cross-section holds.
@@ -106,7 +105,6 @@ build_radius_sample <- function(
   month_bounds = NULL,
   quarter_data = NULL,
   quarter_required = character(),
-  price_policy,
   spatial_policy,
   join_left = "exposure",
   before_filter = identity,
@@ -116,7 +114,6 @@ build_radius_sample <- function(
 ) {
   market <- match.arg(market, names(EXPOSURE_MARKETS))
   window <- match.arg(window, c("prior", "prior_12m", "study_period"))
-  price_policy <- match.arg(price_policy, c("unchecked", "positive", "finite_log"))
   spatial_policy <- match.arg(spatial_policy, c("any_overflow", "eligible_any_overflow"))
   measures <- exposure_columns[c("count", "hours")]
   if (anyNA(measures) || anyDuplicated(measures) > 0L) {
@@ -198,10 +195,6 @@ build_radius_sample <- function(
   if (spec$price %in% exposure_columns) {
     price_col <- paste0(spec$price, if (join_left == "exposure") ".y" else ".x")
   }
-  data <- dplyr::mutate(data, log_price = log(.data[[price_col]]))
-  if (trend == "since_2021q1") {
-    data <- dplyr::mutate(data, trend = (.data$qtr_id - 1) / 4)
-  }
 
   # Sample rules ---------------------------------------------------------------
   keep <- rep(TRUE, nrow(data))
@@ -229,14 +222,14 @@ build_radius_sample <- function(
   for (col in coordinates) {
     apply_rule(paste(col, "finite"), is.finite(data[[col]]))
   }
-  if (price_policy == "positive") {
-    apply_rule("price above zero", data[[price_col]] > 0)
-  } else if (price_policy == "finite_log") {
-    apply_rule("log_price finite", is.finite(data$log_price))
-  }
+  apply_rule("price finite and positive", is.finite(data[[price_col]]) & data[[price_col]] > 0)
   data <- dplyr::filter(data, .env$keep)
 
-  # Calendar, trend, and factors -----------------------------------------------
+  # Log price, calendar, trend, and factors ------------------------------------
+  data <- dplyr::mutate(data, log_price = log(.data[[price_col]]))
+  if (trend == "since_2021q1") {
+    data <- dplyr::mutate(data, trend = (.data$qtr_id - 1) / 4)
+  }
   if (calendar == "month") {
     data <- add_district_year(data)
   } else if (calendar == "quarter") {

@@ -108,7 +108,6 @@ common_sample <- function(properties, market, spec, radius_m) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    price_policy = "positive",
     spatial_policy = "any_overflow",
     calendar = "month"
   ) |>

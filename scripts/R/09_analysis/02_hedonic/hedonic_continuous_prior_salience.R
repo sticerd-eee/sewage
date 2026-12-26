@@ -89,7 +89,6 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    price_policy = "unchecked",
     spatial_policy = "any_overflow",
     calendar = "month",
     factor_policy = "controls_msoa"

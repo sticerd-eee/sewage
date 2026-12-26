@@ -111,7 +111,6 @@ dat_sales_clean <- build_radius_sample(
   exposure_columns = c(
     count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
   ),
-  price_policy = "unchecked",
   spatial_policy = "eligible_any_overflow",
   join_left = "transactions",
   calendar = "month",
@@ -165,7 +164,6 @@ dat_rental_clean <- build_radius_sample(
   exposure_columns = c(
     count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
   ),
-  price_policy = "unchecked",
   spatial_policy = "eligible_any_overflow",
   join_left = "transactions",
   calendar = "month",
