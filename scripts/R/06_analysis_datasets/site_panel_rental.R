@@ -5,11 +5,11 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads Zoopla rental data and the spill-to-rental lookup from
-#' DuckDB, aggregates rental price statistics (median, mean, weighted, counts)
-#' for each site at monthly and quarterly intervals, iterating through
-#' specified distance radii. Results are exported to a partitioned
-#' parquet dataset.
+#' Summarise asking rents by Site Group, radius, and month or quarter.
+#' Report counts, means, and medians, including means and medians weighted
+#' by inverse distance. For each radius, fill the calendar from the first
+#' to the last matched period. Periods without listings have zero transactions
+#' and missing asking rents.
 
 # Setup Functions
 ############################################################
@@ -43,12 +43,12 @@ setup_logging <- function() {
 ############################################################
 
 CONFIG <- list(
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
   base_year = 2021,
-  output_dir = here::here("data", "processed", "dat_panel_site", "rentals"),
-  rental_data_file = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-  lookup_file = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+  output_dir = here::here("data", "processed", "analysis_datasets", "panels", "site_group_rentals_prices"),
+  rental_data_file = here::here("data", "processed", "transactions", "rentals.parquet"),
+  lookup_file = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
 )
 
 # Database Functions
@@ -60,6 +60,7 @@ connect_to_db <- function() {
   log_info("Connecting to DuckDB at {CONFIG$db_path}")
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='14GB'")
       dbExecute(con, "PRAGMA max_memory='14GB'")

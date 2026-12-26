@@ -5,9 +5,9 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-# This script extracts daily rainfall data from UK Met Office HadUK-Grid NetCDF files
-# for grid cells near sewage spill locations. The spatial filtering reduces data volume
-# while preserving all rainfall information needed for spill-precipitation analysis.
+# Use 2021–2024 Site Group locations to select 3 × 3 HadUK-Grid neighbourhoods.
+# Write the Site Group to grid cell lookup and daily rainfall for available
+# months from December 2020 through December 2023.
 
 # Set Up Functions
 ############################################################
@@ -52,17 +52,17 @@ setup_logging <- function() {
 CONFIG <- list(
   # Input file paths
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"),
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"),
   site_group_years = 2021:2024,
-  rainfall_dir = here::here("data", "raw", "haduk_rainfall_data"),
+  rainfall_dir = here::here("data", "raw", "haduk_rainfall", "haduk_rainfall_data"),
   
   # Output file paths
   output_file = here::here(
-    "data", "processed", "rainfall", "rainfall_data_cleaned.parquet"
+    "data", "processed", "rainfall", "grid_rainfall_daily.parquet"
   ),
   lookup_table_file = here::here(
-    "data", "processed", "rainfall", "spill_site_grid_lookup.parquet"
+    "data", "processed", "rainfall", "site_group_rainfall_grid_lookup.parquet"
   ),
   
   # Date range for rainfall data processing
@@ -80,10 +80,10 @@ CONFIG <- list(
 # Functions
 ############################################################
 
-#' Load Sewage Spill Site Coordinates
-#'
-#' @param file_path Character. Path to parquet file containing spill site data.
-#' @return data.table with columns: site_id, ngr, easting, northing.
+#' Load one set of coordinates per Site Group
+#' @param file_path Path to the Site Group crosswalk
+#' @param years Reporting years used to select Site Group coordinates
+#' @return One row per Site Group with its grid reference and coordinates
 load_spill_sites <- function(file_path = CONFIG$site_group_crosswalk_path,
                              years = CONFIG$site_group_years) {
   
@@ -258,7 +258,7 @@ generate_rainfall_paths <- function(start_date, end_date) {
 #' @param rainfall_files Character vector. Paths to NetCDF files.
 #' @param required_indices data.table. Grid indices to extract.
 #' @param n_cores Integer. Number of cores for parallel processing.
-#' @return data.table with combined rainfall data from all files.
+#' @return Daily rainfall by grid cell from successfully processed files.
 process_files_parallel <- function(rainfall_files, required_indices, n_cores) {
   log_info("Processing {length(rainfall_files)} files using {n_cores} cores (future framework)...")
   
@@ -367,7 +367,7 @@ main <- function() {
   rainfall_files <- generate_rainfall_paths(CONFIG$start_date, CONFIG$end_date)
   log_info("Found {length(rainfall_files)} rainfall files to process")
   
-  # Extract grid structure from sample file
+  # The monthly files must share the first available file’s grid.
   sample_nc <- nc_open(rainfall_files[1])
   grid_bounds <- list(
     xbound = ncvar_get(sample_nc, "projection_x_coordinate_bnds"),

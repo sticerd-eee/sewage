@@ -5,7 +5,7 @@
 
 #' Helpers for the missing-data rule in
 #' `docs/reports/2026-10-07-001-spill-data-decisions-report.qmd`, applied to
-#' `data/processed/agg_spill_stats/agg_spill_yr.parquet`.
+#' `data/processed/spills/site_group_spills_yearly.parquet`.
 #'
 #' A group-year is missing when `annual_status` is `absent` or `reported_na`,
 #' or when it is `reported_positive` with no matched events (`spill_count_yr`

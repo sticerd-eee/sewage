@@ -5,8 +5,8 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-# This script builds a cross‑year lookup table that links the same spill
-# sites across the annual EDM returns (2021‑2024).
+# Link Annual-Return Sites from 2021–2024. Each row represents one Canonical
+# Spill Site and carries at most one annual identifier per reporting year.
 
 if (!requireNamespace("here", quietly = TRUE)) {
   stop(
@@ -57,59 +57,59 @@ initialise_logging <- function() {
 CONFIG <- list(
   years = 2021:2024,
   data_path = here::here(
-    "data", "processed", "annual_return_edm.parquet"
+    "data", "processed", "spills", "annual_returns.parquet"
   ),
-  output_dir = here::here("data", "processed"),
+  output_dir = here::here("data", "processed", "sites", "annual_return_lookup_audit"),
   lookup_parquet = here::here(
-    "data", "processed", "annual_return_lookup.parquet"
+    "data", "processed", "sites", "annual_return_lookup.parquet"
   ),
   edge_metadata_parquet = here::here(
-    "data", "processed", "annual_return_lookup_edges.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_edges.parquet"
   ),
   conflict_summary_parquet = here::here(
-    "data", "processed", "annual_return_lookup_conflict_summary.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_conflict_summary.parquet"
   ),
   conflict_records_parquet = here::here(
-    "data", "processed", "annual_return_lookup_conflict_records.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_conflict_records.parquet"
   ),
   conflict_edges_parquet = here::here(
-    "data", "processed", "annual_return_lookup_conflict_edges.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_conflict_edges.parquet"
   ),
   resolution_kept_edges_parquet = here::here(
-    "data", "processed", "annual_return_lookup_resolution_kept_edges.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_resolution_kept_edges.parquet"
   ),
   resolution_dropped_edges_parquet = here::here(
-    "data", "processed", "annual_return_lookup_resolution_dropped_edges.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_resolution_dropped_edges.parquet"
   ),
   conflict_excel_output = here::here(
-    "data", "processed", "annual_return_lookup_conflicts.xlsx"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_conflicts.xlsx"
   ),
   post_resolution_conflict_summary_parquet = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_conflict_summary.parquet"
   ),
   post_resolution_conflict_records_parquet = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_conflict_records.parquet"
   ),
   post_resolution_conflict_edges_parquet = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_conflict_edges.parquet"
   ),
   post_resolution_kept_edges_parquet = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_kept_edges.parquet"
   ),
   post_resolution_dropped_edges_parquet = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_dropped_edges.parquet"
   ),
   post_resolution_conflict_excel_output = here::here(
-    "data", "processed",
+    "data", "processed", "sites", "annual_return_lookup_audit",
     "annual_return_lookup_post_resolution_conflicts.xlsx"
   ),
   excel_output = here::here(
-    "data", "processed", "annual_return_lookup.xlsx"
+    "data", "processed", "sites", "annual_return_lookup.xlsx"
   ),
   rf_model_file = here::here(
     "output", "code_testing", "rf_model_2023_2024.rds"
@@ -695,8 +695,8 @@ build_lookup_from_matches <- function(
     ))
   }
 
-  # Keep the old MST only as a pre-resolution audit view, then build the
-  # canonical lookup from the year-constrained forest.
+  # Retain the unconstrained tree for the audit. Build the canonical lookup
+  # from the forest that allows at most one site per reporting year.
   logger::log_info("Building unconstrained MST audit view from {nrow(edges_df)} edges")
   pre_resolution <- build_unconstrained_mst_components(edges_df)
 
@@ -898,7 +898,7 @@ assign_canonical_site_ids <- function(lookup_tbl, years = CONFIG$years) {
     )
 }
 
-#' Verify that the final lookup preserves one unique row per input annual site
+#' Check the number and uniqueness of non-missing site IDs within each year
 #' @param lookup_tbl Final lookup table
 #' @param data_list Named list of yearly dataframes
 #' @return Invisibly TRUE when invariants hold
@@ -1039,7 +1039,7 @@ main <- function(
       )
     }
 
-    # 4. Build lookup table (pure - all file-writes happen below in main)
+    # 4. Build the lookup and check for unresolved same-year conflicts.
     lookup_res <- build_lookup_from_matches(
       match_dfs,
       data_list = data_list,

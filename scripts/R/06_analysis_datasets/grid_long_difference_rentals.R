@@ -2,20 +2,20 @@
 # Long-Difference Grid Builder (Rentals)
 # ==============================================================================
 #
-# Purpose: What are the average asking rent and nearby sewage spill exposure in
-#          each 250m x 250m grid cell and year?
+# Purpose: Summarise log asking rents and mean spill exposure by
+#          250 m grid cell, year, and radius.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-01-05
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/long_difference/long_diff_grid_rentals/
+#   - data/processed/analysis_datasets/long_difference/rentals_grid_yearly/
 #   - output/log/long_difference_grid_rentals.log
 #
 # ==============================================================================
@@ -83,17 +83,17 @@ load_spill_lookup <- function(path, radius_m) {
 
 CONFIG <- list(
   # Input paths
-  transaction_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-  spill_lookup_path = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-  agg_spill_yr_path = here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+  transaction_path = here::here("data", "processed", "transactions", "rentals.parquet"),
+  spill_lookup_path = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
+  agg_spill_yr_path = here::here("data", "processed", "spills", "site_group_spills_yearly.parquet"),
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
 
   # Output paths
   output_dir = here::here(
-    "data", "processed", "long_difference", "long_diff_grid_rentals"
+    "data", "processed", "analysis_datasets", "long_difference", "rentals_grid_yearly"
   ),
   log_path = here::here("output", "log", "long_difference_grid_rentals.log"),
 

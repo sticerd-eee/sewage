@@ -2,9 +2,9 @@
 # Surfers Against Sewage (SAS) Alerts: Cleaning and Notification Reconstruction
 # ==============================================================================
 #
-# Purpose: Clean the Surfers Against Sewage (SAS) spill records and work out
-#          which spills triggered a push notification in its Safer Seas and
-#          Rivers Service (SSRS) app, and how many went out each month.
+# Purpose: Reconstruct likely Safer Seas and Rivers Service (SSRS) alerts
+#          from spill records, compare them with the notification log,
+#          and count alerts by month and geographic scope.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-02
@@ -21,9 +21,9 @@
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_spills.parquet
 #   - data/processed/sas/sas_notifications.parquet
-#   - data/processed/sas/sas_notifications_codebook.parquet
+#   - data/processed/sas/sas_notifications_codebook_rule.parquet
 #   - data/processed/sas/sas_notifications_sent.parquet
-#   - data/processed/sas/sas_location_year.parquet
+#   - data/processed/sas/sas_location_summary_yearly.parquet
 #   - data/processed/sas/sas_national_monthly.parquet
 #   - output/tables/sas_validation_sent_monthly.csv
 #   - output/tables/sas_validation.csv
@@ -158,7 +158,7 @@ initialise_logging <- function() {
 # Helper Functions
 ############################################################
 
-#' Normalise SSRS location names so the three SAS files can be joined
+#' Standardise SSRS location names across the SAS sources
 #' @param x Character vector of location names
 #' @return Lower-case names with punctuation and spacing standardised
 normalise_location_name <- function(x) {
@@ -209,8 +209,8 @@ flag_notifications <- function(time, window_hours) {
 
 #' Flag spills that notify under the end-based rule
 #'
-#' An alert is live until `window_hours` after a spill ends. A spill notifies
-#' only if it starts while no alert is live, and every spill extends the alert.
+#' A spill triggers a notification only if no alert is live. An alert stays
+#' live for window_hours after the latest eligible spill ends.
 #'
 #' @param start Numeric start times in seconds, sorted ascending, one location
 #' @param end Numeric end times in seconds (end >= start, start if unknown)
@@ -284,7 +284,7 @@ load_location_register <- function() {
 
 #' Load and clean the SAS spill-event extract
 #' @param register Output of load_location_register()
-#' @return Tibble with one row per distinct spill event x location
+#' @return Spill records by location after removing exact duplicates
 load_spills <- function(register) {
   raw <- readr::read_csv(
     CONFIG$path_spills,
@@ -593,12 +593,12 @@ write_outputs <- function(register, spills, sent, annual, national,
       filter(notified) |>
       select(location_key, location_name, country, water_company,
              notif_time = spill_start, month_id, year),
-    sas_notifications_codebook = spills |>
+    sas_notifications_codebook_rule = spills |>
       filter(notified_codebook) |>
       select(location_key, location_name, country, water_company,
              notif_time = spill_start, month_id, year),
     sas_notifications_sent = sent,
-    sas_location_year = annual,
+    sas_location_summary_yearly = annual,
     sas_national_monthly = national
   )
   for (name in names(outputs)) {

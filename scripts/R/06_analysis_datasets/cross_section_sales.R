@@ -2,35 +2,35 @@
 # Study-Period Sales Cross-Section Builder (Individual EDM Events)
 # ==============================================================================
 #
-# Purpose: Build the sales cross-section at the property-transaction level. For
-#          each property transaction and radius, sum spill counts and hours
-#          across all sites within that radius over the sales 2021–2024 study
-#          period.
+# Purpose: Sum spill counts and hours across nearby Site Groups for each
+#          sale and radius. The window covers 2021–2024 for every
+#          transaction, so it can include spills that occurred after
+#          the transfer date.
 #
-#          Exposure comes from the matched individual EDM events. Events are
-#          clipped to the study window, spill hours are the summed clipped
-#          durations, and spill counts are recomputed with the EA 12/24 rule
-#          (count_spills()) rather than taken from the companies' reported
-#          annual figures. This is the same measurement the prior-exposure
-#          datasets use, so the two families now differ only in window.
+#          Clip matched events to the study period. Sum their durations
+#          and count spills with the Environment Agency 12/24 rule.
+#          The prior-exposure builders use the same event measures but
+#          end each window at the transaction.
 #
-#          The Annual Returns remain the evidence oracle: the event feed carries
-#          positives only, so a Site Group whose window contains a reported_na or
-#          absent annual status still yields NA exposure. The Annual-Returns
-#          counterpart is cross_section_sales_ea.R.
+#          Annual returns distinguish zero exposure from unknown exposure.
+#          Exposure is unknown if a return is absent, its spill figures
+#          are missing, or reported spills have no matched events.
+#
+#          For exposure based on reported totals, see
+#          cross_section_sales_ea.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-17
 # Date Modified: 2026-08-17
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/sales/study_period/
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/
 #   - output/log/cross_section_sales.log
 #
 # ==============================================================================
@@ -68,18 +68,18 @@ source(
 CONFIG <- list(
   market = "sale",
   exposure_source = "events",
-  source_path = here::here("data", "processed", "house_price.parquet"),
-  lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+  source_path = here::here("data", "processed", "transactions", "sales.parquet"),
+  lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   events_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "matched_events_annual_data.parquet"
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"
   ),
   output_path = here::here(
-    "data", "processed", "cross_section", "sales", "study_period"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "study_period"
   ),
   start_date = as.Date("2021-01-01"),
   end_date = as.Date("2024-12-31"),

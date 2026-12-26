@@ -2,8 +2,8 @@
 # Property to SSRS Location Lookup Producer
 # ==============================================================================
 #
-# Purpose: Match house sales and rental listings to every nearby Safer Seas and
-#          Rivers Service (SSRS) location, and write one lookup per market.
+# Purpose: Match sales and rental listings to Safer Seas and Rivers Service
+#          (SSRS) locations within 5 km. Write a separate lookup for each market.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-09
@@ -12,12 +12,12 @@
 # Inputs:
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_spills.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs:
-#   - data/processed/sas/ssrs_house_lookup.parquet
-#   - data/processed/sas/ssrs_rental_lookup.parquet
+#   - data/processed/sas/sales_ssrs_location_pairs_within_5km.parquet
+#   - data/processed/sas/rentals_ssrs_location_pairs_within_5km.parquet
 #
 # ==============================================================================
 
@@ -53,14 +53,14 @@ CONFIG <- list(
   spills_path = file.path(SAS_DIR, "sas_spills.parquet"),
   markets = list(
     sales = list(
-      input_path = here::here("data", "processed", "house_price.parquet"),
+      input_path = here::here("data", "processed", "transactions", "sales.parquet"),
       id_col = "house_id",
-      output_path = file.path(SAS_DIR, "ssrs_house_lookup.parquet")
+      output_path = file.path(SAS_DIR, "sales_ssrs_location_pairs_within_5km.parquet")
     ),
     rentals = list(
-      input_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+      input_path = here::here("data", "processed", "transactions", "rentals.parquet"),
       id_col = "rental_id",
-      output_path = file.path(SAS_DIR, "ssrs_rental_lookup.parquet")
+      output_path = file.path(SAS_DIR, "rentals_ssrs_location_pairs_within_5km.parquet")
     )
   )
 )
@@ -116,7 +116,7 @@ match_coordinates <- function(coords, locations) {
     )
 }
 
-# Build and write the lookup for one market.
+# Keep only matched properties, with one row per property and SSRS location.
 build_market_lookup <- function(market, locations) {
   properties <- arrow::read_parquet(
     market$input_path, col_select = c(market$id_col, "easting", "northing")

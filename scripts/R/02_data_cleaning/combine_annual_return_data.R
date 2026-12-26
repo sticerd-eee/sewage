@@ -2,19 +2,19 @@
 # Annual Return EDM Data Combiner
 # ==============================================================================
 #
-# Purpose: Load annual return EDM workbooks for 2021-2024, standardise schema
-#          differences across reporting vintages, and export a single combined
-#          annual return parquet for downstream sewage spill analysis.
+# Purpose: Harmonise the 2021–2024 EDM annual returns across workbooks.
+#          Combine the reported spill counts and durations in one Parquet
+#          file, with site identifiers specific to each reporting year.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-02
 # Date Modified: 2026-06-15
 #
 # Inputs:
-#   - data/raw/edm_data/{year}_annual_return_edm.xlsx
+#   - data/raw/edm/events_and_annual_returns/{year}_annual_return_edm.xlsx
 #
 # Outputs:
-#   - data/processed/annual_return_edm.parquet
+#   - data/processed/spills/annual_returns.parquet
 #   - output/log/combine_annual_return_data.log
 #
 # ==============================================================================
@@ -75,7 +75,7 @@ initialise_logging <- function() {
 #' Configuration settings for paths and data mappings
 CONFIG <- list(
   years = 2021:2024,
-  input_dir = here::here("data", "raw", "edm_data"),
+  input_dir = here::here("data", "raw", "edm", "events_and_annual_returns"),
   output_dir = here::here("data", "processed"),
   column_name_mapping = c(
     # 2021
@@ -132,7 +132,7 @@ CONFIG <- list(
 
 #' Load data for a specific year
 #' @param year Integer representing the year
-#' @return Tibble containing the raw data
+#' @return A named list of tibbles, one per workbook sheet
 #' @throws error if file not found
 load_data <- function(year) {
   logger::log_info("Loading data for year {year}")
@@ -157,13 +157,13 @@ load_data <- function(year) {
 #' Load a single workbook sheet, converting Excel HH:MM:SS duration columns to
 #' numeric hours.
 #'
-#' Some reporting vintages (e.g. 2024) store the total-duration field as an Excel
-#' time value rather than a plain number of hours. read_excel coerces those cells
-#' to POSIXct; extracting only the time-of-day (the previous behaviour) discarded
-#' whole days and dropped durations near the Excel 1900 leap-year bug to NA.
-#' Reading the column as its raw serial (a count of days) and multiplying by 24
-#' recovers the true duration in hours and is a no-op for vintages that already
-#' store plain hours.
+#' Some workbooks store total duration as an Excel time. The serial value
+#' counts days, including the fractional day. Reading only the clock time
+#' would lose whole days for spills lasting at least 24 hours.
+#'
+#' For HH:MM:SS columns, read the numeric serial and multiply by 24 to
+#' obtain hours. If a sheet already reports durations in hours, keep
+#' those values as supplied.
 #'
 #' @param file_path Path to the workbook
 #' @param sheet Sheet name to read
@@ -257,7 +257,7 @@ clean_data <- function(df) {
     )
 }
 
-#' Process data for a specific year
+#' Assign Annual-Return Site IDs within a reporting year
 #' @param year Integer representing the year
 #' @return Processed data frame for the year
 process_year <- function(year) {
@@ -286,7 +286,7 @@ process_year <- function(year) {
 #' @return NULL
 export_data <- function(data) {
   # File path
-  parquet_file <- file.path(CONFIG$output_dir, "annual_return_edm.parquet")
+  parquet_file <- file.path(CONFIG$output_dir, "spills", "annual_returns.parquet")
   dir.create(dirname(parquet_file), recursive = TRUE, showWarnings = FALSE)
 
   # Save data

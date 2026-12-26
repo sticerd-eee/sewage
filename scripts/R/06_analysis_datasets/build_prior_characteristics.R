@@ -2,9 +2,9 @@
 # Prior-to-Transaction Property Characteristics Builder
 # ==============================================================================
 #
-# Reads only existing property-Site Group lookups, the Site Group companion,
-# and the closed prior-exposure datasets. It does not reconstruct spill events
-# or modify any existing exposure artifact.
+# Purpose: Summarise coast distance and water designations by transaction
+#          and radius. Classify weekly spill counts and hours using the median
+#          positive value for each market, radius, and measure.
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -29,34 +29,34 @@ MARKET_SPECS <- list(
   sales = list(
     market = "sales",
     id = "house_id",
-    lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+    lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
     source_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     ),
     output_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_characteristics"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_characteristics"
     )
   ),
   rentals = list(
     market = "rentals",
     id = "rental_id",
     lookup_path = here::here(
-      "data", "processed", "zoopla", "spill_rental_lookup.parquet"
+      "data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"
     ),
     source_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     ),
     output_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_characteristics"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_characteristics"
     )
   )
 )
 
 SITE_CHARACTERISTICS_PATH <- here::here(
-  "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+  "data", "processed", "sites", "site_group_characteristics.parquet"
 )
 CUTOFF_OUTPUT_PATH <- here::here(
-  "data", "processed", "cross_section", "prior_intensity_cutoffs.parquet"
+  "data", "processed", "analysis_datasets", "cross_section", "prior_intensity_cutoffs.parquet"
 )
 
 prior_characteristics_columns <- function(id_column) {

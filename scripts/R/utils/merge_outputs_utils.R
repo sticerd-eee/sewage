@@ -5,9 +5,9 @@
 
 MERGE_OUTPUT_FILES <- c(
   site_group_crosswalk = "site_group_crosswalk.parquet",
-  matched_events = "matched_events_annual_data.parquet",
-  events_unmatched = "events_unmatched.parquet",
-  annual_unmatched = "annual_unmatched.parquet",
+  matched_events = "spill_events_matched.parquet",
+  events_unmatched = "spill_events_unmatched.parquet",
+  annual_unmatched = "annual_returns_unmatched.parquet",
   near_miss_report = "near_miss_report.parquet"
 )
 
