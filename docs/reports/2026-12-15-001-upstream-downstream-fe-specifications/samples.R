@@ -11,12 +11,12 @@
 # Date: 2026-12-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #   - data/processed/upstream_downstream/spill_{house,rental}_signed.csv
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}_{house,rental}_site
+#   - data/processed/analysis_datasets/cross_section/{sales,rentals}/prior_to_{sale,rental}_site_group_pairs
 #     (or docs/reports/2026-11-16-001-hedonic-fe-specifications/cache/prior_12m_to_{sale,rental}_site.parquet)
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #
 # Used by:
 #   - docs/reports/2026-12-15-001-upstream-downstream-fe-specifications/estimate.R
@@ -108,7 +108,7 @@ samples <- function(panel, window = "prior") {
   unit <- if (sale) "house" else "rental"
   id_col <- paste0(unit, "_id")
   market <- tolower(panel)
-  file <- if (sale) "house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+  file <- if (sale) "transactions/sales.parquet" else "transactions/rentals.parquet"
   price <- if (sale) "price" else "listing_price"
   fields <- c(
     id_col, price, "lsoa", "msoa", "latitude", "longitude",
@@ -152,8 +152,8 @@ samples <- function(panel, window = "prior") {
     ))
   } else {
     arrow::open_dataset(here::here(
-      "data", "processed", "cross_section", market,
-      if (sale) "prior_to_sale_house_site" else "prior_to_rental_rental_site"
+      "data", "processed", "analysis_datasets", "cross_section", market,
+      if (sale) "prior_to_sale_site_group_pairs" else "prior_to_rental_site_group_pairs"
     ))
   }
 

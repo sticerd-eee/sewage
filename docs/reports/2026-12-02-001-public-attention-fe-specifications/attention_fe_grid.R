@@ -12,7 +12,7 @@
 # Inputs:
 #   - scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
 #   - scripts/R/09_analysis/05_news/did_attention_repeat_trend.R
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #
 # Outputs:
 #   - docs/reports/2026-12-02-001-public-attention-fe-specifications/results/

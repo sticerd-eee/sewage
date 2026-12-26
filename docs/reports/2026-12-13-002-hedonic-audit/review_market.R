@@ -16,9 +16,9 @@ index <- function(m){
  k <- if(sale)"house_id" else "rental_id"
  family <- if(sale)"prior_to_sale" else "prior_to_rental"
  y <- if(sale)"price" else "listing_price"
- p <- arrow::open_dataset(here::here("data","processed","cross_section",tolower(m),family,"radius=1000")) |>
+ p <- arrow::open_dataset(here::here("data","processed","analysis_datasets","cross_section",tolower(m),family,"radius=1000")) |>
     dplyr::filter(n_spill_sites==0) |> dplyr::select(dplyr::all_of(c(k,y))) |> dplyr::collect() |> as.data.frame()
- path <- if(sale)"house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+ path <- if(sale)"transactions/sales.parquet" else "transactions/rentals.parquet"
  cols <- c(k,"lsoa","easting","northing","qtr_id","property_type","country","region",
             if(sale)c("old_new","duration","ppd_category") else c("bedrooms","bathrooms","rented"))
  u <- as.data.frame(arrow::read_parquet(here::here("data","processed",path),col_select=dplyr::all_of(cols)))

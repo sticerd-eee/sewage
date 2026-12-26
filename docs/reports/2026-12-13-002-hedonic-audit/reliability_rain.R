@@ -3,10 +3,10 @@ suppressPackageStartupMessages({library(ncdf4);library(data.table);library(arrow
 data.table::setDTthreads(1); arrow::set_cpu_count(1)
 root <- here::here("docs","reports","2026-12-13-002-hedonic-audit")
 inp <- function(...) here::here("data","processed","rainfall",...)
-grid <- as.data.table(read_parquet(inp("spill_site_grid_lookup.parquet")))[is_center==TRUE]
+grid <- as.data.table(read_parquet(inp("site_group_rainfall_grid_lookup.parquet")))[is_center==TRUE]
 stopifnot(!anyDuplicated(grid$site_id))
-extract_month <- function(ym, vintage = "_v1.3.2") {
-  path <- here::here("data","raw",paste0("haduk_rainfall_data",vintage),paste0("rainfall_",ym,".nc"))
+extract_month <- function(ym, vintage = "_v1_3_2") {
+  path <- here::here("data","raw","haduk_rainfall",paste0("haduk_rainfall_data",vintage),paste0("rainfall_",ym,".nc"))
   n <- nc_open(path)
   on.exit(nc_close(n))
   stopifnot(ncatt_get(n,"time","units")$value == "hours since 1800-01-01 00:00:00",
@@ -44,7 +44,7 @@ fwrite(q[,.(sites=.N,complete=sum(valid==days),rain_mm=mean(mm,na.rm=TRUE),
 verify <- function(ym){
   d <- extract_month(ym,"")
   days <- unique(d$date)
-  base <- open_dataset(inp("rainfall_data_cleaned.parquet")) |>
+  base <- open_dataset(inp("grid_rainfall_daily.parquet")) |>
     filter(date %in% days) |> collect() |> as.data.frame() |> as.data.table()
   raw <- merge(d,grid[,.(site_id,x_idx,y_idx)],by="site_id")
   updated <- rain[date %in% days]

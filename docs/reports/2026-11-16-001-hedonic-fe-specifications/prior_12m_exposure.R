@@ -10,11 +10,11 @@
 # Date: 2026-11-16
 #
 # Inputs:
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}_{house,rental}_site
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/{sales,rentals}/prior_to_{sale,rental}_site_group_pairs
 #
 # Outputs:
 #   - docs/reports/2026-11-16-001-hedonic-fe-specifications/cache/
@@ -62,8 +62,8 @@ DATA_START <- as.POSIXct("2021-01-01", tz = "UTC")
 WINDOW_DAYS <- 365L
 CHUNK <- 20000L
 SITE_PAIRS <- c(
-  sale = "sales/prior_to_sale_house_site",
-  rental = "rentals/prior_to_rental_rental_site"
+  sale = "sales/prior_to_sale_site_group_pairs",
+  rental = "rentals/prior_to_rental_site_group_pairs"
 )
 
 
@@ -85,7 +85,7 @@ build_market <- function(market, events, crosswalk) {
   )
 
   # Every overflow within 1000 m, from the published site-grain partition.
-  pairs <- open_dataset(here("data", "processed", "cross_section", SITE_PAIRS[[market]])) |>
+  pairs <- open_dataset(here("data", "processed", "analysis_datasets", "cross_section", SITE_PAIRS[[market]])) |>
     filter(radius == 1000L) |>
     select(all_of(c(contract$id, "site_id", "distance_m"))) |>
     collect() |>
@@ -158,8 +158,8 @@ build_market <- function(market, events, crosswalk) {
 # ==============================================================================
 
 main <- function() {
-  events <- open_dataset(here("data", "processed", "matched_events_annual_data",
-                              "matched_events_annual_data.parquet")) |>
+  events <- open_dataset(here("data", "processed", "spills",
+                              "matched_events", "spill_events_matched.parquet")) |>
     select(site_id, start_time, end_time, year) |>
     filter(year >= 2021L) |>
     collect() |>
@@ -168,7 +168,7 @@ main <- function() {
   events[, year := NULL]
   setkey(events, site_id)
   crosswalk <- read_parquet(
-    here("data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"),
+    here("data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"),
     col_select = c("site_id", "year", "annual_status", "matched_event_count")
   )
   for (market in c("rental", "sale")) {

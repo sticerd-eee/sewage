@@ -9,11 +9,11 @@
 # Date: 2026-12-02
 #
 # Inputs:
-#   - data/processed/sas/{site_group_ssrs_link,site_group_bw_status,
-#     ssrs_coverage,sas_notifications,sas_spills}.parquet
-#   - data/processed/house_price.parquet (or zoopla/zoopla_rentals.parquet)
-#   - data/processed/spill_house_lookup.parquet (or zoopla/spill_rental_lookup.parquet)
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/sas/{site_group_ssrs_link,site_group_bathing_water_status,
+#     ssrs_location_coverage_yearly,sas_notifications,sas_spills}.parquet
+#   - data/processed/transactions/{sales,rentals}.parquet
+#   - data/processed/proximity/{sales,rentals}_site_group_pairs_within_10km.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #
 # Outputs:
 #   - docs/reports/2026-12-02-001-public-attention-fe-specifications/results/
@@ -78,14 +78,14 @@ load_sas_sample <- function(market, radius) {
   id_col <- if (sales) "house_id" else "rental_id"
   end_month <- if (sales) 48L else 36L
   tx_path <- if (sales) {
-    here("data", "processed", "house_price.parquet")
+    here("data", "processed", "transactions", "sales.parquet")
   } else {
-    here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+    here("data", "processed", "transactions", "rentals.parquet")
   }
   lookup_path <- if (sales) {
-    here("data", "processed", "spill_house_lookup.parquet")
+    here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet")
   } else {
-    here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
   }
 
   tx <- (if (sales) load_sales_transactions(tx_path) else load_rental_transactions(tx_path)) |>

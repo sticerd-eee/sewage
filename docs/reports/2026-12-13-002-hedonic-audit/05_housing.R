@@ -4,7 +4,7 @@ source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 set.seed(38122)
 raw <- function(...) here("data","raw",...)
 read_sales <- function(year) {
- x <- fread(raw("lr_house_price",paste0("pp-",year,".csv")),header=FALSE,
+ x <- fread(raw("land_registry",paste0("pp-",year,".csv")),header=FALSE,
             select=c(2:7,15,16),colClasses="character",showProgress=FALSE)
  setnames(x,c("price","date","postcode","property_type","old_new","duration","ppd_category","record_status"))
  x[, `:=`(postcode=gsub(" ","",postcode),date=as.IDate(substr(date,1,10)),price=as.numeric(price))]
@@ -21,9 +21,9 @@ read_listings <- function(file){
       bathrooms=as.numeric(bathrooms),rented=as.IDate(rented),listing_created=as.IDate(listing_created),latest_to_rent=as.IDate(latest_to_rent))]
  u
 }
-ons <- fread(raw("uk_postcodes","2602_uk_postcodes.csv"),select=c("pcds","east1m","north1m","gridind","lat","long"),showProgress=FALSE)
+ons <- fread(raw("geography","uk_postcodes","2602_uk_postcodes.csv"),select=c("pcds","east1m","north1m","gridind","lat","long"),showProgress=FALSE)
 ons[,postcode:=gsub(" ","",pcds)]
-loc <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+loc <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
 loc <- loc[!is.na(ngr)&is.finite(easting)&is.finite(northing)][order(-year)][!duplicated(site_id)]
 cases <- tally <- tails <- list()
 distribution <- function(x,key,m) {

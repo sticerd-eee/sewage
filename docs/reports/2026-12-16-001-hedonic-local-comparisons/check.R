@@ -16,7 +16,7 @@ read_cols <- function(path, cols) {
   d
 }
 cross_section <- function(market, part, radius, cols) {
-  src <- arrow::open_dataset(input("cross_section", tolower(market), part, paste0("radius=", radius)))
+  src <- arrow::open_dataset(input("analysis_datasets", "cross_section", tolower(market), part, paste0("radius=", radius)))
   as.data.table(as.data.frame(dplyr::collect(dplyr::select(src, dplyr::all_of(cols)))))
 }
 
@@ -30,7 +30,7 @@ prepare <- function(market, radius) {
     is.finite(spill_count_weekly_avg) & is.finite(spill_hrs_weekly_avg)]
   setnames(d, c(id, "spill_count_weekly_avg"), c("tx", "x"))
   controls <- if (sale) c("old_new","duration") else c("bedrooms","bathrooms")
-  path <- if (sale) "house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+  path <- if (sale) "transactions/sales.parquet" else "transactions/rentals.parquet"
   h <- read_cols(input(path), c(id, price, "qtr_id", "lsoa", "msoa", "latitude",
                                 "longitude", "property_type", controls))
   setnames(h, c(id,price), c("tx","price"))
@@ -44,7 +44,7 @@ prepare <- function(market, radius) {
   d[, dy := paste(sub(" [0-9]{3}[A-Z]$", "", lsoa), year)]
   d[, log_price := log(price)]
   transactions <- d$tx
-  src <- arrow::open_dataset(input("repeated_transactions", paste0("repeated_", tolower(market), ".parquet")))
+  src <- arrow::open_dataset(input("analysis_datasets", "repeat_transactions", paste0(tolower(market), "_repeat_mapping.parquet")))
   ids <- src |>
     dplyr::select(dplyr::all_of(c(id,"repeat_id"))) |>
     dplyr::filter(.data[[id]] %in% transactions) |>
@@ -57,7 +57,7 @@ prepare <- function(market, radius) {
   d[, home := .GRP, by = .(key_id = ifelse(is.na(rid), paste0("t",tx), paste0("r",rid)))]
   rm(ids, rid)
   # Represent exact sets by sorted site IDs. Site IDs are unique within transaction.
-  pair <- paste0(part, if (sale) "_house_site" else "_rental_site")
+  pair <- paste0(part, "_site_group_pairs")
   p <- cross_section(market, pair, radius, c(id,"site_id"))
   setnames(p,id,"tx")
   p[, j := match(tx, d$tx)]

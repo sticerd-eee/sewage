@@ -6,11 +6,11 @@ entrants <- function(m) {
   sale <- m=="Sales"
   f <- if(sale)"house_site_spills" else "rental_site_spills"
   id <- if(sale)"house_id" else "rental_id"
-  h <- if(sale)"house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+  h <- if(sale)"transactions/sales.parquet" else "transactions/rentals.parquet"
   pc <- if(sale)c("old_new","duration") else c("bedrooms","bathrooms")
   date <- if(sale)"date_of_transfer" else "rented_est"
   val <- if(sale)"price" else "listing_price"
-  a <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("cross_section",tolower(m),f)), distance_m<=300))))
+  a <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("analysis_datasets",f)), distance_m<=300))))
   setkeyv(a,NULL)
   setnames(a,id,"uid")
   a <- a[!uid%in%a[distance_m<=250,uid]]
@@ -25,7 +25,7 @@ entrants <- function(m) {
           n_days_in_window=as.numeric(as.Date(date)-as.Date("2021-01-01")),log_price=log(value))]
   for(v in c("property_type",pc)) if(is.character(d[[v]]))set(d,j=v,value=factor(d[[v]]))
   a <- a[d[,.(uid,j,easting,northing)],on="uid",nomatch=0L]
-  cw <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+  cw <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
   loc <- unique(cw[year%in%2021:2024 & !is.na(ngr) & is.finite(easting)&is.finite(northing)][order(-year)],by="site_id")
   a[loc,on="site_id",`:=`(de=i.easting-easting,dn=i.northing-northing)]
   a[,unknown:=annual_returns_absent|annual_returns_na|reported_positive_without_matched_events]

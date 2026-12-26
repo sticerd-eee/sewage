@@ -8,9 +8,9 @@ far_index <- function(m) {
  k <- if(sale)"house_id" else "rental_id"
  family <- if(sale)"prior_to_sale" else "prior_to_rental"
  y <- if(sale)"price" else "listing_price"
- p <- open_dataset(input("cross_section",tolower(m),family,"radius=1000")) |>
+ p <- open_dataset(input("analysis_datasets","cross_section",tolower(m),family,"radius=1000")) |>
     dplyr::filter(n_spill_sites==0) |> dplyr::select(dplyr::all_of(c(k,y))) |> dplyr::collect() |> as.data.frame() |> as.data.table()
- path <- if(sale)"house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+ path <- if(sale)"transactions/sales.parquet" else "transactions/rentals.parquet"
  cols <- c(k,"lsoa","easting","northing","qtr_id","property_type","country",
             if(sale)c("old_new","duration") else c("bedrooms","bathrooms"))
  u <- as.data.table(read_parquet(input(path),col_select=dplyr::all_of(cols)))

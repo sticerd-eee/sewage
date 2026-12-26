@@ -23,7 +23,7 @@ NumericMatrix nearby_prices(NumericVector east, NumericVector north, NumericVect
   return ans;
 }',includes='#include <unordered_map>')
 make_index <- function(){
-  d <- open_dataset(input("house_price_long_run.parquet")) |>
+  d <- open_dataset(input("transactions", "sales_long_run.parquet")) |>
     dplyr::filter(qtr_id>=-23,qtr_id<=-4,ppd_category=="A",price>0) |>
     dplyr::select(price,qtr_id,property_type,old_new,duration,easting,northing) |>
     dplyr::collect() |> as.data.frame() |> as.data.table() |> na.omit()

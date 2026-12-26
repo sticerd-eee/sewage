@@ -8,9 +8,9 @@ prepare <- function(m){
  k <- if(sale) "house_id" else "rental_id"
  pc <- if(sale)c("old_new","duration") else c("bedrooms","bathrooms")
  family <- if(sale)"prior_to_sale" else "prior_to_rental"
- f <- paste0(family,if(sale)"_house_site" else "_rental_site")
+ f <- paste0(family,"_site_group_pairs")
  cols <- c(k,"postcode","easting","northing","latitude","longitude","property_type","qtr_id","lsoa","msoa","country",pc)
- d <- as.data.table(read_parquet(input(if(sale)"house_price.parquet" else "zoopla/zoopla_rentals.parquet"),col_select=dplyr::all_of(cols)))
+ d <- as.data.table(read_parquet(input(if(sale)"transactions/sales.parquet" else "transactions/rentals.parquet"),col_select=dplyr::all_of(cols)))
  setnames(d,k,"id")
  d <- d[complete.cases(d[,c("lsoa","property_type","qtr_id",pc),with=FALSE])]
  for(j in c("property_type",pc)) if(is.character(d[[j]]))set(d,j=j,value=factor(d[[j]]))
@@ -19,7 +19,7 @@ prepare <- function(m){
  coords <- list()
  for(rad in c(250L,500L,1000L)){
   read <- function(folder, fields){
-   a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("cross_section",tolower(m),folder,paste0("radius=",rad))),dplyr::all_of(c(k,fields))))))
+   a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("analysis_datasets","cross_section",tolower(m),folder,paste0("radius=",rad))),dplyr::all_of(c(k,fields))))))
    setkeyv(a,NULL);setnames(a,k,"id");a
   }
   outcome <- if(sale)"price" else "listing_price"

@@ -25,7 +25,7 @@ audit <- function(m) {
   }))
   # Freeze eligibility ex post at the last calendar year observed in this market.
   # Use annual evidence to select locations, maintaining the historical transaction rate.
-  cw <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+  cw <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
   valid <- cw[year%in%2021:max(eligible$year),.(ok=all(annual_status=="reported_zero" |
                   (annual_status=="reported_positive" & matched_event_count>0))),by=site_id]
   p <- readRDS(cache(paste0("pairs",m)))
@@ -49,10 +49,10 @@ for(key in c("split","frozen"))output(many(lapply(a,"[[",key)),paste0("spatial_"
 
 # Control completeness matters for rental listings. Keep functional form identical
 # across complete and additional rows by centring at complete-case medians.
-p <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("cross_section","rentals","prior_to_rental","radius=250")),n_spill_sites>0))))
+p <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("analysis_datasets","cross_section","rentals","prior_to_rental","radius=250")),n_spill_sites>0))))
 setkeyv(p,NULL)
 vars <- c("rental_id","latitude","longitude","property_type","bedrooms","bathrooms","lsoa","qtr_id","rented")
-z <- as.data.table(read_parquet(input("zoopla","zoopla_rentals.parquet"),col_select=dplyr::all_of(vars)))
+z <- as.data.table(read_parquet(input("transactions","rentals.parquet"),col_select=dplyr::all_of(vars)))
 setkeyv(z,NULL)
 d <- z[p,on="rental_id"]
 d[,`:=`(known=is.finite(spill_count_weekly_avg)&is.finite(spill_hrs_weekly_avg),x=spill_count_weekly_avg,
