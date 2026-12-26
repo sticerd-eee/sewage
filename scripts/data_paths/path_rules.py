@@ -13,6 +13,9 @@ from path_syntax import Node
 from migration_contract import destinations
 
 EARLY = re.compile(r"scripts/R/0[1-5](?:_|/)")
+FOLDER_READS = {"list.files", "list.dirs", "dir", "dir_ls", "glob", "rglob", "Sys.glob",
+                "listdir", "iterdir", "scandir", "open_dataset", "dataset", "read_parquet",
+                "scan_parquet", "parquet_scan"}
 
 
 def rows(path, required, sep="\t"):
@@ -720,6 +723,11 @@ class Layout:
                                                for old, new in self.mapping.items())
             )):
                 fail("stale_path")
+            elif (not self.old and ref.role == "input" and path in self.roots
+                  and ref.operation in FOLDER_READS and any(
+                      contains(path, old) and not contains(path, new)
+                      for old, new in self.mapping.items())):
+                fail("folder_contents_moved")
             if ref.role == "documentation" and ref.operation == "text" and ref.review:
                 continue
             if ref in verified:

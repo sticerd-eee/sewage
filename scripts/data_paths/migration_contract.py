@@ -35,6 +35,13 @@ def retired_export(file, role, path):
     return False
 
 
+def required_target(layout, path):
+    target = layout.mapping.get(path)
+    if not target:
+        raise ValueError("Missing mapping for " + path)
+    return target
+
+
 def destinations(layout, row):
     file, role, path = row["file"], row["role"], row["path"]
     line = int(row.get("line", 0))
@@ -42,7 +49,7 @@ def destinations(layout, row):
         return set()
 
     def parent(key):
-        return str(PurePosixPath(layout.mapping[key]).parent)
+        return str(PurePosixPath(required_target(layout, key)).parent)
 
     if path == "processed/edm_api_data":
         if file.endswith("/combine_api_edm_data_2024_onwards.R") and line in {399, 401}:

@@ -83,6 +83,15 @@ class PipelineChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(stage, "staging")
 
+    def test_missing_mapping_names_the_required_source(self):
+        for old in (True, False):
+            self.layout.old = old
+            self.layout.mapping = {}
+            with self.assertRaisesRegex(ValueError, EDM_ROOT):
+                self.check(self.read, "temporary")
+        with self.assertRaisesRegex(ValueError, CANONICAL + "/site_group_crosswalk"):
+            self.check(self.stage, "staging")
+
     def test_temporary_extraction_keeps_archive_inputs(self):
         for line, (op, expr) in TEMP_USES.items():
             with self.subTest(line=line):

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+from migration_contract import destinations
 from path_extractor import Ref, UNKNOWN
 from path_rules import Layout, apply_reviews, publication_origins
 from test_check_paths import make
@@ -38,6 +39,36 @@ class TestDecisions(unittest.TestCase):
         refs = apply_reviews(scan, [], "old", issues, decision_tables=[table])
         self.layout.validate(refs, {}, issues)
         return refs, {i[2] for i in issues}
+
+    def test_folder_reader_loses_a_moved_child(self):
+        layout = self.layout
+        layout.old = False
+        folder = "processed/sites"
+        kept = folder + "/keep.parquet"
+        moved = folder + "/move.parquet"
+        layout.mapping = {kept: kept, moved: "processed/other/move.parquet"}
+        layout.dirs.add(folder)
+        layout.roots.add(folder)
+        layout.files.add(kept)
+        layout.manifest[kept] = {"producing_script": "none"}
+
+        def errors(operation, path=folder):
+            issues = []
+            layout.validate([replace(self.ref, path=path, operation=operation)], {}, issues)
+            return [issue[2] for issue in issues]
+
+        for operation in ("list.files", "dir_ls", "glob", "open_dataset", "read_parquet"):
+            self.assertEqual(errors(operation), ["folder_contents_moved"])
+        self.assertFalse(errors("dir.exists"))
+        self.assertFalse(errors("wrapper"))
+        self.assertFalse(errors("read_parquet", kept))
+        layout.mapping[moved] = folder + "/renamed.parquet"
+        self.assertFalse(errors("list.files"))
+
+    def test_missing_parent_mapping_names_the_dataset(self):
+        row = dict(file="example.R", role="input", path="processed/edm_api_data")
+        with self.assertRaisesRegex(ValueError, "processed/edm_api_data/anglian_water"):
+            destinations(self.layout, row)
 
     def test_history_still_translates_and_never_covers_current_probe(self):
         refs, errors = self.decision(self.ref, "historical_rebuild", "approved")

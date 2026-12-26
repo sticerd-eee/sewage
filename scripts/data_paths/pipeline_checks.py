@@ -2,6 +2,8 @@
 
 from pathlib import PurePosixPath
 
+from migration_contract import required_target
+
 
 EDM = "scripts/R/01_data_ingestion/edm_individ_data_standardisation.R"
 EDM_ROOT = "raw/edm_data"
@@ -63,15 +65,14 @@ def _proof(scan, file, evidence):
 
 
 def _current(layout, path):
-    return path if layout.old else layout.mapping[path]
+    return path if layout.old else required_target(layout, path)
 
 
 def _anchor(layout, path, unit="file"):
-    target = layout.mapping.get(path)
+    target = required_target(layout, path)
     path = path if layout.old else target
     inventory = layout.files if unit == "file" else layout.dirs
-    if (layout.units.get(path) != unit or path not in layout.manifest
-            or path not in inventory or not target):
+    if layout.units.get(path) != unit or path not in layout.manifest or path not in inventory:
         raise ValueError("Missing or unmapped pipeline anchor: " + path)
     return PurePosixPath(target)
 
@@ -79,7 +80,7 @@ def _anchor(layout, path, unit="file"):
 def _merge_directory(layout):
     if layout.old:
         return CANONICAL
-    parents = {PurePosixPath(layout.mapping[CANONICAL + "/" + f]).parent for f in MERGE_FILES.values()}
+    parents = {PurePosixPath(_current(layout, CANONICAL + "/" + f)).parent for f in MERGE_FILES.values()}
     if len(parents) != 1:
         raise ValueError("Merge outputs must move as one directory")
     return str(parents.pop())
