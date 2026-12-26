@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-jobs", type=int, default=10, help="Most jobs to run at once.")
     parser.add_argument("--only", help="Comma-separated job names to run.")
     parser.add_argument(
-        "--timeout-min", type=float, default=0, help="Stop a job after this many minutes (0 = never)."
+        "--timeout-min", type=timeout_minutes, default=0, help="Time limit in minutes (0 = never)."
     )
     return parser
 
@@ -112,8 +112,8 @@ def stop_job(job: dict) -> None:
     proc = job["proc"]
     try:
         os.killpg(proc.pid, signal.SIGTERM)
-        # The time wrapper can exit before the R workers.
         time.sleep(1)
+        proc.poll()  # Reap the time wrapper before signalling any remaining workers.
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
@@ -135,10 +135,10 @@ def run_phase(
     running: list[dict] = []
     results = []
     try:
-        while pending or running:
+        while (pending or running) and not args.stop_signal:
             used = sum(job["mem"] for job in running)
             for job in list(pending):
-                if len(running) >= args.max_jobs:
+                if args.stop_signal or len(running) >= args.max_jobs:
                     break
                 if not running or used + job["mem"] <= args.mem_gb:
                     start_job(job, args.variant, log_dir)
@@ -191,13 +191,23 @@ def main() -> int:
     log_dir = REPO / "temp" / "analysis_runs" / args.variant / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     os.environ.pop("EDM_COMMISSION_FIGURE_DIR", None)
-    signal.signal(signal.SIGTERM, lambda sig, frame: sys.exit(128 + sig))
+
+    # Finish registering any worker being launched before stopping its process group.
+    args.stop_signal = None
+
+    def request_stop(signum, frame):
+        args.stop_signal = signum
+
+    signal.signal(signal.SIGHUP, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
     started = time.monotonic()
     results = []
     for phase in sorted({job["phase"] for job in jobs}):
         results += run_phase(
             [job for job in jobs if job["phase"] == phase], args, log_dir, started
         )
+        if args.stop_signal:
+            return 128 + args.stop_signal
         if any(result[1] for result in results):
             break
 
@@ -210,6 +220,13 @@ def main() -> int:
     for name, _, _, _ in failed:
         print(f"  FAILED {name}: see {log_dir / (name + '.log')}")
     return 1 if failed else 0
+
+
+def timeout_minutes(value: str) -> float:
+    minutes = float(value)
+    if not 0 <= minutes < float("inf"):
+        raise argparse.ArgumentTypeError("Use a finite, nonnegative timeout.")
+    return minutes
 
 
 if __name__ == "__main__":
