@@ -1,0 +1,8 @@
+# name	script	mode	phase	mem_gb	args
+# mem_gb is a generous guess from the size of the inputs, because no run has been measured. Replace it with the peak that run_parallel.py prints plus 15 per cent.
+# mode: toplevel runs the script as it is sourced.
+# The commented jobs call install.packages() for packages missing from rv/library: maptiles and ggspatial for dry_spill_method_figure, hexbin for dry_wet_spill_correlation_plot. Uncomment them once the packages are installed.
+daily_rain_regimes_table	scripts/R/09_analysis/07_dry_spills/daily_rain_regimes_table.R	toplevel	1	12
+dry_spill_logit_ame_table	scripts/R/09_analysis/07_dry_spills/dry_spill_logit_ame_table.R	toplevel	1	40
+# dry_spill_method_figure	scripts/R/09_analysis/07_dry_spills/dry_spill_method_figure.R	toplevel	1	24
+# dry_wet_spill_correlation_plot	scripts/R/09_analysis/07_dry_spills/dry_wet_spill_correlation_plot.R	toplevel	1	2

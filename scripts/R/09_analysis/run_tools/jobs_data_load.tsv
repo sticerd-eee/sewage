@@ -1,0 +1,5 @@
+# name	script	mode	phase	mem_gb	args
+# mem_gb is a generous guess from the size of the inputs, because no run has been measured. Replace it with the peak that run_parallel.py prints plus 15 per cent.
+# mode: toplevel runs the script as it is sourced.
+# load_data_sewage.R only builds tables in memory. load_data_sewage.py is left out because the runner starts R scripts only.
+load_data_sewage	scripts/R/09_analysis/00_data_load/load_data_sewage.R	toplevel	1	24

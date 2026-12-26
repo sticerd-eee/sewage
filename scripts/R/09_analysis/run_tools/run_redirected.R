@@ -1,13 +1,15 @@
 # Runs one analysis script with every here::here("output", ...) path redirected
 # into temp/analysis_runs/<variant>, because output/ is a symlink into Dropbox.
-# Usage: Rscript run_redirected.R <variant> <script path relative to repo> <main|toplevel>
+# Usage: Rscript run_redirected.R <variant> <script path relative to repo> <main|toplevel|function> [script arguments]
+# A function name runs that function after sourcing, for a guarded script whose entry point is not main().
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 2L) {
-  stop("Usage: Rscript run_redirected.R <variant> <script> [main|toplevel]", call. = FALSE)
+  stop("Usage: Rscript run_redirected.R <variant> <script> [main|toplevel|function] [script arguments]", call. = FALSE)
 }
 variant <- args[[1]]
 script <- args[[2]]
-mode <- match.arg(if (length(args) >= 3L) args[[3]] else "main", c("main", "toplevel"))
+mode <- if (length(args) >= 3L) args[[3]] else "main"
+script_args <- args[-(1:3)]
 data.table::setDTthreads(1)
 repo <- here::here()
 out_root <- here::here("temp", "analysis_runs", variant)
@@ -51,13 +53,24 @@ trace("cairo_pdf", where = asNamespace("grDevices"),
       tracer = quote(guard_write(filename)), print = FALSE)
 trace("file.rename", tracer = quote(guard_write(to)), print = FALSE)
 
+hook <- Sys.getenv("SEWAGE_RUN_HOOK")
+if (nzchar(hook)) source(hook, local = FALSE)
+
 setwd(repo)
 started <- Sys.time()
 cat(sprintf("[run] variant=%s script=%s\n", variant, script))
 env <- new.env(parent = globalenv())
 script_path <- if (startsWith(script, "/")) script else file.path(repo, script)
+# The script sees its own arguments, as if Rscript had been called on it directly.
+commandArgs <- function(trailingOnly = FALSE) {
+  if (trailingOnly) return(script_args)
+  full <- base::commandArgs()
+  full <- full[seq_len(match("--args", full) - 1L)]
+  full[startsWith(full, "--file=")] <- paste0("--file=", script_path)
+  c(full, if (length(script_args)) c("--args", script_args))
+}
 sys.source(script_path, envir = env, keep.source = FALSE)
-if (mode == "main") invisible(env$main())
+if (mode != "toplevel") invisible(get(mode, envir = env, mode = "function", inherits = FALSE)())
 cat(sprintf("\n[run] %s finished in %.1f min\n", script,
             as.numeric(difftime(Sys.time(), started, units = "mins"))))
 print(warnings())
