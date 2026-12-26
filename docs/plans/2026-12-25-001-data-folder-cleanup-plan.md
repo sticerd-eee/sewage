@@ -217,7 +217,7 @@ The approved local records are under `temp/rename-data/checkpoint2/consolidated/
 - **Two records in two places.** The dataset manifest, with one row per dataset, is tracked in Git as a TSV file, since the repository ignores CSV files and the code already names these paths publicly. The per-file move manifest, with checksums and raw file names, stays in Dropbox beside `data/` and out of the public repository.
 - **Comments and live documentation** are updated to the new names. Comment density in each file stays as it is.
 - **One committer.** Only the coordinator may commit, and only on the owner’s instruction.
-- Edits under `book/` trigger the `publish-book.yml` workflow when they reach `main`, so the book is republished at the merge.
+- The `publish-book.yml` workflow checks book sources and public report inputs on pull requests and on `main`. Publishing a reviewed local build requires separate approval. The cleanup does not render or publish the book.
 
 ### The static check
 

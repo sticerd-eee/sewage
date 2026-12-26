@@ -125,8 +125,8 @@ uv pip install -r scripts/python/requirements.txt
 ```
 
 - **Quarto**
-  - Build the project website locally with `quarto render book`.
-  - Publish only the interactive reports with `book/publish_reports.sh`. It builds from the working tree, so run it on main after merging.
+  - GitHub Actions checks chapter links, the static archive, and the standalone report inputs. Merging book changes leaves [the published site](https://sticerd-eee.github.io/sewage/) unchanged.
+  - Follow the [book release guide](book/README.md) for a reviewed local build or a reports-only release.
 
 ## Project Workspace Setup
 
