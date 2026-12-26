@@ -4,7 +4,7 @@ type: refactor
 date: 2026-12-25
 product_contract_source: grill-with-docs
 execution: code
-status: checkpoints 1 and 2 approved, phase 3 pending
+status: sandbox verification complete, attended cutover pending
 ---
 
 # Data folder cleanup, rename, and shared sample builders - Plan
@@ -225,7 +225,7 @@ The check reads code and runs none of it.
 
 - **Language-aware extraction.** R files are parsed to their syntax tree without being evaluated, so that calls split over several lines are read correctly. Python files are parsed the same way. Stata files and SQL strings are scanned with patterns written for them.
 - **Resolved paths.** The check resolves `here::here(...)`, `file.path(...)`, the `root_path()` wrapper, and folder variables defined in the same file or in a sourced configuration file.
-- **Computed paths.** Where a path is built from pieces at run time, a reviewer writes down the finite set of values it can take, and the check tests every one. A path expression that is neither resolved nor covered by a reviewed expansion fails the check.
+- **Computed paths.** A reviewer enumerates each finite set of possible paths, and the check tests every value. For names generated during a run, a reviewer may instead verify the producer, mapped parent, filename pattern, and subsequent uses. The check rejects names outside the reviewed pattern. Every required startup input still needs concrete evidence. An expression without a resolution or an applicable reviewed rule fails the check.
 - **Classification.** Each reference is an input, an output, a test fixture, or a historical mention. Only inputs must exist. Outputs must fall in a folder the mapping allows.
 - **Rules enforced.** Every input exists in the tree and in the dataset manifest, no old path remains in live code, and no stage 01 to 05 script reads a stage 06 output.
 - **Fallbacks.** Every `file.exists()` call on a renamed path is listed for a reviewer to read, because a script that takes another route when a file is missing would change behaviour without raising an error.
@@ -239,9 +239,12 @@ The check reads code and runs none of it.
 ## Baselines and the rerun set
 
 - **A baseline is always a rerun in the sandbox.** It is never the files in shared `output/`, many of which predate recent changes. Differences between a baseline and shared `output/` are reported and do not stop anything.
-- **Each baseline is run twice.** Outputs that differ between the two runs are non-deterministic, and are compared by content with the unstable parts removed.
-- **Baseline A** is taken in phase 0, for the builder family, on the unchanged code and layout. Phase 1 is compared with it.
-- **Baseline B** is taken at the start of the second run, after the approved harmonisations are committed and before any path is edited, for the rerun set, on the old layout. The rename is compared with it.
+- **Baseline A** records the original code and layout for the Phase 1 comparison. Use the available repeat runs to identify variation between runs.
+- **Baseline B** requires one complete set of verified results for the selected jobs on the old layout. Assemble it after the approved harmonisations are committed and before editing any paths. Phase 4 reruns every selected job on the new layout.
+
+**Reusing Phase 3 results.** A successful Step 3.1 job can supply its baseline B results if its script, shared helpers, inputs, arguments, and effective run settings match the final harmonised version. Check that its expected outputs are complete and verified. A failed or interrupted job cannot supply baseline results. If the match is uncertain, run that job on the old layout.
+
+Record the source run for each selected job and whether its outputs were reused or newly generated. Run each uncovered job once. Repeat individual jobs only to investigate discrepancies or recover from failures. Confirm full coverage before editing paths. Keep the original comparison rules and stop conditions.
 
 **The rerun set** is computed from the static check's output once the mapping table is approved.
 
@@ -261,7 +264,7 @@ The owner chose this lighter rule over one that reran a reader of every renamed 
 | PDF figures | Identical pixels, ignoring embedded dates. |
 | `.rds` files | Equal contents, ignoring timestamps and stored paths. Three salience scripts save a creation time. |
 
-**Job files.** Use R 4.6.0 with `RSCRIPT_BIN` set explicitly and launch analyses only through `scripts/R/09_analysis/run_tools/run_parallel.py`. Test the descriptive, dry-spill, and data-load job files and the optional arguments before relying on them for baseline B. Confirm the export directory for the LexisNexis funnel. Keep jobs requiring missing packages disabled and do not install packages in the shared library. The Python loader is outside the R runner. Only one original baseline run exists for the repeat-sales and long-run scripts. Run baseline B twice for the selected jobs, one family at a time, with a timeout on each job.
+**Job files.** Use R 4.6.0 with `RSCRIPT_BIN` set explicitly and launch analyses only through `scripts/R/09_analysis/run_tools/run_parallel.py`. Test the descriptive, dry-spill, and data-load job files and the optional arguments before relying on them for baseline B. Confirm the export directory for the LexisNexis funnel. Keep jobs requiring missing packages disabled and do not install packages in the shared library. The Python loader is outside the R runner. Only one original baseline run exists for the repeat-sales and long-run scripts. Run outstanding baseline B jobs one family at a time, with a timeout on each job.
 
 ---
 
@@ -313,7 +316,7 @@ Editors and classifiers do not start until phase 0 has finished.
 
 - Apply approved harmonisations first, each in its own commit.
 - Write the static check and test it on the old layout. Its output gives the rerun set.
-- Take baseline B, twice, for that rerun set.
+- Assemble baseline B once for the entire rerun set, using verified Step 3.1 results where eligible.
 - Write the path-updating script and apply it to this branch. Write the move script.
 - Assign the three tools separately. Divide references that require manual edits into batches by folder, including paths built at run time or assembled from folder variables. Independent reviewers verify the resolved paths in each file against the approved mapping and review the tools before rehearsal.
 
@@ -321,7 +324,7 @@ Editors and classifiers do not start until phase 0 has finished.
 
 - Build the second sandbox and point the worktree's `data` at it.
 - Rehearse the move script forwards and in reverse on a clone, including a deliberate interruption half-way.
-- Run the static check and the rerun set, and compare with baseline B.
+- Run the static check and every selected job on the new layout, including jobs whose baseline B results were reused. Compare the new results with baseline B.
 - **Checkpoint 3:** the owner sees the results and chooses the cutover day.
 
 ### Phase 5: cutover (one reviewed script, attended)
@@ -341,9 +344,9 @@ The protocol is in the next section.
 
 1. **Freeze.** The owner confirms that colleagues have acknowledged the write freeze, that no analysis or download is running on this machine, and pauses Dropbox syncing.
 2. **Reconcile with the live folder.** Take a fresh inventory and compare it with the move manifest. Stop if an in-scope file exists that the mapping does not cover. Stop if a file on the deletion list has changed in size or date since the owner approved the list. A file that is to be moved and has changed since approval is moved as it is now, and is reported.
-3. **Record.** Compute and store the checksum of every file to be moved.
+3. **Record.** Record the identity, reported size, modification time, and online-only flag of the approved DuckDB file. Compute and store SHA-256 checksums for every other file to be moved.
 4. **Move.** Each move is refused if its destination already exists as a file. Folders that are both an existing folder and a target, such as `processed/geography`, `processed/sas`, and `processed/rainfall`, are merged file by file. Each completed move is written to a journal on disk before the next begins.
-5. **Verify the moves.** Every moved file has its recorded checksum, and the file count balances. No deletion happens before this passes.
+5. **Verify the moves.** Check the DuckDB metadata and both endpoints, verify every other moved file against its checksum, and balance the file count. No deletion happens before this passes.
 6. **Delete.** Files on the approved list go to the macOS Trash. `duckdb.duckdb` is moved by path and is never sent to the Trash, since that would download it.
 7. **Update the Dropbox-side scripts.** The two upstream/downstream pipeline shell scripts get their three paths updated, on the owner's word.
 8. **Merge.** On the owner's instruction, the branch is merged.
@@ -352,7 +355,9 @@ The protocol is in the next section.
 
 **If the move stops part-way.** The script resumes from the journal, or reverses every journalled move, which restores the old layout exactly. Both paths are rehearsed in phase 4. Nothing has been deleted at that point, because deletion follows verification.
 
-**The DuckDB file.** It is moved, not rebuilt. Rebuilding it would mean running `compute_spill_stats.R` and the stage 06 panel scripts against the shared folder, and those scripts rewrite shared datasets. Views stored in it with old absolute paths are recreated the next time their scripts run. `compute_spill_stats.R` reuses existing tables by default, and tables do not depend on paths.
+**The DuckDB file.** The owner approved metadata verification only for the move from `duckdb.duckdb` to `scratch/duckdb.duckdb`. Include it in the manifest, file count, and rollback journal. Use a same-volume rename without replacement. Never open, hash, download, or rebuild the database during the migration. Allow zero allocated blocks for this file. Require a positive reported size and an available online-only flag. Verify the same device, inode, reported size, nanosecond modification time, and online-only flag at the expected endpoint, with the opposite path absent. Apply the same checks on resumption, rollback, and post-sync verification. Stop on any mismatch or if the rename cannot proceed without a download. This check cannot prove byte equality. All other file moves still require checksums.
+
+Rebuilding the database would mean running `compute_spill_stats.R` and the stage 06 panel scripts against the shared folder, and those scripts rewrite shared datasets. Views stored in it with old absolute paths are recreated the next time their scripts run. `compute_spill_stats.R` reuses existing tables by default, and tables do not depend on paths.
 
 **Afterwards.** Each of the five other worktrees is brought up to date and has the path-updating script run over its own files, only on the owner's word for that worktree. The sandboxes are removed.
 
@@ -361,7 +366,7 @@ The protocol is in the next section.
 ## Verification
 
 1. **Builders, on the original layout.** Verify the pre-harmonisation samples and tables against baseline A using the approved comparisons. Record each approved harmonisation separately before establishing baseline B.
-2. **Move integrity.** Every moved file has the same checksum before and after. The file count balances exactly: files before equals files moved plus files on the approved deletion list plus files left in place. Nothing under the protected areas is deleted.
+2. **Move integrity.** The live DuckDB move passes the metadata and endpoint checks above. All other moved files have matching checksums before and after. The original file count equals the sum of moved files, files on the approved deletion list, and files left in place. Nothing under the protected areas is deleted.
 3. **Static check.** It passes on the new layout, after having passed its own two tests.
 4. **Targeted rerun on the new layout.** The rerun set matches baseline B under the tests in the table above.
 5. **After the cutover.** The static check passes on the real folder, and one job family reruns cleanly.
