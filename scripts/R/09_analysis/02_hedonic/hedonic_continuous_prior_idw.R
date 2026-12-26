@@ -9,12 +9,12 @@
 # Date: 2026-09-23
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs/
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/hedonic_count_continuous_prior_idw_<RAD>m.tex
@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -48,7 +47,7 @@ check_required_packages(REQUIRED_PACKAGES)
 suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -72,31 +71,24 @@ if (!dir.exists(output_dir)) {
 
 # Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
-  here::here("data", "processed", "house_price.parquet"),
+  here::here("data", "processed", "transactions", "sales.parquet"),
   trust = TRUE,
   col_select = c(
-    "house_id", "price", "property_type", "old_new", "duration", "month_id",
-    "longitude", "latitude", "lsoa", "msoa"
+    "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
+    "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+)
 
 # Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  here::here("data", "processed", "transactions", "rentals.parquet"),
   trust = TRUE,
   col_select = c(
     "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
-    "month_id", "longitude", "latitude", "lsoa", "msoa"
+    "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
+    "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+)
 
 # Inverse-Distance-Weighted Exposure -------------------------------------------
 # See "Inverse-Distance-Weighted Spill Exposure" in CONCEPTS.md. The aggregation
@@ -104,7 +96,7 @@ rentals <- rio::import(
 # `sum()` keeps NA so that unknown evidence at any overflow carries through.
 build_idw_exposure <- function(pair_path, id_col, RAD) {
   arrow::open_dataset(
-    here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
+    here::here("data", "processed", "analysis_datasets", "cross_section", pair_path[1], pair_path[2])
   ) |>
     filter(radius == RAD) |>
     mutate(idw_weight = 1 / (distance_m / IDW_REFERENCE_M)) |>
@@ -115,6 +107,19 @@ build_idw_exposure <- function(pair_path, id_col, RAD) {
     ) |>
     collect() |>
     as.data.frame()
+}
+
+filter_idw_exposure <- function(rows, market, radius_m) {
+  missing_count <- is.na(rows$spill_count_weekly_avg_idw)
+  missing_hours <- is.na(rows$spill_hrs_weekly_avg_idw)
+  if (any(missing_count != missing_hours)) {
+    stop("Weighted spill counts and hours must be missing together.", call. = FALSE)
+  }
+  log_sample_step(
+    market, radius_m, "prior", "weighted count and hours observed",
+    nrow(rows), sum(!missing_count)
+  )
+  rows[!missing_count, , drop = FALSE]
 }
 
 
@@ -129,51 +134,43 @@ run_for_radius <- function(RAD) {
   # Sales Sample
   # ============================================================================
 
-  # Load Sales Data ------------------------------------------------------------
-  cat("Loading sales data...\n")
+  # Prepare Sales Data ---------------------------------------------------------
+  cat("Preparing sales data...\n")
 
   # Properties with no overflow within the radius are left out. Exposure is NA
   # when any overflow within it has unknown evidence (see "NA-Propagation
   # Convention" in CONCEPTS.md).
-  dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
-  ) |>
-    filter(radius == RAD) |>
-    filter(n_spill_sites > 0) |>
-    select(house_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>
-    collect()
-
-  # Prepare Sales Data ---------------------------------------------------------
-  cat("Preparing sales data...\n")
-
-  dat_sales_clean <- dat_cs_sales |>
-    inner_join(sales, by = "house_id") |>
-    mutate(log_price = log(price)) |>
-    filter(
-      !is.na(spill_count_weekly_avg),
-      !is.na(spill_hrs_weekly_avg),
-      !is.na(lsoa),
-      !is.na(property_type),
-      !is.na(old_new),
-      !is.na(duration)
-    ) |>
-    add_district_year() |>
-    mutate(
-      trend = year + (quarter - 1) / 4,
-      property_type = forcats::fct_drop(property_type),
-      old_new = forcats::fct_drop(old_new),
-      duration = forcats::fct_drop(duration)
-    )
+  dat_sales_clean <- build_radius_sample(
+    market = "sales",
+    radius_m = RAD,
+    window = "prior",
+    exposure_path = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
+    ),
+    transactions = sales,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  )
 
   # Attach Distance-Weighted Sales Exposure ------------------------------------
   cat("Building distance-weighted sales exposure...\n")
 
   idw_sales <- build_idw_exposure(
-    c("sales", "prior_to_sale_house_site"), "house_id", RAD
+    c("sales", "prior_to_sale_site_group_pairs"), "house_id", RAD
   )
 
+  n_before <- nrow(dat_sales_clean)
   dat_sales_clean <- dat_sales_clean |>
     inner_join(idw_sales, by = "house_id", relationship = "one-to-one")
+  log_sample_step(
+    "sales", RAD, "prior", "distance-weighted exposure joined",
+    n_before, nrow(dat_sales_clean)
+  )
+  dat_sales_clean <- filter_idw_exposure(dat_sales_clean, "sales", RAD)
 
   cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
@@ -181,46 +178,40 @@ run_for_radius <- function(RAD) {
   # Rental Sample
   # ============================================================================
 
-  # Load Rental Data -----------------------------------------------------------
-  cat("Loading rental data...\n")
-
-  dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
-  ) |>
-    filter(radius == RAD) |>
-    filter(n_spill_sites > 0) |>
-    select(rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>
-    collect()
-
   # Prepare Rental Data --------------------------------------------------------
   cat("Preparing rental data...\n")
 
-  dat_rental_clean <- dat_cs_rentals |>
-    inner_join(rentals, by = "rental_id") |>
-    mutate(log_price = log(listing_price)) |>
-    filter(
-      !is.na(spill_count_weekly_avg),
-      !is.na(spill_hrs_weekly_avg),
-      !is.na(lsoa),
-      !is.na(property_type),
-      !is.na(bedrooms),
-      !is.na(bathrooms)
-    ) |>
-    add_district_year() |>
-    mutate(
-      trend = year + (quarter - 1) / 4,
-      property_type = forcats::fct_drop(property_type)
-    )
+  dat_rental_clean <- build_radius_sample(
+    market = "rentals",
+    radius_m = RAD,
+    window = "prior",
+    exposure_path = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
+    ),
+    transactions = rentals,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  )
 
   # Attach Distance-Weighted Rental Exposure -----------------------------------
   cat("Building distance-weighted rental exposure...\n")
 
   idw_rentals <- build_idw_exposure(
-    c("rentals", "prior_to_rental_rental_site"), "rental_id", RAD
+    c("rentals", "prior_to_rental_site_group_pairs"), "rental_id", RAD
   )
 
+  n_before <- nrow(dat_rental_clean)
   dat_rental_clean <- dat_rental_clean |>
     inner_join(idw_rentals, by = "rental_id", relationship = "one-to-one")
+  log_sample_step(
+    "rentals", RAD, "prior", "distance-weighted exposure joined",
+    n_before, nrow(dat_rental_clean)
+  )
+  dat_rental_clean <- filter_idw_exposure(dat_rental_clean, "rentals", RAD)
 
   cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 

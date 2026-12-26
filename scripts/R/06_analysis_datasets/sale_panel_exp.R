@@ -1,17 +1,17 @@
 ############################################################
-# Create House Sale-Level Panel Data by Radius
+# Quarterly Proximity Panel for House Sales
 # Project: Sewage
 # Date: 09/05/2025
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads house price data and the site-house lookup from
-#' DuckDB. For each specified radius, it creates a general dataset containing
-#' all house sale records, both within and outside the specified radius of sites.
-#' Houses are tagged with their relationship to sites (if any) and include metadata
-#' about whether they fall within the radius threshold. This creates a general panel
-#' that will require further processing depending on the specific analysis requirements.
-#' The final output is a partitioned parquet dataset.
+#' For each radius, repeat each matched sale and Site Group pair across
+#' all observed quarters. The panel quarter is qtr_id. The transaction
+#' quarter is qtr_id_transfer.
+#'
+#' Keep unmatched sales only in their transaction quarter,
+#' with within_radius = FALSE and missing site_id and distance_m.
+#' Write one Parquet partition per radius.
 
 source(here::here(
   "scripts", "R", "utils", "duckdb_refresh_utils.R"
@@ -57,9 +57,9 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
-  output_dir = here::here("data", "processed", "general_panel", "sales"),
+  output_dir = here::here("data", "processed", "analysis_datasets", "panels", "sales_proximity_quarterly"),
   base_year = 2021
 )
 
@@ -73,6 +73,7 @@ connect_to_db <- function() {
 
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- DBI::dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       configure_duckdb_temp_directory(con, CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='14GB'")
@@ -96,18 +97,18 @@ load_data_to_db <- function(con) {
   refresh_duckdb_parquet_view(
     con,
     "house_price_data",
-    file.path(CONFIG$processed_dir, "house_price.parquet")
+    file.path(CONFIG$processed_dir, "transactions", "sales.parquet")
   )
 
   logger::log_info("Refreshing spill lookup data from parquet")
   refresh_duckdb_parquet_view(
     con,
     "spill_lookup",
-    file.path(CONFIG$processed_dir, "spill_house_lookup.parquet")
+    file.path(CONFIG$processed_dir, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
 }
 
-#' Prepare base house price, lookup, and quarterly spill statistics tables
+#' Prepare the sales and Site Group lookup tables for the quarterly panel
 #' @param con DuckDB connection
 #' @return A list containing prepared lazy database tables
 prepare_tables <- function(con) {
@@ -136,7 +137,7 @@ prepare_tables <- function(con) {
 #' @param prepared_tables List containing prepared lazy tables (`house_tbl`, `spill_lookup_tbl`).
 #' @param radius_m Numeric radius threshold in meters for this run.
 #' @param con DuckDB connection.
-#' @return A list containing two data.tables: `nearest_dt` and `summary_dt`.
+#' @return A lazy dplyr table for one radius.
 create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
   log_info("Processing radius: {radius_m}m")
 
@@ -170,7 +171,7 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
     # Add within_radius flag
     mutate(within_radius = TRUE)
 
-  # 5. Handle houses outside radius
+  # 5. Keep each unmatched sale only in its own quarter.
   houses_outside_radius_tbl <- house_tbl %>%
     anti_join(
       house_site_pairs %>% select(house_id) %>% distinct(),
@@ -202,8 +203,8 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
 }
 
 #' Export panel data to partitioned parquet datasets.
-#' The exported data includes all houses (both within and outside the radius),
-#' providing a general dataset that can be further processed for specific analyses.
+#' Each partition includes matched pairs across all observed quarters and
+#' unmatched sales in their transaction quarter.
 #' @param duckdb_panels List of duckdb_tbl objects with panel data.
 #' @return NULL
 export_house_panel <- function(duckdb_panels) {

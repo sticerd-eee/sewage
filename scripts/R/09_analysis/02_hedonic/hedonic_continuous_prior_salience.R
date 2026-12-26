@@ -9,13 +9,13 @@
 # Date: 2026-09-03
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/sites/site_group_characteristics.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/hedonic_count_continuous_prior_salience_groups.tex
@@ -29,11 +29,11 @@ if (!requireNamespace("here", quietly = TRUE)) {
        call. = FALSE)
 }
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
-REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
+REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -51,15 +51,15 @@ CONFIG <- list(
 MARKETS <- list(
   sales = list(
     id = "house_id",
-    transactions = here::here("data", "processed", "house_price.parquet"),
-    lookup = here::here("data", "processed", "spill_house_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+    transactions = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
   ),
   rentals = list(
     id = "rental_id",
-    transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    transactions = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
   )
 )
 
@@ -68,46 +68,34 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-prepare_salience_hedonic <- function(transactions, exposure, market) {
-  id_col <- if (market == "sales") "house_id" else "rental_id"
-  price_col <- if (market == "sales") "price" else "listing_price"
-  controls <- if (market == "sales") c("property_type", "old_new", "duration") else
-    c("property_type", "bedrooms", "bathrooms")
-  factors <- if (market == "sales") controls else "property_type"
-  transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "lsoa", "msoa", "latitude", "longitude", controls
-    ))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
-  exposure |>
-    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg", "spill_hrs_weekly_avg"))) |>
-    dplyr::collect() |>
-    dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::mutate(log_price = log(.data[[price_col]])) |>
-    # Spill hours must be observed too, as in hedonic_continuous_prior.R.
-    dplyr::filter(dplyr::if_all(
-      dplyr::all_of(c("spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", controls)),
-      ~ !is.na(.x)
-    )) |>
-    add_district_year() |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
-    )
+prepare_salience_hedonic <- function(transactions, exposure_path, market) {
+  build_radius_sample(
+    market = market,
+    radius_m = CONFIG$radius,
+    window = "prior",
+    exposure_path = exposure_path,
+    transactions = transactions,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month"
+  )
 }
 
 prepare_analysis_data <- function(market, characteristics) {
   spec <- MARKETS[[market]]
+  columns <- radius_transaction_columns(market, "region")
   data <- prepare_salience_hedonic(
-    arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure), market
+    arrow::read_parquet(spec$transactions, col_select = dplyr::all_of(columns)),
+    spec$exposure, market
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
   data |>
     dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
-                     relationship = "many-to-one") |>
+                     relationship = "one-to-one") |>
     classify_salience_groups(CONFIG$coast_rule_m)
 }
 
@@ -185,7 +173,7 @@ export_table <- function(result) {
 
 main <- function() {
   characteristics <- arrow::read_parquet(here::here(
-    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+    "data", "processed", "sites", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
     data <- prepare_analysis_data(market, characteristics)

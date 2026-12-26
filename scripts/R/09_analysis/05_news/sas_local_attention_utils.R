@@ -26,8 +26,8 @@
 load_sas_overflow_link <- function(sas_dir, end_qtr_id = 16L, window = NULL,
                                    notifications_file = "sas_notifications.parquet") {
   link <- arrow::read_parquet(file.path(sas_dir, "site_group_ssrs_link.parquet"))
-  status <- arrow::read_parquet(file.path(sas_dir, "site_group_bw_status.parquet"))
-  coverage <- arrow::read_parquet(file.path(sas_dir, "ssrs_coverage.parquet")) |>
+  status <- arrow::read_parquet(file.path(sas_dir, "site_group_bathing_water_status.parquet"))
+  coverage <- arrow::read_parquet(file.path(sas_dir, "ssrs_location_coverage_yearly.parquet")) |>
     dplyr::mutate(covered = TRUE)
 
   # All extract locations, because the coordinate match also uses unlinked ones
@@ -50,12 +50,12 @@ load_sas_overflow_link <- function(sas_dir, end_qtr_id = 16L, window = NULL,
   # Notifications in quarters 1..q-1 (or q-window..q-1) for transaction quarter q
   first_qtr_id <- if (is.null(window)) 2L else window + 1L
   cum <- tidyr::expand_grid(location_key = locations, notif_qtr = seq_len(end_qtr_id - 1L)) |>
-    dplyr::left_join(counts, by = c("location_key", "notif_qtr")) |>
+    dplyr::left_join(counts, by = c("location_key", "notif_qtr"), relationship = "one-to-one") |>
     dplyr::mutate(
       notif_count = dplyr::coalesce(.data$notif_count, 0L),
       year = 2021L + (.data$notif_qtr - 1L) %/% 4L
     ) |>
-    dplyr::left_join(coverage, by = c("location_key", "year")) |>
+    dplyr::left_join(coverage, by = c("location_key", "year"), relationship = "many-to-one") |>
     dplyr::arrange(.data$location_key, .data$notif_qtr) |>
     dplyr::mutate(
       cum_notif = cumsum(.data$notif_count),
@@ -86,7 +86,7 @@ load_sas_overflow_link <- function(sas_dir, end_qtr_id = 16L, window = NULL,
 #'
 #' @param data Transactions with an `id` column and `qtr_id`. Those before
 #'   `sas$first_qtr_id` are dropped.
-#' @param lookup_path Property-to-Site-Group lookup (spill_*_lookup.parquet).
+#' @param lookup_path Property-to-Site-Group lookup (*_site_group_pairs_within_10km.parquet).
 #' @param id_col Identifier column name in the lookup.
 #' @param radius Property-to-overflow radius in metres.
 #' @param sas List from `load_sas_overflow_link()`.
@@ -100,11 +100,16 @@ attach_overflow_attention <- function(data, lookup_path, id_col, radius, sas) {
     dplyr::filter(.data$distance_m <= radius, .data$site_id %in% relevant$site_id) |>
     dplyr::collect() |>
     dplyr::filter(.data$id %in% data$id) |>
-    dplyr::left_join(relevant, by = "site_id")
+    dplyr::left_join(relevant, by = "site_id", relationship = "many-to-one")
 
   in_scope <- unique(pairs$id[pairs$bw_status == "linked"])
   complete <- setdiff(in_scope, pairs$id[pairs$bw_status == "unknown"])
 
+  # A Site Group can link several properties to several SSRS locations.
+  stopifnot(
+    !anyDuplicated(pairs[c("id", "site_id")]),
+    !anyDuplicated(sas$link[c("site_id", "location_key")])
+  )
   ssrs_sets <- pairs |>
     dplyr::filter(.data$id %in% complete) |>
     dplyr::inner_join(sas$link, by = "site_id", relationship = "many-to-many") |>
@@ -113,7 +118,7 @@ attach_overflow_attention <- function(data, lookup_path, id_col, radius, sas) {
   scored <- data |>
     dplyr::select("id", "qtr_id") |>
     dplyr::inner_join(ssrs_sets, by = "id", relationship = "one-to-many") |>
-    dplyr::left_join(sas$cum, by = c("location_key", "qtr_id")) |>
+    dplyr::left_join(sas$cum, by = c("location_key", "qtr_id"), relationship = "many-to-one") |>
     dplyr::summarise(
       cum_notif = sum(.data$cum_notif),
       all_covered = all(.data$covered),
@@ -121,7 +126,9 @@ attach_overflow_attention <- function(data, lookup_path, id_col, radius, sas) {
     )
   stopifnot(!anyNA(scored$cum_notif))
 
-  covered <- dplyr::inner_join(data, dplyr::filter(scored, .data$all_covered), by = "id")
+  covered <- dplyr::inner_join(
+    data, dplyr::filter(scored, .data$all_covered), by = "id", relationship = "one-to-one"
+  )
   out <- covered |>
     dplyr::filter(.data$cum_notif > 0) |>
     dplyr::mutate(attention = log(.data$cum_notif))

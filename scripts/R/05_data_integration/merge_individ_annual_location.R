@@ -2,24 +2,24 @@
 # Individual and Annual EDM Location Merge
 # ==============================================================================
 #
-# Purpose: Link event-level EDM spill records to Site Group identities,
-#          locations, and annual EA totals through a Site Group crosswalk.
+# Purpose: Link events to Site Groups and annual EA totals. Report near misses
+#          by distance, agreement on spill hours, and name similarity.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-05-18
 # Date Modified: 2026-07-05
 #
-# Inputs:
-#   - data/processed/combined_edm_data.parquet
-#   - data/processed/annual_return_edm.parquet
-#   - data/processed/annual_return_lookup.parquet
+# Inputs (optional overrides in matched_events_manual_overrides.csv):
+#   - data/processed/spills/spill_events.parquet
+#   - data/processed/spills/annual_returns.parquet
+#   - data/processed/sites/annual_return_lookup.parquet
 #
 # Outputs:
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/events_unmatched.parquet
-#   - data/processed/matched_events_annual_data/annual_unmatched.parquet
-#   - data/processed/matched_events_annual_data/near_miss_report.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/spill_events_unmatched.parquet
+#   - data/processed/spills/matched_events/annual_returns_unmatched.parquet
+#   - data/processed/spills/matched_events/near_miss_report.parquet
 #   - output/log/05_merge_individ_annual_location.log
 #
 # ==============================================================================
@@ -84,18 +84,18 @@ initialise_logging <- function() {
 CONFIG <- list(
   years = 2021:2024,
   data_path_individual = here::here(
-    "data", "processed", "combined_edm_data.parquet"
+    "data", "processed", "spills", "spill_events.parquet"
   ),
   data_path_annual = here::here(
-    "data", "processed", "annual_return_edm.parquet"
+    "data", "processed", "spills", "annual_returns.parquet"
   ),
   data_path_lookup = here::here(
-    "data", "processed", "annual_return_lookup.parquet"
+    "data", "processed", "sites", "annual_return_lookup.parquet"
   ),
   manual_overrides_path = here::here(
-    "data", "processed", "matched_events_annual_data_manual_overrides.csv"
+    "data", "processed", "spills", "matched_events_manual_overrides.csv"
   ),
-  output_dir = here::here("data", "processed", "matched_events_annual_data"),
+  output_dir = here::here("data", "processed", "spills", "matched_events"),
   site_group_merge_ngr_m = 250,
   site_group_near_miss_m = 1000,
   agreement_rel_error = 0.25,
@@ -237,10 +237,10 @@ load_merge_inputs <- function(config = CONFIG) {
   events <- arrow::read_parquet(config$data_path_individual) %>%
     filter_years_with_guard(config$years, "Event")
 
-  # Anglian 2024 rows carry their unique_id only in the typo-named
-  # `new_unqiue_id` column (empty everywhere else in the feed); without it the
-  # unique_id rung is silently skipped and 167k rows degrade to name-only
-  # matching or no_usable_key.
+  # Some Anglian records from 2024 store the identifier in new_unqiue_id.
+  # Restore unique_id from that field before the identifier match. Keep
+  # any existing unique_id when both fields are present.
+
   if ("new_unqiue_id" %in% names(events)) {
     recovered <- sum(is.na(events$unique_id) & !is.na(events$new_unqiue_id))
     events <- events %>%
@@ -321,8 +321,8 @@ build_merge_outputs_from_data <- function(events, annual_returns, lookup,
       agreement_abs_floor_hrs = config$agreement_abs_floor_hrs
     )
   )
-  # Grab the attribute immediately: any dplyr verb applied to `decisions`
-  # downstream returns a copy without it.
+  # Save the near-miss evidence before transforming the decisions table.
+  # The transformations can discard the attribute that holds it.
   agreement_near_misses <- attr(decisions, "agreement_near_misses")
   if (is.null(agreement_near_misses)) {
     agreement_near_misses <- tibble::tibble()

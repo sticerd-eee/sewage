@@ -11,12 +11,12 @@
 # Date Modified: 2026-09-25
 #
 # Inputs:
-#   - data/processed/house_price_long_run.parquet
-#   - data/processed/zoopla/zoopla_rentals_long_run.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales_long_run.parquet
+#   - data/processed/transactions/rentals_long_run.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/site_nearest_long_run.parquet
+#   - data/processed/proximity/coordinate_nearest_site_group_long_run.parquet
 #   - output/log/site_nearest_long_run_match.log
 # ==============================================================================
 
@@ -54,20 +54,20 @@ source(
 CONFIG <- list(
   # Input file paths
   history_paths = c(
-    sales = here::here("data", "processed", "house_price_long_run.parquet"),
+    sales = here::here("data", "processed", "transactions", "sales_long_run.parquet"),
     rentals = here::here(
-      "data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"
+      "data", "processed", "transactions", "rentals_long_run.parquet"
     )
   ),
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   # Site Group projection window
   site_group_years = 2021:2024,
   # Output file path
   output_path = here::here(
-    "data", "processed", "site_nearest_long_run.parquet"
+    "data", "processed", "proximity", "coordinate_nearest_site_group_long_run.parquet"
   )
 )
 
@@ -149,8 +149,8 @@ load_coordinates <- function(history_paths) {
   coordinates
 }
 
-# Project Site Groups to their latest valid location and keep the usable ones,
-# with the report's usability rule. Unusable sites are named in the log.
+# Use each Site Group’s latest valid location in 2021–2024. The log lists
+# groups excluded because they lack usable coordinates.
 prepare_sites <- function(crosswalk_path, years) {
   logger::log_info("Projecting Site Groups over {min(years)}-{max(years)}")
   projection <- read_site_group_projection(crosswalk_path, years = years)
@@ -183,8 +183,8 @@ prepare_sites <- function(crosswalk_path, years) {
   as.data.frame(projection[projection$usable, c("site_id", "easting", "northing")])
 }
 
-# Match each unique coordinate to its nearest usable Site Group, as the
-# report's nearest_site_distance() does, in EPSG:27700.
+# Find the nearest usable Site Group for each distinct coordinate pair.
+# Distances are in metres in EPSG:27700, with no maximum search radius.
 match_nearest_sites <- function(coords, sites) {
   sites_sf <- sf::st_as_sf(sites, coords = c("easting", "northing"), crs = 27700)
   pts_sf <- sf::st_as_sf(

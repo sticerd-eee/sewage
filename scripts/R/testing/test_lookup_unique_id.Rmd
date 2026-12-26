@@ -20,7 +20,7 @@ pacman::p_load(
 
 # Configuration
 YEARS <- 2021:2024
-DATA_PATH <- here("data", "processed", "annual_return_edm.parquet")
+DATA_PATH <- here("data", "processed", "spills", "annual_returns.parquet")
 CORE_IDENTIFIER_COLS <- c(
   "year", "water_company",
   "site_name_ea", "site_name_wa_sc",

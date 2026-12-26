@@ -178,7 +178,9 @@ assert_identical(
 # Uncapped equivalence with the prior engine -----------------------------------
 
 write_engine_fixture <- function(root) {
-  event_dir <- file.path(root, "matched_events_annual_data")
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
   arrow::write_parquet(
     tibble(
@@ -189,7 +191,7 @@ write_engine_fixture <- function(root) {
         "2024-02-01", "2021-01-10", "2023-09-01"
       ))
     ),
-    file.path(root, "house_price.parquet")
+    file.path(root, "transactions", "sales.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -197,7 +199,7 @@ write_engine_fixture <- function(root) {
       site_id = c(10L, 10L, 10L, 10L, 10L, 20L, 20L, 30L, 40L, 50L),
       distance_m = c(100, 100, 100, 100, 100, 200, 200, 240, 400, 150)
     ),
-    file.path(root, "spill_house_lookup.parquet")
+    file.path(root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
   event_starts <- utc(c(
     "2021-02-01 10:00:00", "2021-12-31 20:00:00", "2022-06-14 22:00:00",
@@ -213,7 +215,7 @@ write_engine_fixture <- function(root) {
       end_time = event_ends,
       year = as.integer(format(event_starts, "%Y", tz = "UTC"))
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
   arrow::write_parquet(
     tidyr::expand_grid(site_id = c(10L, 20L, 30L, 40L), year = 2021:2024) |>
@@ -241,14 +243,14 @@ fixture_config <- function(window_days, output_path = NULL) {
     market = "sale",
     processed_dir = fixture_root,
     output_path = output_path,
-    site_output_path = if (!is.null(output_path)) paste0(output_path, "_house_site"),
+    site_output_path = if (!is.null(output_path)) paste0(output_path, "_site_group_pairs"),
     radius_thresholds = c(250, 500),
     base_year = 2021,
     window_start = data_start,
     window_days = window_days,
     chunk_size = 2,
     site_group_crosswalk_path = file.path(
-      fixture_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+      fixture_root, "spills", "matched_events", "site_group_crosswalk.parquet"
     )
   )
 }
@@ -336,7 +338,7 @@ assert_true(
 
 # Twelve-month build and publication -------------------------------------------
 
-output_path <- file.path(tempfile("fixed-window-publish-"), "prior_12m_to_sale")
+output_path <- file.path(tempfile("fixed-window-publish-"), "prior_12_months_to_sale")
 dir.create(dirname(output_path))
 suppressMessages(build_fixed_window_exposure(fixture_config(365L, output_path)))
 published <- arrow::open_dataset(output_path) |>
@@ -387,7 +389,7 @@ assert_true(
   "A reported_positive year with no matched events inside the window masks it."
 )
 
-published_sites <- arrow::open_dataset(paste0(output_path, "_house_site")) |>
+published_sites <- arrow::open_dataset(paste0(output_path, "_site_group_pairs")) |>
   collect() |>
   as.data.frame() |>
   as.data.table()

@@ -1,6 +1,8 @@
 project:
   type: book
   output-dir: _site
+  resources:
+    - hedonic_regs.html
   post-render:
     - python3 build_reports.py
 
@@ -18,7 +20,6 @@ book:
     - part: "Analysis"
       chapters:
       - event_study.qmd
-      - hedonic_regs.qmd
       - scaled_effects.qmd
     - part: "Data Cleaning"
       chapters: 

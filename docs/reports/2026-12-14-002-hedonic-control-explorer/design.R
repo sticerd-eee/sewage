@@ -32,7 +32,7 @@ load_market <- function(m,pool="eligible",rad=250L){
  prepare_controls(d)
  id <- if(m=="Sales")"house_id" else "rental_id"
  setnames(d,"id",id)
- table <- if(m=="Sales") "house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+ table <- if(m=="Sales") "transactions/sales.parquet" else "transactions/rentals.parquet"
  mo <- read_parquet(input(table),col_select=all_of(c(id,"month_id","qtr_id")))
  ix <- match(d[[id]],mo[[id]])
  stopifnot(!anyDuplicated(mo[[id]]),!anyNA(ix),all(mo$qtr_id[ix]==d$qtr_id))

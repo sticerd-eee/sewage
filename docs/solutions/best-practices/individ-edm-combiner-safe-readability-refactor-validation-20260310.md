@@ -157,7 +157,7 @@ tail -n 50 output/log/03_combine_individ_edm_data_2021-2023.log
 Relevant repository references:
 - Script: [`scripts/R/02_data_cleaning/combine_individ_edm_data_2021-2023.R`](../../../scripts/R/02_data_cleaning/combine_individ_edm_data_2021-2023.R)
 - Upstream producer: [`scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata_2021-2023.R`](../../../scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata_2021-2023.R)
-- Downstream consumer: [`scripts/R/05_data_integration/combine_2021-2023_and_api_edm_data.R`](../../../scripts/R/05_data_integration/combine_2021-2023_and_api_edm_data.R)
+- The historical consumer `combine_2021-2023_and_api_edm_data.R` is retired. The [Site Group merge](../../../scripts/R/05_data_integration/merge_individ_annual_location.R) reads the company records directly.
 - Pipeline overview: [`book/data_clean_documentation/01_pipeline.qmd`](../../../book/data_clean_documentation/01_pipeline.qmd)
 
 ## Verification Note

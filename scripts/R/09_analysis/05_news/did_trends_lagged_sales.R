@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/tables/did_trends_lagged_sales_grid.tex
@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "readxl",
@@ -44,8 +43,6 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
-
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -78,24 +75,15 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  analysis_start_month_id = 1L,
-  sales_end_month_id = 48L,
-  # December 2023, because no 2024 rental data are available.
-  rental_end_month_id = 36L,
-  base_year = 2021L,
-  google_trends_sheet = "united_kingdom",
-  google_trends_path = here::here(
-    "data", "raw", "google_trends", "google_trends_uk.xlsx"
-  ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
   rental_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   sales_cross_section_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
   ),
   rental_cross_section_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
   ),
   output_path = here::here(
     "output", "tables", "did_trends_lagged_sales_grid.tex"
@@ -262,13 +250,7 @@ export_grid_table <- function(component_results, peak_info) {
 # ==============================================================================
 
 main <- function() {
-  peak_info <- load_google_trends_peak(
-    path = CONFIG$google_trends_path,
-    sheet = CONFIG$google_trends_sheet,
-    base_year = CONFIG$base_year
-  )
-  # The table note names 2022 Q3 and counts the post quarters at lag 4.
-  stopifnot(peak_info$peak_qtr_id == 7L)
+  peak_info <- load_radius_post_boundary()
   cat(sprintf(
     "Google Trends peak: %s (month_id = %d, qtr_id = %d)\n",
     peak_info$peak_date, peak_info$peak_month_id, peak_info$peak_qtr_id
@@ -276,11 +258,7 @@ main <- function() {
 
   transactions <- load_intensive_transactions(
     sales_path = CONFIG$sales_path,
-    rental_path = CONFIG$rental_path,
-    start_month_id = CONFIG$analysis_start_month_id,
-    sales_end_month_id = CONFIG$sales_end_month_id,
-    rental_end_month_id = CONFIG$rental_end_month_id,
-    base_year = CONFIG$base_year
+    rental_path = CONFIG$rental_path
   )
   results_by_radius <- vector("list", length(CONFIG$radii))
   names(results_by_radius) <- paste0(CONFIG$radii, "m")
@@ -292,18 +270,12 @@ main <- function() {
     sales_base <- prepare_intensive_sales_base(
       radius,
       transactions$sales,
-      cross_section_path = CONFIG$sales_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$sales_end_month_id,
-      drop_missing_msoa = TRUE
+      cross_section_path = CONFIG$sales_cross_section_path
     )
     rental_base <- prepare_intensive_rental_base(
       radius,
       transactions$rentals,
-      cross_section_path = CONFIG$rental_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$rental_end_month_id,
-      drop_missing_msoa = TRUE
+      cross_section_path = CONFIG$rental_cross_section_path
     )
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(

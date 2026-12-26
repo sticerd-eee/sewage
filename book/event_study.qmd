@@ -35,14 +35,14 @@ required_packages <- c(
   "furrr",
   "glue"
 )
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 
 
 # Initialize logging
@@ -383,15 +383,15 @@ plan(multisession, workers = 3)
 
 # Load data
 ## Data paths
-path_house <- here::here("data", "processed", "within_radius_panel", "sales")
-path_site <- here::here("data", "processed", "dat_panel_site", "sales")
+path_house <- here::here("data", "processed", "analysis_datasets", "panels", "sales_site_group_within_radius")
+path_site <- here::here("data", "processed", "analysis_datasets", "panels", "site_group_sales_prices")
 path_spill <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_thresholds.parquet"
 )
-path_house_controls <- here::here("data", "processed", "house_price.parquet")
+path_house_controls <- here::here("data", "processed", "transactions", "sales.parquet")
 
 # House panel data
 house_qtr <- open_dataset(path_house) %>%
@@ -1623,14 +1623,14 @@ The regressions estimate changes in house prices over time within the same locat
 # Load Data
 
 # Define file paths
-path_house <- here::here("data", "processed", "general_panel", "sales")
+path_house <- here::here("data", "processed", "analysis_datasets", "panels", "sales_proximity_quarterly")
 path_spill <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_thresholds.parquet"
 )
-path_house_controls <- here::here("data", "processed", "house_price.parquet")
+path_house_controls <- here::here("data", "processed", "transactions", "sales.parquet")
 
 # Load house panel data
 house_panel <- arrow::open_dataset(path_house)
@@ -3272,19 +3272,19 @@ plan(multisession, workers = 3)
 
 # Load data
 ## Data paths
-path_rental <- here::here("data", "processed", "within_radius_panel", "rentals")
-path_site <- here::here("data", "processed", "dat_panel_site", "rentals")
+path_rental <- here::here("data", "processed", "analysis_datasets", "panels", "rentals_site_group_within_radius")
+path_site <- here::here("data", "processed", "analysis_datasets", "panels", "site_group_rentals_prices")
 path_spill <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_thresholds.parquet"
 )
 path_rental_controls <- here::here(
   "data",
   "processed",
-  "zoopla",
-  "zoopla_rentals.parquet"
+  "transactions",
+  "rentals.parquet"
 )
 
 # Rental panel data
@@ -4196,18 +4196,18 @@ plot_reg_chaisemartin(
 # Load Data
 
 # Define file paths
-path_rental_panel <- here::here("data", "processed", "general_panel", "rentals")
+path_rental_panel <- here::here("data", "processed", "analysis_datasets", "panels", "rentals_proximity_quarterly")
 path_spill <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_thresholds.parquet"
 )
 path_rental_controls <- here::here(
   "data",
   "processed",
-  "zoopla",
-  "zoopla_rentals.parquet"
+  "transactions",
+  "rentals.parquet"
 )
 
 # Load rental panel data

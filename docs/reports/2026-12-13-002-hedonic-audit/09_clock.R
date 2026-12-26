@@ -46,8 +46,8 @@ for(m in markets){
    }))
  }
  # Matched 365-day estimand on later transactions and its sample bridge.
- file <- if(m=="Sales")"prior_12m_to_sale" else "prior_12m_to_rental"
- tr <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("cross_section",tolower(m),file)))))
+ file <- if(m=="Sales")"prior_12_months_to_sale" else "prior_12_months_to_rental"
+ tr <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("analysis_datasets","cross_section",tolower(m),file)))))
  tr <- tr[radius==250]; setnames(tr,if(m=="Sales")"house_id" else "rental_id","id")
  d[,trailing:=tr$spill_count_weekly_avg[match(id,tr$id)]]
  stopifnot(!anyNA(d$trailing))

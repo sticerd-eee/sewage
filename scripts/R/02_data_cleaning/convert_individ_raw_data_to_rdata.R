@@ -2,22 +2,21 @@
 # Individual EDM Raw File Converter (2021-2024)
 # ==============================================================================
 #
-# Purpose: Load per-company raw EDM files for 2021-2024, normalise workbook and
-#          CSV format differences, and export per-company plus year-level
-#          parquet outputs for downstream individual-EDM combination steps.
+# Purpose: Read one EDM file per company and year for 2021–2024.
+#          Handle company-specific workbook sheets and CSV formats,
+#          then write each table to Parquet.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-05
 # Date Modified: 2026-03-10
 #
 # Inputs:
-#   - data/raw/edm_data/{year}_{water_company}_edm.xlsx
-#   - data/raw/edm_data/{year}_{water_company}_edm.xlsb
-#   - data/raw/edm_data/{year}_{water_company}_edm.csv
+#   - data/raw/edm/events_and_annual_returns/{year}_{water_company}_edm.xlsx
+#   - data/raw/edm/events_and_annual_returns/{year}_{water_company}_edm.xlsb
+#   - data/raw/edm/events_and_annual_returns/{year}_{water_company}_edm.csv
 #
 # Outputs:
-#   - data/processed/edm_spill_level/{year}_{water_company}.parquet
-#   - data/processed/edm_spill_level/combined_edm_data_{year}.parquet
+#   - data/processed/spills/spill_events_by_company_year/{year}_{water_company}.parquet
 #   - output/log/02_convert_individ_raw_data_to_rdata.log
 #
 # ==============================================================================
@@ -76,7 +75,7 @@ initialise_logging <- function() {
 
 CONFIG <- list(
   years = 2021:2024,
-  input_dir = here::here("data", "raw", "edm_data"),
+  input_dir = here::here("data", "raw", "edm", "events_and_annual_returns"),
   output_dir = here::here("data", "processed"),
   water_company_names = c(
     "Anglian Water",
@@ -98,7 +97,7 @@ CONFIG <- list(
 #' Load data for a specific year for all water companies
 #' @param year Integer representing the year to process
 #' @return List of tibbles containing the raw data for each water company
-#' @throws error if file not found
+#' @throws An error if a company and year match zero or multiple files
 load_data <- function(year) {
   # Validate input
   if (!year %in% CONFIG$years) {
@@ -182,54 +181,14 @@ load_data <- function(year) {
 export_to_parquet <- function(data) {
   tryCatch(
     {
-      output_dir <- file.path(CONFIG$output_dir, "edm_spill_level")
+      output_dir <- file.path(CONFIG$output_dir, "spills", "spill_events_by_company_year")
       fs::dir_create(output_dir)
 
       logger::log_info("Exporting data to Parquet format")
 
-      # Function to standardise date columns to character
-      standardise_date_columns <- function(df) {
-        # Identify potential date columns by name
-        date_col_patterns <- c(
-          "date", "time", "start", "end", "duration", "discharge"
-        )
-
-        # Get column names that might be dates
-        potential_date_cols <- grep(
-          paste(date_col_patterns, collapse = "|"),
-          names(df),
-          ignore.case = TRUE,
-          value = TRUE
-        )
-
-        # Convert each potential date column to character
-        if (length(potential_date_cols) > 0) {
-          for (col in potential_date_cols) {
-            if (col %in% names(df)) {
-              # Check if column exists and convert to character
-              if (inherits(df[[col]], c("POSIXct", "POSIXlt", "Date"))) {
-                df[[col]] <- as.character(df[[col]])
-                logger::log_debug("Converted {col} from date/time to character")
-              }
-            }
-          }
-        }
-
-        return(df)
-      }
-
-      created_yearly_files <- 0L
-
-      # Write company parquet files and the corresponding combined yearly parquet
       for (year in names(data)) {
         year_data <- data[[year]]
-        company_names <- names(year_data)
-        year_combined <- vector("list", length(year_data))
-
-        logger::log_info("Preparing to combine {length(year_data)} datasets for {year}")
-
-        for (company_index in seq_along(company_names)) {
-          company <- company_names[[company_index]]
+        for (company in names(year_data)) {
           company_data <- year_data[[company]]
           company_clean_name <- janitor::make_clean_names(company)
 
@@ -242,37 +201,10 @@ export_to_parquet <- function(data) {
 
           file_size_kb <- round(fs::file_info(parquet_file)$size / 1024, 2)
           logger::log_info("Exported {company} data for {year} to {parquet_file} ({file_size_kb} KB)")
-
-          company_combined_data <- standardise_date_columns(company_data)
-          company_combined_data$year <- as.integer(year)
-          company_combined_data$water_company <- company
-          year_combined[[company_index]] <- company_combined_data
         }
 
         logger::log_info("Completed export for year {year}")
-
-        if (length(year_combined) > 0) {
-          year_all_data <- dplyr::bind_rows(year_combined)
-          year_combined_file <- file.path(output_dir, glue::glue("combined_edm_data_{year}.parquet"))
-
-          arrow::write_parquet(year_all_data, year_combined_file)
-          created_yearly_files <- created_yearly_files + 1L
-
-          file_size_mb <- round(fs::file_info(year_combined_file)$size / (1024 * 1024), 2)
-          logger::log_info("Created combined dataset for {year} with {nrow(year_all_data)} records: {year_combined_file} ({file_size_mb} MB)")
-        } else {
-          logger::log_warn("No combined dataset found for {year}; skipping year-specific parquet export")
-        }
       }
-
-      if (created_yearly_files > 0) {
-        logger::log_info("Successfully created {created_yearly_files} year-specific combined datasets")
-      } else {
-        logger::log_warn("No year-specific combined datasets were created")
-      }
-
-      # Instead of attempting to create one big combined file, note that we've created year-specific files
-      logger::log_info("Note: To avoid column type inconsistencies, data has been exported as separate year-specific combined files")
     },
     error = function(e) {
       logger::log_error("Error exporting data: {e$message}")

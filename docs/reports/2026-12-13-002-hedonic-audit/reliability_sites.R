@@ -1,7 +1,7 @@
 # Historical-vintage forecast and descriptive components from the balanced event panel.
 source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 readp <- function(...) as.data.table(read_parquet(input(...)))
-ea <- readp("annual_return_edm.parquet")
+ea <- readp("spills","annual_returns.parquet")
 # Only fields from each given year. Use the original NGR field before project repairs.
 freeze <- function(d){
   d <- d[!is.na(permit_reference_ea) & nzchar(permit_reference_ea) &
@@ -38,7 +38,7 @@ evaluate <- function(t){
 }
 output(many(lapply(2022:2024,evaluate)),"reliability_forecast")
 # Contractor records mix percentage and fractional units. Keep ambiguous outlier missing.
-u <- readp("unique_spill_sites.parquet")
+u <- readp("sites","unique_spill_sites.parquet")
 op <- melt(u,id.vars=c("site_id","water_company"),
            measure.vars=paste0("edm_operation_percent_",2021:2024),variable.name="yr",value.name="raw")
 op[,year:=as.integer(sub(".*_","",yr))]
@@ -46,17 +46,17 @@ op[,scale:=if(median(raw,na.rm=TRUE)>1) 100 else 1,by=.(water_company,year)]
 op[,uptime:=fifelse(raw>=0 & raw<=scale,raw/scale,NA_real_)]
 output(op[,.(scale=scale[1],outlets=.N,missing=sum(is.na(raw)),above=sum(raw>scale,na.rm=TRUE),
              low=sum(uptime<.9,na.rm=TRUE)),by=.(water_company,year)],"reliability_units")
-walk <- readp("matched_events_annual_data","site_group_crosswalk.parquet")
+walk <- readp("spills","matched_events","site_group_crosswalk.parquet")
 walk[,ok:=annual_status=="reported_zero" | (annual_status=="reported_positive" & matched_event_count>0)]
 op <- op[,.(uptime=min(uptime)),by=.(site_id,year)]
-yrs <- readp("agg_spill_stats","agg_spill_yr.parquet")
+yrs <- readp("spills","site_group_spills_yearly.parquet")
 yrs <- merge(yrs,walk[,.(site_id,year,ok,n_outlets)],by=c("site_id","year"))
 yrs <- merge(yrs,op,by=c("site_id","year"))
 yrs[,rate:=fifelse(ok,7*spill_count_yr/(365+(year==2024)),NA_real_)]
 stopifnot(nrow(yrs)==4*13990,!anyDuplicated(yrs,by=c("site_id","year")),
           !anyNA(yrs[ok==TRUE,rate]))
 saveRDS(yrs,cache("reliability_annual"))
-q <- readp("agg_spill_stats","agg_spill_qtr.parquet")
+q <- readp("spills","site_group_spills_quarterly.parquet")
 q <- merge(q,yrs[,.(site_id,year,ok,uptime,n_outlets)],by=c("site_id","year"))
 q <- merge(q,readRDS(cache("reliability_rain")),by=c("site_id","year","quarter"),all.x=TRUE)
 q[,w:=7*spill_count_qt/days]

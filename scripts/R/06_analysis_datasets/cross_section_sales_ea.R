@@ -2,28 +2,28 @@
 # Study-Period Sales Cross-Section Builder (Annual Returns)
 # ==============================================================================
 #
-# Purpose: Build the sales cross-section at the property-transaction level. For
-#          each property transaction and radius, sum spill counts and hours
-#          across all sites within that radius over the sales 2021–2024 study
-#          period.
+# Purpose: Sum the Environment Agency’s reported spill counts and hours
+#          across nearby Site Groups for each sale and radius.
+#          Use all four reporting years from 2021 through 2024, including
+#          any years after the sale.
 #
-#          Exposure comes from the EA Annual Returns, the annual spill figures
-#          published by the Environment Agency and carried on the Site Group
-#          crosswalk as spill_count_ea and spill_hrs_ea. "EA" and "Annual
-#          Returns" name the same source throughout this project. The
-#          event-based counterpart is cross_section_sales.R.
+#          The crosswalk holds annual totals in spill_count_ea and
+#          spill_hrs_ea. Missing returns or missing reported figures
+#          make exposure unknown.
+#
+#          For measures based on matched events, see cross_section_sales.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-04-05
 # Date Modified: 2026-08-17
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/sales/study_period_ea/
+#   - data/processed/analysis_datasets/cross_section/sales/study_period_ea/
 #   - output/log/cross_section_sales_ea.log
 #
 # ==============================================================================
@@ -61,14 +61,14 @@ source(
 CONFIG <- list(
   market = "sale",
   exposure_source = "annual_returns",
-  source_path = here::here("data", "processed", "house_price.parquet"),
-  lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+  source_path = here::here("data", "processed", "transactions", "sales.parquet"),
+  lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   output_path = here::here(
-    "data", "processed", "cross_section", "sales", "study_period_ea"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "study_period_ea"
   ),
   start_date = as.Date("2021-01-01"),
   end_date = as.Date("2024-12-31"),

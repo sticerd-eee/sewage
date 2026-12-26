@@ -5,8 +5,8 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script aggregates sewage spills into counts and durations based on
-#' independent classification by 6 different rainfall indicators.
+#' Count spills and sum spill hours by Site Group and period. Apply each of
+#' the six rainfall definitions separately so a spill can meet several rules.
 
 # Set Up Functions
 ############################################################
@@ -50,17 +50,17 @@ setup_logging <- function() {
 
 CONFIG <- list(
   # Input/output paths
-  dry_spills_path = here::here("data", "processed", "rainfall", "dry_spills.parquet"),
-  output_dir = here::here("data", "processed", "agg_spill_stats"),
+  dry_spills_path = here::here("data", "processed", "spills", "dry_spill_events.parquet"),
+  output_dir = here::here("data", "processed", "spills"),
   
-  # Rainfall threshold (mm) - official definition for dry conditions
+  # A dry classification requires observed rainfall below this value in mm.
   dry_threshold_mm = 0.25,
   
-  # Years to process
+  # Study years for reference. The input files determine the periods included.
   years = 2021:2023,
   base_year = 2021,
   
-  # Rainfall indicators: spatial (1cell/9cell) x temporal (d01/d0123) x NA handling (strict/na_rm)
+  # Each rainfall rule specifies a grid area, a time window, and how to handle missing values.
   rainfall_indicators = c(
     "rainfall_1cell_d01_na_rm",      # Site cell only, day 0-1, ignore NAs
     "rainfall_1cell_d01_strict",     # Site cell only, day 0-1, strict NA handling
@@ -74,8 +74,8 @@ CONFIG <- list(
 # Functions
 ############################################################
 
-#' Load spill data with rainfall metrics from parquet file
-#' @return data.table containing spill events with rainfall classifications
+#' Load candidate spills before classifying them under each dry rule
+#' @return A data.table of spill events with six rainfall measures
 load_spill_rainfall_data <- function() {
   logger::log_info("Loading spill data from: {basename(CONFIG$dry_spills_path)}")
   as.data.table(arrow::read_parquet(CONFIG$dry_spills_path))
@@ -252,9 +252,9 @@ integrate_with_main_aggregations <- function(dry_spill_results) {
   
   # Define file paths for existing aggregations
   files <- list(
-    yearly = file.path(CONFIG$output_dir, "agg_spill_yr.parquet"),
-    monthly = file.path(CONFIG$output_dir, "agg_spill_mo.parquet"),
-    quarterly = file.path(CONFIG$output_dir, "agg_spill_qtr.parquet")
+    yearly = file.path(CONFIG$output_dir, "site_group_spills_yearly.parquet"),
+    monthly = file.path(CONFIG$output_dir, "site_group_spills_monthly.parquet"),
+    quarterly = file.path(CONFIG$output_dir, "site_group_spills_quarterly.parquet")
   )
   
   # Check file availability
@@ -282,10 +282,10 @@ integrate_with_main_aggregations <- function(dry_spill_results) {
                      all.x = TRUE,  
                      all.y = FALSE)
     
-    # Calculate match statistics BEFORE removing flag
+    # A matched period can still have missing measures for individual rules.
     n_matched <- sum(!is.na(combined$.has_dry_match), na.rm = TRUE)
     
-    # Set dry spill values to 0 for unmatched records (no dry spills = 0, not NA)
+    # Fill with zeros only when the entire period has no dry match.
     dry_cols <- grep("^dry_spill_", names(combined), value = TRUE)
     combined[is.na(.has_dry_match), (dry_cols) := 0]
     
@@ -313,9 +313,9 @@ export_integrated_results <- function(integrated_results) {
   
   # Define output file names
   output_files <- list(
-    yearly = "agg_spill_dry_yr.parquet",
-    monthly = "agg_spill_dry_mo.parquet",
-    quarterly = "agg_spill_dry_qtr.parquet"
+    yearly = "site_group_spills_yearly_with_dry_spills.parquet",
+    monthly = "site_group_spills_monthly_with_dry_spills.parquet",
+    quarterly = "site_group_spills_quarterly_with_dry_spills.parquet"
   )
   
   # Export each temporal period
@@ -347,7 +347,7 @@ main <- function() {
   # Aggregate dry spills by indicator and temporal period
   dry_spill_results <- aggregate_all_indicators(classified_spills)
   
-  # Integrate with existing aggregations (adds zeros for non-dry periods)
+  # Join each set of dry measures to the corresponding spill panel.
   integrated_results <- integrate_with_main_aggregations(dry_spill_results)
   
   # Export final results

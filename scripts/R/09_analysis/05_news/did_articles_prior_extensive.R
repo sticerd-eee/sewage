@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/did_articles_prior_extensive.tex
@@ -78,11 +78,11 @@ CONFIG <- list(
   article_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
-  sales_lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
-  rental_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
+  sales_lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+  rental_path = here::here("data", "processed", "transactions", "rentals.parquet"),
   rental_lookup_path = here::here(
-    "data", "processed", "zoopla", "spill_rental_lookup.parquet"
+    "data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"
   ),
   output_path = here::here("output", "tables", "did_articles_prior_extensive.tex"),
   table_label = "tbl:did-articles-prior-extensive"

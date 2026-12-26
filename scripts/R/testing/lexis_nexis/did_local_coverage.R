@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/district_month.parquet
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #   - data/raw/shapefiles/local_authorities_uk_bgc/LAD_MAY_2025_UK_BGC_V2.shp
 #   - scripts/R/09_analysis/05_news/did_attention_cross_long_window.R
 #   - scripts/R/testing/lexis_nexis/local_coverage_utils.R
@@ -39,12 +39,12 @@ CONFIG <- list(
   # Districts first covered by July 2022 are "prior", by December 2024 "later".
   prior_cutoff = as.Date("2022-07-01"),
   later_cutoff = as.Date("2024-12-01"),
-  site_coordinates = here::here("data", "processed", "matched_events_annual_data",
-                                "site_group_crosswalk.parquet"),
-  annual_spills = here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+  site_coordinates = here::here("data", "processed", "spills",
+                                "matched_events", "site_group_crosswalk.parquet"),
+  annual_spills = here::here("data", "processed", "spills", "site_group_spills_yearly.parquet"),
   site_lookups = c(
-    sales = here::here("data", "processed", "spill_house_lookup.parquet"),
-    rentals = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    sales = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+    rentals = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
   ),
   districts = here::here("data", "raw", "shapefiles", "local_authorities_uk_bgc",
                          "LAD_MAY_2025_UK_BGC_V2.shp"),

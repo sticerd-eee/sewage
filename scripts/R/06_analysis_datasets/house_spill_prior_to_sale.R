@@ -1,26 +1,26 @@
 # ==============================================================================
-# Prior-to-Sale House-Site Exposure Builder
+# Prior Spill Exposure by Sale, Site Group, and Radius
 # ==============================================================================
 #
-# Purpose: Build and publish spill exposure before sale at house-site-radius
-#          grain through the shared prior-exposure engine. The engine derives
-#          this dataset from the unmasked measurement layer (the same pair
-#          rows house_site_spills publishes): replicate per radius, rejoin
-#          transaction metadata from the eligible-transaction ledger, and
-#          apply the finding-11 evidence verdict at publication.
+# Purpose: For each sale, measure spills since 1 January 2021.
+#          Include the transaction and Site Group pair once for every
+#          radius that contains the group.
+#
+#          Set counts and hours to NA for absent returns, missing reported
+#          figures, or reported spills without matched events.
 #
 # Author: Alina Zeltikova
 # Date: 2026-01-22
 # Date Modified: 2026-08-18
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs/
 #   - output/log/house_site_prior_to_sale.log
 #
 # ==============================================================================
@@ -72,16 +72,16 @@ CONFIG <- list(
   grain = "site",
   processed_dir = here::here("data", "processed"),
   output_path = here::here(
-    "data", "processed", "cross_section", "sales",
-    "prior_to_sale_house_site"
+    "data", "processed", "analysis_datasets", "cross_section",
+    "sales", "prior_to_sale_site_group_pairs"
   ),
   radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   chunk_size = 10000,
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   log_file = LOG_FILE
 )

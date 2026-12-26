@@ -9,7 +9,7 @@
 #      (lateral <= 250m, 0 < dist_river_m <= 1000m, strictly inland path).
 #   2. cache/coord_river_cso_dist.parquet
 #      Every unique 2014-2024/2023 coordinate with river_dist_m (inlandRiver)
-#      and cso_dist_m (from site_nearest_long_run.parquet).
+#      and cso_dist_m (from coordinate_nearest_site_group_long_run.parquet).
 #
 # Usage: Rscript build_spatial_caches.R [--force]
 # ==============================================================================
@@ -60,7 +60,7 @@ if (!FORCE && file.exists(SIGNED_CACHE)) {
   igraph::E(g_inl)$weight <- rivers$edge_len_m[inl_idx]
 
   sites <- as.data.table(read_site_group_projection(
-    here::here("data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"),
+    here::here("data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"),
     years = 2021:2024
   ))
   sites <- sites[is.finite(easting) & is.finite(northing),

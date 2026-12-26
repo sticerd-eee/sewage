@@ -18,7 +18,7 @@ execute:
 
 ## 16/09/2025 {.unnumbered}
 
-Added exploration of Zoopla rental data (Zoopla Rental Data Exploration, @sec-zoopla-exploration)
+Added the [Zoopla rental data exploration](https://sticerd-eee.github.io/sewage/zoopla_data_exploration.html#sec-zoopla-exploration).
 
 ## 02/09/2025 {.unnumbered}
 
@@ -32,7 +32,7 @@ Added MSOA-level aggregation, population-adjusted metrics, and multi-perspective
 
 ## 03/06/2025 {.unnumbered}
 
-Added section on hedonic regression analysis of house prices (Hedonic Regression Analysis, @sec-07-hedonics-regs).
+Added section on hedonic regression analysis of house prices ([archived hedonic regression results](hedonic_regs.html#sec-07-hedonics-regs)).
 
 ## 01/04/2025 {.unnumbered}
 
@@ -40,7 +40,7 @@ Added section on event study analysis of sewage spills (Event Study Analysis, @s
 
 ## 18/02/2025 {.unnumbered}
 
-Added section on initial data exploration of house prices and sewage spills (House Data Exploration @sec-05-house-exploration).
+Added the [initial exploration of house prices and sewage spills](https://sticerd-eee.github.io/sewage/house_data_exploration.html#sec-05-house-exploration).
 
 ## 17/02/2025 {.unnumbered}
 

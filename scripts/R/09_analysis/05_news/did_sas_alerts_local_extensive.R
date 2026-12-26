@@ -11,17 +11,17 @@
 #
 # Inputs:
 #   - data/processed/sas/site_group_ssrs_link.parquet
-#   - data/processed/sas/site_group_bw_status.parquet
-#   - data/processed/sas/ssrs_coverage.parquet
+#   - data/processed/sas/site_group_bathing_water_status.parquet
+#   - data/processed/sas/ssrs_location_coverage_yearly.parquet
 #   - data/processed/sas/sas_notifications.parquet
-#   - data/processed/sas/sas_notifications_codebook.parquet
+#   - data/processed/sas/sas_notifications_codebook_rule.parquet
 #   - data/processed/sas/sas_spills.parquet
-#   - data/processed/sas/ssrs_house_lookup.parquet
-#   - data/processed/sas/ssrs_rental_lookup.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/sas/sales_ssrs_location_pairs_within_5km.parquet
+#   - data/processed/sas/rentals_ssrs_location_pairs_within_5km.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_local_extensive.tex
@@ -96,8 +96,8 @@ CONFIG <- list(
   # Trailing window in quarters
   window = 4L,
   ssrs_lookup_paths = c(
-    sales = file.path(SAS_DIR, "ssrs_house_lookup.parquet"),
-    rentals = file.path(SAS_DIR, "ssrs_rental_lookup.parquet")
+    sales = file.path(SAS_DIR, "sales_ssrs_location_pairs_within_5km.parquet"),
+    rentals = file.path(SAS_DIR, "rentals_ssrs_location_pairs_within_5km.parquet")
   ),
   output_dir = here::here("output", "tables")
 )
@@ -153,7 +153,7 @@ load_inputs <- function() {
     sas = load_sas_overflow_link(SAS_DIR),
     sas_window = load_sas_overflow_link(SAS_DIR, window = CONFIG$window),
     sas_codebook = load_sas_overflow_link(
-      SAS_DIR, notifications_file = "sas_notifications_codebook.parquet"
+      SAS_DIR, notifications_file = "sas_notifications_codebook_rule.parquet"
     )
   )
 }

@@ -3,7 +3,7 @@ follow <- function(m){
  d <- load_data(m,250)
  prepare_controls(d)
  k <- if(m=="Sales")"house_id" else "rental_id"
- a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("cross_section",tolower(m),"prior_characteristics","radius=250")),dplyr::all_of(c(k,"min_coast_dist_m","any_bath_2124","bath_unknown_2124"))))))
+ a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("analysis_datasets","cross_section",tolower(m),"prior_characteristics","radius=250")),dplyr::all_of(c(k,"min_coast_dist_m","any_bath_2124","bath_unknown_2124"))))))
  setkeyv(a,NULL); setnames(a,k,"id")
  d <- a[d,on="id"]
  stopifnot(!anyDuplicated(d$id),!anyNA(d$min_coast_dist_m))

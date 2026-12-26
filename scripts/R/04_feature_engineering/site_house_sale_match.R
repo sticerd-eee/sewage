@@ -2,20 +2,20 @@
 # House-Sale to Site Group Lookup Producer
 # ==============================================================================
 #
-# Purpose: Match geocoded house sales to Site Groups within the configured
-#          radius and write the canonical single-file Parquet lookup.
+# Purpose: Pair each geocoded sale with every Site Group within 10 km.
+#          Keep unmatched sales with missing site_id and n_site_groups = 0.
 #
 # Author: Jacopo Olivieri
 # Date Modified: 2026-08-11
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/spill_house_lookup.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
 #   - output/log/site_house_sale_match.log
-#   - output/log/site_house_sale_match_dropped_spill_sites.csv
+#   - output/log/site_house_sale_match_dropped_spill_sites.csv (invalid coordinates only)
 #
 # ==============================================================================
 
@@ -44,13 +44,13 @@ LOG_FILE <- here::here("output", "log", "site_house_sale_match.log")
 check_required_packages(REQUIRED_PACKAGES)
 
 CONFIG <- list(
-  input_path = here::here("data", "processed", "house_price.parquet"),
+  input_path = here::here("data", "processed", "transactions", "sales.parquet"),
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   site_group_years = 2021:2024,
-  output_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+  output_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
   dropped_site_path = here::here(
     "output", "log", "site_house_sale_match_dropped_spill_sites.csv"
   ),

@@ -179,7 +179,7 @@ n_unmatched_2022 <- sum(event_unmatched$events[event_unmatched$year == 2022])
 
 # Section 3: derive reporting and matching status from the current crosswalk.
 status_crosswalk <- arrow::read_parquet(here::here(
-  "data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"
+  "data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"
 )) |>
   filter(year %in% 2021:2024) |>
   mutate(
@@ -928,14 +928,14 @@ fig_cost <- ggplot(cst) +
 # event is the first row in the CSV for one of the selected annual-return IDs.
 extract_ids <- c("UUP00006", "UUP00007", "UUP02182")
 extract_annual <- readxl::read_excel(
-  here::here("data", "raw", "edm_data", "2024_annual_return_edm.xlsx"),
+  here::here("data", "raw", "edm", "events_and_annual_returns", "2024_annual_return_edm.xlsx"),
   sheet = "United Utilities 2024", skip = 1, col_types = "text"
 )
 stopifnot(ncol(extract_annual) == 28L)
 extract_annual <- extract_annual[match(extract_ids, extract_annual[[1]]), ]
 stopifnot(identical(extract_annual[[1]], extract_ids))
 extract_events <- read.csv(
-  here::here("data", "raw", "edm_data", "2024_united_utilities_edm.csv"),
+  here::here("data", "raw", "edm", "events_and_annual_returns", "2024_united_utilities_edm.csv"),
   check.names = FALSE, colClasses = "character", na.strings = ""
 )
 stopifnot(ncol(extract_events) == 4L)
@@ -951,7 +951,7 @@ for (column in 3:4) {
 # This parquet is the direct three-column import of the original 2021 XLSB,
 # before field standardisation, matching or aggregation. Times are Excel serials.
 extract_events_2021 <- arrow::read_parquet(here::here(
-  "data", "processed", "edm_spill_level", "2021_united_utilities.parquet"
+  "data", "processed", "spills", "spill_events_by_company_year", "2021_united_utilities.parquet"
 )) |>
   filter(Site.Name == "113 HASSALL RD CSO") |>
   slice_head(n = 3)

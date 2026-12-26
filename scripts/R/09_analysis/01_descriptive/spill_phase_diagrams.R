@@ -9,7 +9,7 @@
 # Date: 2025-11-22
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet - Yearly spill data
+#   - data/processed/spills/site_group_spills_yearly.parquet - Yearly spill data
 #
 # Outputs:
 #   - output/figures/spill_count_persistence.pdf
@@ -335,8 +335,8 @@ cat("Loading sewage spill data...\n")
 path_spill_yr <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_yr.parquet"
+  "spills",
+  "site_group_spills_yearly.parquet"
 )
 
 spills <- import(path_spill_yr, trust = TRUE)

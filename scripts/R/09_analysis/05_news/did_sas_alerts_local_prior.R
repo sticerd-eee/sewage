@@ -11,16 +11,16 @@
 #
 # Inputs:
 #   - data/processed/sas/site_group_ssrs_link.parquet
-#   - data/processed/sas/site_group_bw_status.parquet
-#   - data/processed/sas/ssrs_coverage.parquet
+#   - data/processed/sas/site_group_bathing_water_status.parquet
+#   - data/processed/sas/ssrs_location_coverage_yearly.parquet
 #   - data/processed/sas/sas_notifications.parquet
 #   - data/processed/sas/sas_spills.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_local_prior_<RAD>m.tex
@@ -46,7 +46,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -116,9 +115,18 @@ initialise_environment <- function() {
 # Transactions within rad metres of an overflow, with local attention attached.
 build_samples <- function(rad, transactions, sas) {
   map_markets(function(m) {
-    out <- build_intensive_sample(m, rad, transactions) |>
-      attach_overflow_attention(MARKETS[[m]]$lookup_path, MARKETS[[m]]$id_col, rad, sas)
-    out$data <- finalise_sample(out$data, m)
+    base <- build_intensive_sample(m, rad, transactions)
+    out <- attach_overflow_attention(
+      base, MARKETS[[m]]$lookup_path, MARKETS[[m]]$id_col, rad, sas
+    )
+    n <- out$attrition
+    log_sample_step(m, rad, "prior", "prior notifications available", nrow(base), n$n_base)
+    log_sample_step(m, rad, "prior", "linked overflow", n$n_base, n$n_linked_overflow)
+    log_sample_step(m, rad, "prior", "known bathing-water status",
+                    n$n_linked_overflow, n$n_complete_status)
+    log_sample_step(m, rad, "prior", "full platform coverage", n$n_complete_status, n$n_covered)
+    log_sample_step(m, rad, "prior", "positive notifications", n$n_covered, n$n_positive)
+    out$data <- droplevels(out$data)
     out
   })
 }
@@ -169,7 +177,7 @@ main <- function() {
 
   cat("Loading SAS overflow link and notifications...\n")
   sas <- load_sas_overflow_link(CONFIG$sas_dir)
-  transactions <- load_transactions()
+  transactions <- load_transactions(intensive = TRUE)
 
   results <- purrr::map(CONFIG$radii, run_for_radius, transactions = transactions, sas = sas)
   estimates <- purrr::map_dfr(results, "estimates")

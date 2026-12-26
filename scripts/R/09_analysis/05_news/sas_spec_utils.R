@@ -14,7 +14,7 @@
 #
 # ==============================================================================
 
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -69,10 +69,10 @@ MARKETS <- list(
     price_col = "price",
     controls = c("property_type", "old_new", "duration"),
     end_month_id = 48L,
-    transactions_path = here::here("data", "processed", "house_price.parquet"),
-    lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+    transactions_path = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
     cross_section_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     )
   ),
   rentals = list(
@@ -80,10 +80,10 @@ MARKETS <- list(
     price_col = "listing_price",
     controls = c("property_type", "bedrooms", "bathrooms"),
     end_month_id = 36L,  # no 2024 rental data
-    transactions_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup_path = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
+    transactions_path = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup_path = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
     cross_section_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     )
   )
 )
@@ -93,9 +93,14 @@ map_markets <- function(f, ...) {
   purrr::map(purrr::set_names(names(MARKETS)), f, ...)
 }
 
-#' Load the transactions of both markets for the study period
-load_transactions <- function() {
+#' Load the transactions of both markets
+#'
+#' @param intensive Leave the study-period filter to the radius sample builder.
+load_transactions <- function(intensive = FALSE) {
   cat("Loading sales and rental transactions...\n")
+  if (intensive) {
+    return(purrr::map(MARKETS, function(spec) load_news_transactions(spec$transactions_path)))
+  }
   list(
     sales = load_sales_transactions(MARKETS$sales$transactions_path),
     rentals = load_rental_transactions(MARKETS$rentals$transactions_path)
@@ -125,15 +130,26 @@ keep_complete_transactions <- function(data, market) {
 #'
 #' Drops transactions with missing exposure, which marks unknown spill evidence
 #' at an overflow within the radius.
-build_intensive_sample <- function(market, rad, transactions) {
-  spec <- MARKETS[[market]]
-  arrow::open_dataset(spec$cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::select(dplyr::all_of(c(spec$id_col, "spill_count_weekly_avg", "n_spill_sites"))) |>
-    dplyr::collect() |>
-    dplyr::filter(.data$n_spill_sites > 0L, !is.na(.data$spill_count_weekly_avg)) |>
-    dplyr::inner_join(transactions[[market]], by = spec$id_col) |>
-    keep_complete_transactions(market)
+#'
+#' @param quarter_data Optional national notification series keyed by quarter.
+#'
+#' @return Tibble with `log_price` and the property identifier as `id`.
+build_intensive_sample <- function(market, rad, transactions, quarter_data = NULL) {
+  build_radius_sample(
+    market = market,
+    radius_m = rad,
+    window = "prior",
+    exposure_path = MARKETS[[market]]$cross_section_path,
+    transactions = transactions[[market]],
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg", "n_spill_sites"
+    ),
+    quarter_data = quarter_data,
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  ) |>
+    dplyr::rename(id = dplyr::all_of(MARKETS[[market]]$id_col))
 }
 
 #' Transactions in the near and far bands around the nearest overflow

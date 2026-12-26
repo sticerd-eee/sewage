@@ -10,14 +10,15 @@
 # Date: 2026-09-03
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/sites/site_group_characteristics.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
+#   - data/raw/google_trends/google_trends_uk.xlsx
 #
 # Outputs:
 #   - output/tables/did_{articles,trends}_prior_salience_groups.tex
@@ -31,11 +32,11 @@ if (!requireNamespace("here", quietly = TRUE)) {
        call. = FALSE)
 }
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
-REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
+REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "here", "modelsummary", "readxl", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "05_news",
                   "extensive_margin_news_utils.R"), local = TRUE)
 
@@ -67,7 +68,6 @@ MEASURES <- list(
     output_prefix = "did_trends_prior_salience_groups",
     title = "Intensive-Margin Post August 2022 by Salience Group",
     attention = "post",
-    post_qtr_id = 7L,
     attention_label = "Post",
     attention_note = paste0(
       "Post is an indicator equal to one for transactions occurring in or after 2022 Q3, ",
@@ -80,15 +80,15 @@ MEASURES <- list(
 MARKETS <- list(
   sales = list(
     id = "house_id",
-    transactions = here::here("data", "processed", "house_price.parquet"),
-    lookup = here::here("data", "processed", "spill_house_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+    transactions = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
   ),
   rentals = list(
     id = "rental_id",
-    transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    transactions = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
   )
 )
 
@@ -100,7 +100,12 @@ MARKETS <- list(
 load_attention <- function(measure) {
   if (measure$attention == "post") {
     # Post starts in 2022 Q3, the quarter of the August 2022 Google Trends peak.
-    return(tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= measure$post_qtr_id)))
+    post_qtr_id <- measure$post_qtr_id %||% load_radius_post_boundary()$peak_qtr_id
+    quarters <- (radius_month_bounds("sales") - 1L) %/% 3L + 1L
+    return(tibble::tibble(
+      qtr_id = seq.int(quarters[[1]], quarters[[2]]),
+      post = as.integer(qtr_id >= post_qtr_id)
+    ))
   }
   load_quarterly_articles_data(
     measure$articles_path, origin = as.Date("1989-03-01")
@@ -108,53 +113,34 @@ load_attention <- function(measure) {
     dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
-prepare_salience_intensive <- function(transactions, exposure, attention_data, market, measure) {
-  id_col <- if (market == "sales") "house_id" else "rental_id"
-  price_col <- if (market == "sales") "price" else "listing_price"
-  # Rentals end in December 2023 because no 2024 rental data are available.
-  end_month <- if (market == "sales") 48L else 36L
-  controls <- if (market == "sales") c("property_type", "old_new", "duration") else
-    c("property_type", "bedrooms", "bathrooms")
-  factors <- if (market == "sales") controls else "property_type"
-  transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa", "latitude", "longitude", controls
-    ))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
-  exposure |>
-    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg"))) |>
-    dplyr::collect() |>
-    dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
-    dplyr::mutate(log_price = log(.data[[price_col]])) |>
-    dplyr::filter(
-      .data$month_id >= 1L, .data$month_id <= .env$end_month,
-      # Exposure is NA when any nearby Site Group has unknown spill evidence.
-      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[measure$attention]]),
-      is.finite(.data$log_price),
-      dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
-                    ~ !is.na(.x))
-    ) |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
-    )
+prepare_salience_intensive <- function(transactions, exposure_path, attention_data, market, measure) {
+  build_radius_sample(
+    market = market,
+    radius_m = CONFIG$radius,
+    window = "prior",
+    exposure_path = exposure_path,
+    transactions = transactions,
+    exposure_columns = c(count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"),
+    quarter_data = attention_data,
+    quarter_required = measure$attention,
+    spatial_policy = "any_overflow",
+    calendar = "quarter"
+  )
 }
 
 prepare_analysis_data <- function(market, measure, attention_data, characteristics) {
   spec <- MARKETS[[market]]
+  columns <- radius_transaction_columns(market, "region")
   data <- prepare_salience_intensive(
-    arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure),
-    attention_data, market, measure
+    arrow::read_parquet(spec$transactions, col_select = dplyr::all_of(columns)),
+    spec$exposure, attention_data, market, measure
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
   data |>
     dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
-                     relationship = "many-to-one") |>
+                     relationship = "one-to-one") |>
     classify_salience_groups(CONFIG$coast_rule_m)
 }
 
@@ -180,8 +166,10 @@ estimate_groups <- function(data, market, measure) {
     # Greater London is excluded because the coast distance follows the tidal
     # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
-    cat(sprintf("  %s / %s: %s observations before estimator removals\n",
-                market, group, format(nrow(sample), big.mark = ",")))
+    n_group <- sum(masks[[group]])
+    log_sample_step(market, CONFIG$radius, "prior", paste(group, "group"), nrow(data), n_group)
+    log_sample_step(market, CONFIG$radius, "prior", paste(group, "outside London"),
+                    n_group, nrow(sample))
     fit_salience_intensive(sample, market, measure)
   })
   names(models) <- CONFIG$groups
@@ -249,9 +237,12 @@ saved_config <- function(measure) {
 
 run_measure <- function(measure) {
   cat("\n", measure$title, "\n", sep = "")
+  if (measure$attention == "post") {
+    measure$post_qtr_id <- load_radius_post_boundary()$peak_qtr_id
+  }
   attention_data <- load_attention(measure)
   characteristics <- arrow::read_parquet(here::here(
-    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+    "data", "processed", "sites", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
     data <- prepare_analysis_data(market, measure, attention_data, characteristics)

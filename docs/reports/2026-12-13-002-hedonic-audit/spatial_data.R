@@ -1,9 +1,9 @@
 source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 geo <- readRDS(cache("spatial_geo"))
-cw <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+cw <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
 loc <- cw[year%in%2021:2024 & !is.na(ngr) & is.finite(easting)&is.finite(northing)][order(-year)]
 loc <- unique(loc,by="site_id")[,.(site_id,e=easting,n=northing,water_company)]
-uptime <- as.data.table(read_parquet(input("unique_spill_sites.parquet")))
+uptime <- as.data.table(read_parquet(input("sites","unique_spill_sites.parquet")))
 u <- melt(uptime,id.vars=c("site_id","water_company"),measure.vars=paste0("edm_operation_percent_",2021:2024))
 u[,year:=as.integer(sub(".*_","",variable))]
 u[,scale_by:=if(median(value,na.rm=TRUE)>1) 100 else 1,by=.(water_company,year)]
@@ -21,7 +21,7 @@ make <- function(m) {
   d[geo,on=.(easting,northing),`:=`(river=i.river,coast=i.coast,river_june=i.river_june)]
   idname <- if(m=="Sales") "house_id" else "rental_id"
   f <- if(m=="Sales")"house_site_spills" else "rental_site_spills"
-  a <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("cross_section",tolower(m),f)), distance_m<=300))))
+  a <- as.data.table(as.data.frame(dplyr::collect(dplyr::filter(open_dataset(input("analysis_datasets",f)), distance_m<=300))))
   # Fragments can arrive in non-key order despite inherited sorted metadata.
   setkeyv(a,NULL)
   setkeyv(d,NULL)

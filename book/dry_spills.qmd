@@ -38,7 +38,7 @@ required_packages <- c(
   "DescTools",
   "gridExtra",
   "modelsummary",
-  "tmap",
+  "logger",
   "leaflet",
   "htmltools",
   "viridis",
@@ -47,14 +47,14 @@ required_packages <- c(
   "plotly",
   "ggExtra"
 )
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 
 
 # Initialize logging
@@ -112,33 +112,33 @@ dat_yr <- import(
   here::here(
     "data",
     "processed",
-    "agg_spill_stats",
-    "agg_spill_dry_yr.parquet"
+    "spills",
+    "site_group_spills_yearly_with_dry_spills.parquet"
   ),
 )
 dat_mo <- import(
   here::here(
     "data",
     "processed",
-    "agg_spill_stats",
-    "agg_spill_dry_mo.parquet"
+    "spills",
+    "site_group_spills_monthly_with_dry_spills.parquet"
   ),
 )
 
 # Rainfall data
 rainfall_yr <- import(
-  here::here("data", "processed", "rainfall", "rainfall_agg_yr.parquet"),
+  here::here("data", "processed", "rainfall", "site_group_rainfall_yearly.parquet"),
 )
 rainfall_mo <- import(
-  here::here("data", "processed", "rainfall", "rainfall_agg_mo.parquet"),
+  here::here("data", "processed", "rainfall", "site_group_rainfall_monthly.parquet"),
 )
 
 # Site Group locations for group-keyed spill aggregates
 source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   years = 2021:2024
 )
@@ -424,8 +424,8 @@ At the daily site level, `spill_count` is binary (0/1), so the rainfall regressi
 daily_path <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_daily.parquet"
+  "spills",
+  "site_group_spills_daily_with_rainfall.parquet"
 )
 
 dat_daily <- arrow::read_parquet(
@@ -977,7 +977,7 @@ We prefer including sites with missing rainfall data (orange), as these are conc
 
 ```{r spill-sites-map}
 #| eval: false
-
+library(tmap)
 # Aggregate dry spill data by site across all years
 spill_sites_dry <- dat_yr %>%
   dplyr::group_by(site_id, water_company) %>%
@@ -1176,7 +1176,7 @@ tmap_save(
 
 ```{r plot-dry-spill-stats}
 #| eval: false
-
+library(tmap)
 # Join yearly dry spill aggregates with site metadata
 # Why: ensure coordinates and company/site attributes are available for spatial aggregation
 dat_yr_clean <- left_join(

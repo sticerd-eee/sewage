@@ -6,11 +6,11 @@ area <- function(t,stamp) {
   t*j-c(0,cumsum(stamp))[1+j]
 }
 origin <- as.POSIXct("2021-01-01",tz="UTC")
-e <- as.data.table(read_parquet(input("matched_events_annual_data","matched_events_annual_data.parquet"),
+e <- as.data.table(read_parquet(input("spills","matched_events","spill_events_matched.parquet"),
         col_select=c("site_id","start_time","end_time","year")))
 e <- e[year>=2021,.(site_id,start=pmax(0,as.numeric(start_time)-as.numeric(origin)),end=as.numeric(end_time)-as.numeric(origin))]
 e <- e[is.finite(start)&is.finite(end)&end>start][order(site_id,start)]
-cross <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+cross <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
 setorder(cross,site_id,year)
 cross[,bad:=cummax(as.integer(annual_status%in%c("absent","reported_na") |
                     (annual_status=="reported_positive" & matched_event_count==0L)))==1L,by=site_id]

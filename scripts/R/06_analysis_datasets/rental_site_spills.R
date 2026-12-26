@@ -1,29 +1,29 @@
 # ==============================================================================
-# Rentals Measurement-Table Builder (rental_site_spills)
+# Rental Spill Measures by Transaction and Site Group
 # ==============================================================================
 #
-# Purpose: Publish the unmasked measurement layer for the rental market: one
-#          row per eligible transaction by nearby Site Group within the maximum
-#          radius threshold, carrying the window-clipped spill measures and the
-#          four atomic evidence flags.
+# Purpose: Measure spills before the estimated rental date (rented_est)
+#          for each Site Group within the largest radius. Store one row
+#          per pair with its distance, spill counts, hours, and four flags
+#          describing the available evidence.
 #
-#          This is the intermediate the prior-exposure engine already computed
-#          and immediately masked. Materializing it lets the four published
-#          prior datasets be derived from one measurement pass rather than each
-#          recomputing it. No verdict is stored: each derivation ORs its own
-#          subset of the flags.
+#          A measured zero can reflect either no spills or missing records.
+#          Keep the flags alongside the unmasked counts and hours so the
+#          two cases can be distinguished. The radius and pair builders
+#          compute the same measures in memory for each chunk and use
+#          the flags to decide when to report missing exposure.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-18
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/rentals/rental_site_spills/
+#   - data/processed/analysis_datasets/rental_site_spills/
 #   - output/log/rental_site_spills.log
 #
 # ==============================================================================
@@ -75,15 +75,15 @@ CONFIG <- list(
   grain = "measurement",
   processed_dir = here::here("data", "processed"),
   output_path = here::here(
-    "data", "processed", "cross_section", "rentals", "rental_site_spills"
+    "data", "processed", "analysis_datasets", "rental_site_spills"
   ),
   radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   chunk_size = 10000,
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   log_file = LOG_FILE
 )

@@ -13,14 +13,14 @@
 # Date: 2025-12-26
 #
 # Inputs:
-#   - data/processed/repeated_transactions/repeated_sales.parquet
-#   - data/processed/repeated_transactions/repeated_rentals.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/agg_spill_stats/agg_spill_qtr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_mapping.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_mapping.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/site_group_spills_quarterly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
 #   - output/tables/repeat_sales.tex
@@ -40,18 +40,18 @@ DEPRECIATION_RATE <- 0.01  # 1% annual depreciation rate (UK literature)
 MARKETS <- list(
   sales = list(
     name = "sale",
-    repeat_file = "repeated_sales.parquet",
-    transactions_path = "house_price.parquet",
-    lookup_path = "spill_house_lookup.parquet",
+    repeat_file = "sales_repeat_mapping.parquet",
+    transactions_path = "transactions/sales.parquet",
+    lookup_path = "proximity/sales_site_group_pairs_within_10km.parquet",
     id_col = "house_id",
     price_col = "price",
     date_col = "date_of_transfer"
   ),
   rentals = list(
     name = "rental",
-    repeat_file = "repeated_rentals.parquet",
-    transactions_path = "zoopla/zoopla_rentals.parquet",
-    lookup_path = "zoopla/spill_rental_lookup.parquet",
+    repeat_file = "rentals_repeat_mapping.parquet",
+    transactions_path = "transactions/rentals.parquet",
+    lookup_path = "proximity/rentals_site_group_pairs_within_10km.parquet",
     id_col = "rental_id",
     price_col = "listing_price",
     date_col = "rented_est"
@@ -111,7 +111,7 @@ load_repeat_transactions <- function(market) {
   cat(sprintf("\nLoading repeat %s data...\n", market$name))
 
   repeat_ids <- rio::import(
-    here::here("data", "processed", "repeated_transactions", market$repeat_file),
+    here::here("data", "processed", "analysis_datasets", "repeat_transactions", market$repeat_file),
     trust = TRUE,
     col_select = c(market$id_col, "repeat_id")
   ) |>
@@ -170,8 +170,8 @@ cat("Computing 4-quarter rolling spill exposure...\n")
 
 gap_site_ids <- load_reporting_gap_site_groups(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   )
 )
 
@@ -181,7 +181,7 @@ cat(sprintf(
 ))
 
 agg_spill <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_qtr.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_quarterly.parquet"),
   trust = TRUE,
   col_select = c(
     "site_id", "qtr_id", "annual_status", "spill_count_qt", "spill_hrs_qt"

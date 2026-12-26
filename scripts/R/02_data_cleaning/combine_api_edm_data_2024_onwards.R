@@ -2,20 +2,20 @@
 # EDM API Parquet Combiner
 # ==============================================================================
 #
-# Purpose: Read the per-company 2024+ EDM API Parquet files, combine and clean
-#          them, and write the consolidated dataset used by downstream analysis
-#          steps.
+# Purpose: Combine distinct API records with both timestamps and an end
+#          on or after 1 January 2024 UTC. Clip earlier starts to that
+#          boundary before assigning the event year.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-04-06
 # Date Modified: 2026-03-10
 #
 # Inputs:
-#   - data/processed/edm_api_data/{company_id}.parquet
+#   - data/processed/spills/spill_events_api_by_company/{company_id}.parquet
 #   - scripts/config/api_config.R
 #
 # Outputs:
-#   - data/processed/edm_api_data/combined_api_data.parquet
+#   - data/processed/spills/spill_events_api.parquet
 #   - output/log/06_combine_api_edm_data_2024_onwards.log
 #
 # ==============================================================================
@@ -55,7 +55,6 @@ CONFIG <- list(
   input_dir = EDM_API_CONTRACT$processed_directory,
   output_file = EDM_API_CONTRACT$combined_file,
   input_file_pattern = "\\.parquet$",
-  exclude_pattern = "combined_api_data\\.parquet$",
   company_name_mapping = EDM_API_CONTRACT$company_id_to_name
 )
 REQUIRED_INPUT_COLUMNS <- c(
@@ -86,13 +85,11 @@ EXPECTED_OUTPUT_COLUMNS <- c(
 #'
 #' @param input_dir Directory containing per-company Parquet files
 #' @param file_pattern Regex pattern to identify input Parquet files
-#' @param exclude_pattern Regex pattern for files to exclude
 #' @param contract EDM API contract list from `get_edm_api_contract()`
 #' @return List with valid Parquet files and contract status metadata
 resolve_input_parquet_files <- function(
     input_dir,
     file_pattern,
-    exclude_pattern,
     contract = EDM_API_CONTRACT) {
   if (!fs::dir_exists(input_dir)) {
     return(list(
@@ -107,7 +104,6 @@ resolve_input_parquet_files <- function(
     type = "file",
     recurse = FALSE
   )
-  parquet_files <- parquet_files[!grepl(exclude_pattern, basename(parquet_files))]
 
   actual_company_ids <- sub("\\.parquet$", "", basename(parquet_files))
   status <- compare_edm_api_company_ids(actual_company_ids, contract)
@@ -182,13 +178,11 @@ read_required_parquet_file <- function(
 #'
 #' @param input_dir Directory containing the Parquet files
 #' @param file_pattern Regex pattern to identify input Parquet files
-#' @param exclude_pattern Regex pattern for files to exclude
 #' @param contract EDM API contract list from `get_edm_api_contract()`
 #' @return A single tibble containing data from all input files, or NULL on error
 read_and_combine_parquet_files <- function(
     input_dir,
     file_pattern,
-    exclude_pattern,
     contract = EDM_API_CONTRACT) {
   logger::log_info("--- Reading and combining Parquet files from: {input_dir} ---")
 
@@ -200,7 +194,6 @@ read_and_combine_parquet_files <- function(
   resolved_files <- resolve_input_parquet_files(
     input_dir = input_dir,
     file_pattern = file_pattern,
-    exclude_pattern = exclude_pattern,
     contract = contract
   )
   log_parquet_contract(resolved_files$status, input_dir)
@@ -208,7 +201,7 @@ read_and_combine_parquet_files <- function(
   parquet_files <- resolved_files$parquet_files
   if (length(parquet_files) == 0) {
     logger::log_warn(
-      "No in-scope Parquet files found matching pattern '{file_pattern}' (excluding '{exclude_pattern}') in {input_dir}."
+      "No in-scope Parquet files found matching pattern '{file_pattern}' in {input_dir}."
     )
     return(dplyr::tibble())
   }
@@ -240,7 +233,7 @@ read_and_combine_parquet_files <- function(
   )
 }
 
-#' Parse EDM API event timestamps and log any dropped values.
+#' Convert Unix milliseconds to UTC and log missing or unparseable timestamps.
 #'
 #' @param values Raw timestamp values from the EDM API parquet files
 #' @param column_name Column name for logging
@@ -309,7 +302,7 @@ validate_publishable_combined_data <- function(
   TRUE
 }
 
-#' Clean and standardise the combined EDM API data.
+#' Keep complete timestamp pairs and clip starts to the API reporting window.
 #'
 #' @param combined_data Tibble containing the raw combined data
 #' @return Cleaned tibble with standardised data
@@ -440,8 +433,7 @@ main <- function() {
 
       combined_data <- read_and_combine_parquet_files(
         CONFIG$input_dir,
-        CONFIG$input_file_pattern,
-        CONFIG$exclude_pattern
+        CONFIG$input_file_pattern
       )
 
       if (is.null(combined_data)) {

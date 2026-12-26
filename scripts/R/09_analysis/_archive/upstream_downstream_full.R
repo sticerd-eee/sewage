@@ -14,11 +14,11 @@
 # Date: 2026-01-16
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet - Yearly spill data
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/general_panel/sales/ - General panel (Arrow dataset)
-#   - data/processed/general_panel/rentals/ - General panel (Arrow dataset)
+#   - data/processed/spills/site_group_spills_yearly.parquet - Yearly spill data
+#   - data/processed/transactions/sales.parquet - House sales transactions
+#   - data/processed/transactions/rentals.parquet - Rental transactions
+#   - data/processed/analysis_datasets/panels/sales_proximity_quarterly/ - General panel (Arrow dataset)
+#   - data/processed/analysis_datasets/panels/rentals_proximity_quarterly/ - General panel (Arrow dataset)
 #   - data/processed/UpstreamDownstream/spill_house_signed_with_lateral.csv - Sales upstream and downstream from spillsite
 #
 # Outputs:
@@ -80,8 +80,8 @@ if (!dir.exists(output_dir)) {
 path_spill_yr <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_yr.parquet"
+  "spills",
+  "site_group_spills_yearly.parquet"
 )
 
 spills <- import(path_spill_yr, trust = TRUE)
@@ -108,14 +108,15 @@ upstream_downstream <- upstream_downstream |>
 cat("Loading sales data...\n")
 
 # House Prices
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 
 # Panel Data - General
 path_general_panel_sales <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "sales"
+  "analysis_datasets",
+  "panels",
+  "sales_proximity_quarterly"
 )
 
 gen_panel_sales <- arrow::open_dataset(path_general_panel_sales) |>
@@ -206,14 +207,15 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 cat("Loading rental data...\n")
 
 # Rental Prices
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 
 # Panel Data - General
 path_general_panel_rental <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "rentals"
+  "analysis_datasets",
+  "panels",
+  "rentals_proximity_quarterly"
 )
 
 gen_panel_rental <- arrow::open_dataset(path_general_panel_rental) |>

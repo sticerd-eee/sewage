@@ -6,7 +6,7 @@
 # rebuild plan. Run with plain Rscript, for example:
 #
 #   Rscript scripts/R/testing/diagnose_annual_return_lookup_ambiguity.R \
-#     --lookup data/processed/annual_return_lookup.parquet \
+#     --lookup data/processed/sites/annual_return_lookup.parquet \
 #     --label regenerated \
 #     --check-origin
 #
@@ -48,9 +48,9 @@ suppressPackageStartupMessages({
 
 CONFIG <- list(
   years = 2021:2024,
-  annual_path = here::here("data", "processed", "annual_return_edm.parquet"),
-  events_path = here::here("data", "processed", "combined_edm_data.parquet"),
-  lookup_path = here::here("data", "processed", "annual_return_lookup.parquet"),
+  annual_path = here::here("data", "processed", "spills", "annual_returns.parquet"),
+  events_path = here::here("data", "processed", "spills", "spill_events.parquet"),
+  lookup_path = here::here("data", "processed", "sites", "annual_return_lookup.parquet"),
   output_dir = here::here(
     "scripts", "R", "testing", "output",
     "annual_return_lookup_ambiguity_diagnostic"

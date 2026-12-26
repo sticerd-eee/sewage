@@ -21,7 +21,7 @@ initialise_environment()
 ## Load Data
 
 ```{r}
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 sales_og <- import(path_sales)
 ```
 
@@ -112,7 +112,7 @@ repeat_sales_exact <- as_tibble(repeat_sales_exact)
 # after joining to this notebook's 2021-2024 study-window data.
 all_sales_output <- import(
   here::here(
-    "data", "processed", "repeated_transactions", "repeated_sales.parquet"
+    "data", "processed", "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet"
   ),
   trust = TRUE
 ) %>%
@@ -132,7 +132,7 @@ gc(full = TRUE)
 # Load data
 ## House - site lookup
 spill_lookup <- open_dataset(
-  here("data", "processed", "spill_house_lookup.parquet")
+  here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet")
 ) |>
   group_by(house_id) |>
   summarise(distance_m = min(distance_m, na.rm = TRUE)) |>
@@ -141,7 +141,7 @@ spill_lookup <- open_dataset(
 
 ## Repeated sales
 sales_dt <- import(
-  here("data", "processed", "repeated_transactions", "repeated_sales.parquet"),
+  here("data", "processed", "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet"),
   trust = TRUE
 ) |>
   as.data.table()

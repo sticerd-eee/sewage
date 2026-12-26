@@ -10,13 +10,13 @@
 # Date Modified: 2026-08-10
 #
 # Inputs:
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/agg_spill_stats/agg_spill_mo.parquet
-#   - data/processed/agg_spill_stats/agg_spill_qtr.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/site_group_spills_monthly.parquet
+#   - data/processed/spills/site_group_spills_quarterly.parquet
 #   - output/log/aggregate_spill_stats.log
 #
 # ==============================================================================
@@ -79,12 +79,12 @@ initialise_logging <- function() {
 
 CONFIG <- list(
   merged_data_path = here::here(
-    "data", "processed", "matched_events_annual_data", 
-    "matched_events_annual_data.parquet"),
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"),
-  output_dir = here::here("data", "processed", "agg_spill_stats"),
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"),
+  output_dir = here::here("data", "processed", "spills"),
   years = 2021:2024,
   base_year = 2021
 )
@@ -325,7 +325,7 @@ complete_data_observations <- function(data, metadata) {
     filter(!is.na(.data$site_id), !is.na(.data$water_company)) %>%
     distinct()
   
-  # Yearly 
+  # Annual hours fall back to EA totals. Fill missing counts only for reported zeros.
   logger::log_info("Completing yearly data observations")
   yearly_grid <- tidyr::crossing(all_sites, year = CONFIG$years)
   
@@ -355,7 +355,7 @@ complete_data_observations <- function(data, metadata) {
       spill_count_ea_crosswalk, spill_hrs_ea_crosswalk
     )
   
-  # Monthly 
+  # Fill empty months only in reported-zero years or positive years with matched events.
   logger::log_info("Completing monthly data observations")
   monthly_grid <- tidyr::crossing(
     all_sites, year = CONFIG$years, month = 1:12) %>%
@@ -398,7 +398,7 @@ complete_data_observations <- function(data, metadata) {
     )
   
   
-  # Quarterly 
+  # Apply the same coverage rule to empty quarters.
   logger::log_info("Completing quarterly data observations")
   quarterly_grid <- tidyr::crossing(
     all_sites, year = CONFIG$years, quarter = 1:4) %>%
@@ -490,9 +490,9 @@ export_results <- function(final_results) {
     logger::log_info("Created output directory: {output_dir}")
   }
   
-  yr_path <- file.path(output_dir, "agg_spill_yr.parquet")
-  mo_path <- file.path(output_dir, "agg_spill_mo.parquet")
-  qt_path  <- file.path(output_dir, "agg_spill_qtr.parquet")
+  yr_path <- file.path(output_dir, "site_group_spills_yearly.parquet")
+  mo_path <- file.path(output_dir, "site_group_spills_monthly.parquet")
+  qt_path  <- file.path(output_dir, "site_group_spills_quarterly.parquet")
   
   # Yearly data
   logger::log_info("Saving yearly data to {yr_path}")

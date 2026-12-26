@@ -2,21 +2,21 @@
 # Repeat Rentals Mapping
 # ==============================================================================
 #
-# Purpose: Link rental records at the same address to identify repeat rentals
-#          between 2014–2023.
+# Purpose: Group rental listings at the same address over 2014–2023.
+#          Identify repeats and separate same-day conflicts for review.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-14
 # Date Modified: 2026-08-15
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals_long_run.parquet (2014–2023)
+#   - data/processed/transactions/rentals_long_run.parquet (2014–2023)
 #
 # Outputs:
-#   - data/processed/repeated_transactions/repeated_rentals.parquet
-#   - data/processed/repeated_transactions/repeated_rentals_large_groups.parquet
-#   - data/processed/repeated_transactions/repeated_rentals_price_ratios.parquet
-#   - data/processed/repeated_transactions/repeated_rentals_same_day.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_mapping.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_large_groups.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_price_ratios.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_same_day.parquet
 #   - output/log/repeat_rentals.log
 #
 # Notes:
@@ -24,9 +24,9 @@
 #   - Window-restricted consumers must regroup after filtering.
 #   - Rentals sharing an address and a date are data errors: every conflicting
 #     row is excluded from the mapping and routed to the same-day review.
-#   - Outputs are staged as `*_candidate.parquet` and promoted onto the paths
-#     above only once the run's checks pass; a failed run leaves the previous
-#     generation in place. Publication replaces it without keeping a backup.
+#   - Checks run before publication. The mapping and three review files then
+#     replace their predecessors one by one without backups. A failure during
+#     publication can leave files from different runs.
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -66,7 +66,7 @@ source(
 )
 
 repeat_rentals_config <- function(output_dir = here::here(
-  "data", "processed", "repeated_transactions"
+  "data", "processed", "analysis_datasets", "repeat_transactions"
 )) {
   list(
     id_col = "rental_id",
@@ -80,21 +80,21 @@ repeat_rentals_config <- function(output_dir = here::here(
     property_type_col = "property_type",
     duplicate_check_cols = RENTAL_IDENTITY_FIELDS,
     input_path = here::here(
-      "data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"
+      "data", "processed", "transactions", "rentals_long_run.parquet"
     ),
     log_file = LOG_FILE,
-    output_path = file.path(output_dir, "repeated_rentals_candidate.parquet"),
-    previous_manifest_path = file.path(output_dir, "repeated_rentals.parquet"),
-    large_group_review_path = file.path(output_dir, "repeated_rentals_large_groups_candidate.parquet"),
-    price_ratio_review_path = file.path(output_dir, "repeated_rentals_price_ratios_candidate.parquet"),
-    same_day_review_path = file.path(output_dir, "repeated_rentals_same_day_candidate.parquet"),
+    output_path = file.path(output_dir, "rentals_repeat_mapping_candidate.parquet"),
+    previous_manifest_path = file.path(output_dir, "rentals_repeat_mapping.parquet"),
+    large_group_review_path = file.path(output_dir, "rentals_repeat_large_groups_candidate.parquet"),
+    price_ratio_review_path = file.path(output_dir, "rentals_repeat_price_ratios_candidate.parquet"),
+    same_day_review_path = file.path(output_dir, "rentals_repeat_same_day_candidate.parquet"),
     market = "rentals",
     publish = TRUE,
     year_min = 2014L,
     year_max = 2023L,
-    # Observed 2026-08-15 baselines: coverage 1.00000000, repeat share 0.74848970.
-    # Unchanged from 2026-08-14: this market contains no same-day conflicts, so
-    # the same-day exclusion removes nothing and its review file is empty.
+    # Coverage measures the share of listings with a complete address key.
+    # Repeat share measures how often a mapped listing belongs to an address
+    # with more than one transaction in the full rental history.
     key_coverage_floor = 0.99,
     repeat_share_floor = 0.70,
     large_group_size = 12L,

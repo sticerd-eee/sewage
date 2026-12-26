@@ -57,7 +57,7 @@ BASELINE_MANIFEST <- "baseline_manifest.json"
 EVIDENCE_TOLERANCE <- 1e-8
 
 PROCESSED_DIR <- here::here("data", "processed")
-REPEAT_DIR <- file.path(PROCESSED_DIR, "repeated_transactions")
+REPEAT_DIR <- file.path(PROCESSED_DIR, "analysis_datasets", "repeat_transactions")
 BUNDLE_PATH <- here::here(
   "output", "regs", "long_run_public_attention",
   "long_run_public_attention_bundle.rds"
@@ -70,20 +70,20 @@ SALES_ARTIFACTS <- tibble::tibble(
     "history", "study", "mapping", "large_groups", "price_ratios", "same_day"
   ),
   canonical = c(
-    file.path(PROCESSED_DIR, "house_price_long_run.parquet"),
-    file.path(PROCESSED_DIR, "house_price.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_large_groups.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_price_ratios.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_same_day.parquet")
+    file.path(PROCESSED_DIR, "transactions", "sales_long_run.parquet"),
+    file.path(PROCESSED_DIR, "transactions", "sales.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_mapping.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_large_groups.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_price_ratios.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_same_day.parquet")
   ),
   candidate = c(
-    file.path(PROCESSED_DIR, "house_price_long_run_candidate.parquet"),
-    file.path(PROCESSED_DIR, "house_price_candidate.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_candidate.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_large_groups_candidate.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_price_ratios_candidate.parquet"),
-    file.path(REPEAT_DIR, "repeated_sales_same_day_candidate.parquet")
+    file.path(PROCESSED_DIR, "transactions", "sales_long_run_candidate.parquet"),
+    file.path(PROCESSED_DIR, "transactions", "sales_candidate.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_mapping_candidate.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_large_groups_candidate.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_price_ratios_candidate.parquet"),
+    file.path(REPEAT_DIR, "sales_repeat_same_day_candidate.parquet")
   )
 )
 
@@ -115,9 +115,9 @@ read_baseline_manifest <- function(dir = BASELINE_DIR) {
   read_json(path)
 }
 
-baseline_artifact_path <- function(artifact, dir = BASELINE_DIR) {
-  row <- SALES_ARTIFACTS[SALES_ARTIFACTS$artifact == artifact, ]
-  file.path(dir, basename(row$canonical))
+baseline_artifact_path <- function(artifact, dir = BASELINE_DIR, baseline = read_baseline_manifest(dir)) {
+  recorded <- baseline$artifacts[[artifact]]
+  file.path(dir, basename(recorded$baseline_path))
 }
 
 # Load the cleaner's manifest and cleaning functions without running its main().
@@ -392,8 +392,8 @@ cmd_overlap <- function(dir = BASELINE_DIR) {
   for (p in c(candidate_history, candidate_study)) {
     if (!file.exists(p)) fail("Cleaning candidate missing: %s", p)
   }
-  baseline_history <- baseline_artifact_path("history", dir)
-  baseline_study <- baseline_artifact_path("study", dir)
+  baseline_history <- baseline_artifact_path("history", dir, baseline)
+  baseline_study <- baseline_artifact_path("study", dir, baseline)
   if (!identical(file_hash(baseline_history), baseline$artifacts$history$content_hash)) {
     fail("Baseline history copy no longer matches its frozen hash.")
   }
@@ -485,7 +485,7 @@ cmd_mapping <- function(dir = BASELINE_DIR) {
   if (!identical(file_hash(candidate_history), overlap$candidate_history_hash)) {
     fail("The history candidate changed since the overlap check; rerun `overlap`.")
   }
-  old <- read_sorted(baseline_artifact_path("mapping", dir), c("house_id", "repeat_id", "repeat_count"))
+  old <- read_sorted(baseline_artifact_path("mapping", dir, baseline), c("house_id", "repeat_id", "repeat_count"))
   new <- read_sorted(cand[["mapping"]], c("house_id", "repeat_id", "repeat_count"))
   idx <- match(old$house_id, new$house_id)
   if (anyNA(idx)) {
@@ -500,7 +500,7 @@ cmd_mapping <- function(dir = BASELINE_DIR) {
     fail("%d baseline transactions have a smaller full-history repeat_count in the candidate.", sum(count_delta < 0L))
   }
   # Same-day conflicts within the overlap are date-local and must be unchanged.
-  old_same_day <- read_sorted(baseline_artifact_path("same_day", dir), "house_id")$house_id
+  old_same_day <- read_sorted(baseline_artifact_path("same_day", dir, baseline), "house_id")$house_id
   new_same_day <- read_sorted(cand[["same_day"]], "house_id")$house_id
   overlap_ids <- arrow::open_dataset(candidate_history) |>
     dplyr::filter(date_of_transfer >= as.POSIXct("2014-01-01", tz = "UTC")) |>
@@ -561,7 +561,7 @@ cmd_promote <- function(dir = BASELINE_DIR) {
     if (!identical(file_hash(canon[[a]]), baseline$artifacts[[a]]$content_hash)) {
       fail("Canonical %s no longer matches the frozen baseline; refusing to promote over an unknown generation.", a)
     }
-    if (!file.exists(baseline_artifact_path(a, dir))) fail("Baseline copy missing for %s.", a)
+    if (!file.exists(baseline_artifact_path(a, dir, baseline))) fail("Baseline copy missing for %s.", a)
   }
   # Six renames back to back: every check above ran first, and the baseline
   # copies make the previous generation recoverable with `rollback`.
@@ -580,11 +580,11 @@ cmd_rollback <- function(dir = BASELINE_DIR) {
   baseline <- read_baseline_manifest(dir)
   canon <- stats::setNames(SALES_ARTIFACTS$canonical, SALES_ARTIFACTS$artifact)
   for (a in names(canon)) {
-    src <- baseline_artifact_path(a, dir)
+    src <- baseline_artifact_path(a, dir, baseline)
     if (!identical(file_hash(src), baseline$artifacts[[a]]$content_hash)) fail("Baseline copy of %s is corrupt.", a)
   }
   for (a in names(canon)) {
-    src <- baseline_artifact_path(a, dir)
+    src <- baseline_artifact_path(a, dir, baseline)
     if (!file.copy(src, canon[[a]], overwrite = TRUE, copy.date = TRUE)) fail("Failed to restore %s.", a)
     say("restored %s", basename(canon[[a]]))
   }

@@ -278,7 +278,7 @@ load_nearest_lookup <- function(path, id_col) {
 
 load_site_intensity_quartiles <- function() {
   arrow::open_dataset(
-    here::here("data", "processed", "agg_spill_stats", "agg_spill_daily.parquet")
+    here::here("data", "processed", "spills", "site_group_spills_daily_with_rainfall.parquet")
   ) |>
     dplyr::filter(
       .data$date >= START_DATE,
@@ -314,7 +314,7 @@ load_site_intensity_quartiles <- function() {
 
 load_sales_transactions <- function() {
   sales <- rio::import(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     trust = TRUE
   ) |>
     tibble::as_tibble() |>
@@ -350,7 +350,7 @@ load_sales_transactions <- function() {
 
 load_rental_transactions <- function() {
   rentals <- rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     trust = TRUE
   ) |>
     tibble::as_tibble() |>
@@ -386,14 +386,14 @@ prepare_market_data <- function(market, peak_month_id, articles, site_intensity_
   if (market == "sales") {
     transactions <- load_sales_transactions()
     nearest_lookup <- load_nearest_lookup(
-      here::here("data", "processed", "spill_house_lookup.parquet"),
+      here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
       "house_id"
     )
     id_col <- "house_id"
   } else {
     transactions <- load_rental_transactions()
     nearest_lookup <- load_nearest_lookup(
-      here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
+      here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
       "rental_id"
     )
     id_col <- "rental_id"
@@ -1197,10 +1197,10 @@ pick_deep_dive_targets <- function(term_table) {
 
 load_nearest_site_intensity <- function(market) {
   if (market == "sales") {
-    path <- here::here("data", "processed", "cross_section", "sales", "prior_to_sale_house_site")
+    path <- here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale_site_group_pairs")
     id_col <- "house_id"
   } else {
-    path <- here::here("data", "processed", "cross_section", "rentals", "prior_to_rental_rental_site")
+    path <- here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental_site_group_pairs")
     id_col <- "rental_id"
   }
 

@@ -22,16 +22,16 @@ execute:
 
 # Load required packages
 required_packages <- c("rmarkdown", "rio", "tidyverse", "purrr", "here",
-                       "janitor", "kableExtra", "reactable", "htmlwidgets",
-                       "reactablefmtr", "shiny", "plotly")
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+                       "janitor", "reactable", "htmlwidgets", "shiny",
+                       "plotly", "logger")
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 
 
 # Initialize logging
@@ -47,25 +47,22 @@ logger::log_layout(logger::layout_glue_colors)
 # data_summary <- import(
   # here("data", "processed", "merged_edm_data_with_summary.RData"), trust = TRUE)
 
-output_dir = here("data", "processed", "matched_events_annual_data")
+output_dir = here("data", "processed", "spills", "matched_events")
 matched_combined <- import(
-  paste(output_dir, "matched_events_annual_data.parquet", sep = "/"), 
+  paste(output_dir, "spill_events_matched.parquet", sep = "/"),
   trust = TRUE
 )
 events_unmatched <- import(
-  paste(output_dir, "events_unmatched.parquet", sep = "/"), trust = TRUE
+  paste(output_dir, "spill_events_unmatched.parquet", sep = "/"), trust = TRUE
 )
 annual_unmatched <- import(
-  paste(output_dir, "annual_unmatched.parquet", sep = "/"), trust = TRUE
-)
-site_metadata <- import(
-  paste(output_dir, "site_metadata.parquet", sep = "/"), trust = TRUE
+  paste(output_dir, "annual_returns_unmatched.parquet", sep = "/"), trust = TRUE
 )
 agg_yr <- import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_yearly.parquet"),
 )
 agg_mo <- import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_mo.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_monthly.parquet"),
 )
 ```
 
@@ -670,7 +667,7 @@ interactive_plot_dur
 
 ```{r, extreme-data}
 individ_data = import(here::here(
-    "data", "processed", "combined_edm_data.parquet"))
+    "data", "processed", "spills", "spill_events.parquet"))
 
 corr_spill_dat %>% 
   filter(water_company=="United Utilities", year==2022,

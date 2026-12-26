@@ -2,34 +2,34 @@
 # Study-Period Rental Cross-Section Builder (Individual EDM Events)
 # ==============================================================================
 #
-# Purpose: Build the rental cross-section at the rental listing level. For each
-#          rental listing and radius, sum spill counts and hours across all sites
-#          within that radius over the 2021–2023 rental study period.
+# Purpose: Sum spill counts and hours across nearby Site Groups for each
+#          rental listing and radius over the full 2021–2023 study period.
+#          Include events after the estimated rental date within that period.
 #
-#          Exposure comes from the matched individual EDM events. Events are
-#          clipped to the study window, spill hours are the summed clipped
-#          durations, and spill counts are recomputed with the EA 12/24 rule
-#          (count_spills()) rather than taken from the companies' reported
-#          annual figures. This is the same measurement the prior-exposure
-#          datasets use, so the two families now differ only in window.
+#          Clip matched events to the study period. Sum their durations
+#          and count spills with the Environment Agency 12/24 rule.
+#          The prior-exposure builders use the same event measures but
+#          end each window at the estimated rental date (rented_est).
 #
-#          The Annual Returns remain the evidence oracle: the event feed carries
-#          positives only, so a Site Group whose window contains a reported_na or
-#          absent annual status still yields NA exposure. The Annual-Returns
-#          counterpart is cross_section_rental_ea.R.
+#          Annual returns distinguish zero exposure from unknown exposure.
+#          Exposure is unknown if a return is absent, its spill figures
+#          are missing, or reported spills have no matched events.
+#
+#          For exposure based on reported totals, see
+#          cross_section_rental_ea.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-17
 # Date Modified: 2026-08-17
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/rentals/study_period/
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/
 #   - output/log/cross_section_rental.log
 #
 # ==============================================================================
@@ -68,21 +68,21 @@ CONFIG <- list(
   market = "rental",
   exposure_source = "events",
   source_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   lookup_path = here::here(
-    "data", "processed", "zoopla", "spill_rental_lookup.parquet"
+    "data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"
   ),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   events_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "matched_events_annual_data.parquet"
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"
   ),
   output_path = here::here(
-    "data", "processed", "cross_section", "rentals", "study_period"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "study_period"
   ),
   start_date = as.Date("2021-01-01"),
   end_date = as.Date("2023-12-31"),

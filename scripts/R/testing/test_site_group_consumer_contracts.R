@@ -319,8 +319,8 @@ assert_error_contains(
 
 # Real crosswalk integration: one group row and configured 2024 availability.
 real_crosswalk_path <- here::here(
-  "data", "processed", "matched_events_annual_data",
-  "site_group_crosswalk.parquet"
+  "data", "processed", "spills",
+  "matched_events", "site_group_crosswalk.parquet"
 )
 real_crosswalk <- arrow::read_parquet(real_crosswalk_path)
 real_projection <- derive_site_group_projection(

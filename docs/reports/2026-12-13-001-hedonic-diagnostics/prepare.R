@@ -2,14 +2,14 @@ source(here::here("docs","reports","2026-12-13-001-hedonic-diagnostics","common.
 prepare <- function(market){
   sales <- market=="Sales"
   key <- if(sales) "house_id" else "rental_id"
-  f <- if(sales) "house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+  f <- if(sales) "transactions/sales.parquet" else "transactions/rentals.parquet"
   pc <- if(sales) c("old_new","duration") else c("bedrooms","bathrooms")
   extra <- if(sales) c("date_of_transfer","ppd_category") else "rented_est"
   select_cols <- c(key,pc,extra,"qtr_id","month_id","lsoa","msoa","property_type",
                    "latitude","longitude","easting","northing","region","country","quality")
   p <- read_parquet(here("data","processed",f),col_select=all_of(select_cols)) |>
     mutate(across(where(is.character) & all_of(c("property_type",pc)),forcats::as_factor))
-  path <- here("data","processed","cross_section",tolower(market),
+  path <- here("data","processed","analysis_datasets","cross_section",tolower(market),
                if(sales) "prior_to_sale" else "prior_to_rental")
   for(rad in c(250L,500L,1000L)){
     d <- open_dataset(path) |> filter(radius==rad,n_spill_sites>0) |> collect() |>

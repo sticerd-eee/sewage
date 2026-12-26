@@ -16,7 +16,7 @@ stopifnot(ncol(u)==17L)
 u[,dup:=duplicated(u)]
 u[,yr:=as.integer(format(date,"%Y"))]
 w <- u[,.(raw=.N,removed=sum(dup),unique=sum(!dup)),by=yr]
-processed <- as.data.table(read_parquet(input("zoopla/zoopla_rentals.parquet"),col_select="rented_est"))
+processed <- as.data.table(read_parquet(input("transactions/rentals.parquet"),col_select="rented_est"))
 w[,published:=processed[, .N,by=.(yr=as.integer(format(rented_est,"%Y")))][w,on="yr",N]]
 output(w,"dedup")
 print(w)

@@ -1,18 +1,18 @@
 ############################################################
-# Create Rental Listing-Level Panel Data by Radius
+# Quarterly Proximity Panel for Rental Listings
 # Project: Sewage
 # Date: 16/09/2025
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads Zoopla rental data and the site-rental lookup from
-#' DuckDB. For each specified radius, it creates a general dataset containing
-#' all rental listing records, both within and outside the specified radius of sites.
-#' Rentals are tagged with their relationship to sites (if any) and include metadata
-#' about whether they fall within the radius threshold. This mirrors the housing panel
-#' export, producing a general panel that can be tailored for different analyses. The
-#' final output is a partitioned parquet dataset stored under
-#' `data/processed/general_panel/rentals`.
+#' For each radius, repeat each matched listing and Site Group pair across
+#' all observed quarters. The panel quarter is qtr_id. The transaction
+#' quarter is qtr_id_transfer.
+#'
+#' Keep unmatched rental listings only in their transaction quarter,
+#' with within_radius = FALSE and missing site_id and distance_m.
+#' Write one Parquet partition per radius under
+#' `data/processed/analysis_datasets/panels/rentals_proximity_quarterly`.
 
 source(here::here(
   "scripts", "R", "utils", "duckdb_refresh_utils.R"
@@ -58,9 +58,9 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
-  output_dir = here::here("data", "processed", "general_panel", "rentals"),
+  output_dir = here::here("data", "processed", "analysis_datasets", "panels", "rentals_proximity_quarterly"),
   base_year = 2021
 )
 
@@ -74,6 +74,7 @@ connect_to_db <- function() {
 
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- DBI::dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       configure_duckdb_temp_directory(con, CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='14GB'")
@@ -97,18 +98,18 @@ load_data_to_db <- function(con) {
   refresh_duckdb_parquet_view(
     con,
     "rental_data",
-    file.path(CONFIG$processed_dir, "zoopla", "zoopla_rentals.parquet")
+    file.path(CONFIG$processed_dir, "transactions", "rentals.parquet")
   )
 
   logger::log_info("Refreshing rental spill lookup data from parquet")
   refresh_duckdb_parquet_view(
     con,
     "rental_spill_lookup",
-    file.path(CONFIG$processed_dir, "zoopla", "spill_rental_lookup.parquet")
+    file.path(CONFIG$processed_dir, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
 }
 
-#' Prepare base rental, lookup, and quarterly spill statistics tables
+#' Prepare the rental and Site Group lookup tables for the quarterly panel
 #' @param con DuckDB connection
 #' @return A list containing prepared lazy database tables
 prepare_tables <- function(con) {
@@ -164,7 +165,7 @@ create_rental_panel_for_radius <- function(prepared_tables, radius_m, con) {
     # Add within_radius flag
     mutate(within_radius = TRUE)
 
-  # 5. Handle rentals outside radius
+  # 5. Keep each unmatched listing only in its own quarter.
   rentals_outside_radius_tbl <- rental_tbl %>%
     anti_join(
       rental_site_pairs %>% select(rental_id) %>% distinct(),
