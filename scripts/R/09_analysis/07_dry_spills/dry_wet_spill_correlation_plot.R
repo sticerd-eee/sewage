@@ -9,7 +9,7 @@
 # Date: 2026-03-08
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_dry_yr.parquet
+#   - data/processed/spills/site_group_spills_yearly_with_dry_spills.parquet
 #
 # Outputs:
 #   - output/figures/dry_wet_spill_count_correlation_2021_2023.pdf
@@ -108,7 +108,7 @@ build_count_breaks <- function(max_value) {
 cat("Loading pooled yearly dry-spill panel...\n")
 
 plot_data <- arrow::read_parquet(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_dry_yr.parquet")
+  here::here("data", "processed", "spills", "site_group_spills_yearly_with_dry_spills.parquet")
 ) %>%
   dplyr::filter(year %in% TARGET_YEARS) %>%
   dplyr::transmute(

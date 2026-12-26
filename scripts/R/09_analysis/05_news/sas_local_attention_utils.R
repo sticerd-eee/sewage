@@ -26,8 +26,8 @@
 load_sas_overflow_link <- function(sas_dir, end_qtr_id = 16L, window = NULL,
                                    notifications_file = "sas_notifications.parquet") {
   link <- arrow::read_parquet(file.path(sas_dir, "site_group_ssrs_link.parquet"))
-  status <- arrow::read_parquet(file.path(sas_dir, "site_group_bw_status.parquet"))
-  coverage <- arrow::read_parquet(file.path(sas_dir, "ssrs_coverage.parquet")) |>
+  status <- arrow::read_parquet(file.path(sas_dir, "site_group_bathing_water_status.parquet"))
+  coverage <- arrow::read_parquet(file.path(sas_dir, "ssrs_location_coverage_yearly.parquet")) |>
     dplyr::mutate(covered = TRUE)
 
   # All extract locations, because the coordinate match also uses unlinked ones
@@ -86,7 +86,7 @@ load_sas_overflow_link <- function(sas_dir, end_qtr_id = 16L, window = NULL,
 #'
 #' @param data Transactions with an `id` column and `qtr_id`. Those before
 #'   `sas$first_qtr_id` are dropped.
-#' @param lookup_path Property-to-Site-Group lookup (spill_*_lookup.parquet).
+#' @param lookup_path Property-to-Site-Group lookup (*_site_group_pairs_within_10km.parquet).
 #' @param id_col Identifier column name in the lookup.
 #' @param radius Property-to-overflow radius in metres.
 #' @param sas List from `load_sas_overflow_link()`.

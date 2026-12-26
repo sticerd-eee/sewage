@@ -27,6 +27,7 @@
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
+RADIUS_COORDINATES <- c("latitude", "longitude", "easting", "northing")
 RADIUS_BASE_YEAR <- 2021L
 RADIUS_SPILL_START <- as.Date("2021-01-01")
 
@@ -50,6 +51,12 @@ EXPOSURE_MARKETS <- list(
     control_levels = list(property_type = c("F", "T", "D", "S", "B"))
   )
 )
+
+#' Transaction columns for one market, with optional grouping variables
+radius_transaction_columns <- function(market, extra = character()) {
+  spec <- EXPOSURE_MARKETS[[market]]
+  c(spec$id, spec$price, extra, "month_id", "qtr_id", "lsoa", "msoa", RADIUS_COORDINATES, spec$controls)
+}
 
 #' First and last eligible transaction months
 #'
@@ -158,7 +165,7 @@ build_radius_sample <- function(
   }
   join_left <- match.arg(join_left, c("exposure", "transactions"))
   calendar <- match.arg(calendar, c("none", "month", "quarter"))
-  if (!is.logical(trend) || length(trend) != 1L || is.na(trend)) {
+  if (!isTRUE(trend) && !isFALSE(trend)) {
     stop("`trend` must be TRUE or FALSE.", call. = FALSE)
   }
   if (spatial_policy == "eligible_any_overflow" && window != "study_period") {
@@ -167,11 +174,7 @@ build_radius_sample <- function(
 
   spec <- EXPOSURE_MARKETS[[market]]
   month_bounds <- radius_month_bounds(market, window)
-  coordinates <- c("latitude", "longitude", "easting", "northing")
-  transaction_columns <- c(
-    spec$id, spec$price, spec$controls, "month_id", "qtr_id", "lsoa", "msoa", coordinates
-  )
-  missing_cols <- setdiff(transaction_columns, names(transactions))
+  missing_cols <- setdiff(radius_transaction_columns(market), names(transactions))
   if (length(missing_cols)) {
     stop("Missing transaction columns: ", paste(missing_cols, collapse = ", "), call. = FALSE)
   }
@@ -248,14 +251,16 @@ build_radius_sample <- function(
   }
 
   # Sample rules ---------------------------------------------------------------
-  keep <- rep(TRUE, nrow(data))
+  n_kept <- nrow(data)
+  keep <- rep(TRUE, n_kept)
   apply_rule <- function(rule, passes) {
-    if (length(passes) != nrow(data)) {
+    if (length(passes) != length(keep)) {
       stop("Expected one result per row for ", rule, ".", call. = FALSE)
     }
-    kept <- keep & !is.na(passes) & passes
-    log_step(rule, sum(keep), sum(kept))
-    keep <<- kept
+    keep <<- keep & !is.na(passes) & passes
+    n_after <- sum(keep)
+    log_step(rule, n_kept, n_after)
+    n_kept <<- n_after
   }
 
   for (col in c("month_id", "qtr_id")) {
@@ -276,7 +281,7 @@ build_radius_sample <- function(
   for (col in c("lsoa", "msoa", spec$controls)) {
     apply_rule(paste(col, "present"), !is.na(data[[col]]))
   }
-  for (col in coordinates) {
+  for (col in RADIUS_COORDINATES) {
     apply_rule(paste(col, "finite"), is.finite(data[[col]]))
   }
   apply_rule("price finite and positive", is.finite(data[[price_col]]) & data[[price_col]] > 0)

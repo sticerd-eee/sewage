@@ -9,8 +9,8 @@
 # Date: 2026-01-06
 #
 # Inputs:
-#   - data/processed/long_difference/long_diff_grid_house_sales/
-#   - data/processed/long_difference/long_diff_grid_rentals/
+#   - data/processed/analysis_datasets/long_difference/sales_grid_yearly/
+#   - data/processed/analysis_datasets/long_difference/rentals_grid_yearly/
 #
 # Outputs:
 #   - output/tables/longdiff_unweighted_all.tex
@@ -28,11 +28,11 @@ WEEKS_PER_YEAR <- 52
 
 MARKETS <- list(
   sales = list(
-    dataset = "long_diff_grid_house_sales",
+    dataset = "sales_grid_yearly",
     year_end = 2024L
   ),
   rentals = list(
-    dataset = "long_diff_grid_rentals",
+    dataset = "rentals_grid_yearly",
     year_end = 2023L
   )
 )
@@ -96,7 +96,7 @@ build_long_difference <- function(market, market_name) {
   cat("\nComputing long differences for ", market_name, "...\n", sep = "")
 
   dat_grid <- arrow::open_dataset(
-    here::here("data", "processed", "long_difference", market$dataset)
+    here::here("data", "processed", "analysis_datasets", "long_difference", market$dataset)
   ) |>
     dplyr::filter(radius == RAD) |>
     dplyr::collect()

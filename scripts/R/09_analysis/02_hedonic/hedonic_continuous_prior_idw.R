@@ -9,12 +9,12 @@
 # Date: 2026-09-23
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs/
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/hedonic_count_continuous_prior_idw_<RAD>m.tex
@@ -71,7 +71,7 @@ if (!dir.exists(output_dir)) {
 
 # Sale prices, dates, property characteristics, and locations
 sales <- rio::import(
-  here::here("data", "processed", "house_price.parquet"),
+  here::here("data", "processed", "transactions", "sales.parquet"),
   trust = TRUE,
   col_select = c(
     "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
@@ -81,7 +81,7 @@ sales <- rio::import(
 
 # Asking rents, dates, property characteristics, and locations
 rentals <- rio::import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  here::here("data", "processed", "transactions", "rentals.parquet"),
   trust = TRUE,
   col_select = c(
     "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
@@ -96,7 +96,7 @@ rentals <- rio::import(
 # `sum()` keeps NA so that unknown evidence at any overflow carries through.
 build_idw_exposure <- function(pair_path, id_col, RAD) {
   arrow::open_dataset(
-    here::here("data", "processed", "cross_section", pair_path[1], pair_path[2])
+    here::here("data", "processed", "analysis_datasets", "cross_section", pair_path[1], pair_path[2])
   ) |>
     filter(radius == RAD) |>
     mutate(idw_weight = 1 / (distance_m / IDW_REFERENCE_M)) |>
@@ -145,7 +145,7 @@ run_for_radius <- function(RAD) {
     radius_m = RAD,
     window = "prior",
     exposure_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     ),
     transactions = sales,
     exposure_columns = c(
@@ -160,7 +160,7 @@ run_for_radius <- function(RAD) {
   cat("Building distance-weighted sales exposure...\n")
 
   idw_sales <- build_idw_exposure(
-    c("sales", "prior_to_sale_house_site"), "house_id", RAD
+    c("sales", "prior_to_sale_site_group_pairs"), "house_id", RAD
   )
 
   n_before <- nrow(dat_sales_clean)
@@ -186,7 +186,7 @@ run_for_radius <- function(RAD) {
     radius_m = RAD,
     window = "prior",
     exposure_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     ),
     transactions = rentals,
     exposure_columns = c(
@@ -201,7 +201,7 @@ run_for_radius <- function(RAD) {
   cat("Building distance-weighted rental exposure...\n")
 
   idw_rentals <- build_idw_exposure(
-    c("rentals", "prior_to_rental_rental_site"), "rental_id", RAD
+    c("rentals", "prior_to_rental_site_group_pairs"), "rental_id", RAD
   )
 
   n_before <- nrow(dat_rental_clean)

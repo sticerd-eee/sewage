@@ -10,11 +10,11 @@
 # Date: 2026-09-02
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/sites/site_group_characteristics.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # Outputs:
@@ -82,15 +82,15 @@ MARKETS <- list(
   sales = list(
     id = "house_id", price = "price", end_month_id = 48L,
     controls = c("property_type", "old_new", "duration"),
-    transactions = here::here("data", "processed", "house_price.parquet"),
-    lookup = here::here("data", "processed", "spill_house_lookup.parquet")
+    transactions = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet")
   ),
   rentals = list(
     # December 2023, because no 2024 rental data are available.
     id = "rental_id", price = "listing_price", end_month_id = 36L,
     controls = c("property_type", "bedrooms", "bathrooms"),
-    transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    transactions = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
 )
 
@@ -236,7 +236,7 @@ run_measure <- function(measure) {
   cat("\n", measure$title, "\n", sep = "")
   attention_data <- load_attention(measure)
   characteristics <- arrow::read_parquet(here::here(
-    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+    "data", "processed", "sites", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
     data <- prepare_analysis_data(market, measure, attention_data, characteristics)

@@ -10,10 +10,10 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/did_trends_prior_<RAD>m.tex
@@ -50,7 +50,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -96,7 +95,7 @@ cat(sprintf(
 cat("Loading house price data...\n")
 
 sales <- load_news_transactions(
-  here::here("data", "processed", "house_price.parquet")
+  here::here("data", "processed", "transactions", "sales.parquet")
 )
 
 cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
@@ -105,7 +104,7 @@ cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 cat("Loading rental transactions...\n")
 
 rentals <- load_news_transactions(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+  here::here("data", "processed", "transactions", "rentals.parquet")
 )
 
 cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
@@ -157,7 +156,7 @@ run_for_radius <- function(RAD) {
     radius_m = RAD,
     window = "prior",
     exposure_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     ),
     transactions = sales,
     exposure_columns = c(
@@ -180,7 +179,7 @@ run_for_radius <- function(RAD) {
     radius_m = RAD,
     window = "prior",
     exposure_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     ),
     transactions = rentals,
     exposure_columns = c(

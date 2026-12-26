@@ -29,8 +29,8 @@ COUNT_TABLES <- tibble::tribble(
 # records start in January 2021, so the twelve-month sample starts in 2022.
 WINDOWS <- list(
   full = list(
-    sales_dataset = "prior_to_sale_house_site",
-    rentals_dataset = "prior_to_rental_rental_site",
+    sales_dataset = "prior_to_sale_site_group_pairs",
+    rentals_dataset = "prior_to_rental_site_group_pairs",
     first_year = 2021L,
     layouts = c("main", "lsoa", "district_year"),
     suffix = "",
@@ -39,8 +39,8 @@ WINDOWS <- list(
     exposure = "from January 2021 to the transaction date"
   ),
   prior_12m = list(
-    sales_dataset = "prior_12m_to_sale_house_site",
-    rentals_dataset = "prior_12m_to_rental_rental_site",
+    sales_dataset = "prior_12_months_to_sale_site_group_pairs",
+    rentals_dataset = "prior_12_months_to_rental_site_group_pairs",
     first_year = 2022L,
     layouts = "main",
     suffix = "_12m",
@@ -59,7 +59,7 @@ gof_map_ttest <- tibble::tribble(
 # Sale prices, dates, property characteristics, and locations
 load_sales <- function() {
   rio::import(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     trust = TRUE,
     col_select = c(
       "house_id", "price", "property_type", "old_new", "duration", "month_id",
@@ -76,7 +76,7 @@ load_sales <- function() {
 # Asking rents, dates, property characteristics, and locations
 load_rentals <- function() {
   rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     trust = TRUE,
     col_select = c(
       "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",

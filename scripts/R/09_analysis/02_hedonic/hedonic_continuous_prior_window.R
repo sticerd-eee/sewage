@@ -9,10 +9,10 @@
 # Date: 2026-11-19
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_12m_to_sale/
-#   - data/processed/cross_section/rentals/prior_12m_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental/
 #
 # Outputs (one per radius in CONFIG$radii):
 #   - output/tables/hedonic_count_continuous_prior_12m_<RAD>m.tex
@@ -60,9 +60,9 @@ CONFIG <- list(
 
 MARKETS <- list(
   sale = list(
-    properties = here::here("data", "processed", "house_price.parquet"),
+    properties = here::here("data", "processed", "transactions", "sales.parquet"),
     exposure = here::here(
-      "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_12_months_to_sale"
     ),
     columns = c(
       "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
@@ -70,9 +70,9 @@ MARKETS <- list(
     )
   ),
   rental = list(
-    properties = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    properties = here::here("data", "processed", "transactions", "rentals.parquet"),
     exposure = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_12_months_to_rental"
     ),
     columns = c(
       "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",

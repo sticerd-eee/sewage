@@ -10,10 +10,10 @@
 # Date: 2026-12-16
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/tables/hedonic_radius.tex
@@ -63,9 +63,9 @@ CONFIG <- list(
     Sales = list(
       key = "house_id",
       price = "price",
-      property_path = here::here("data", "processed", "house_price.parquet"),
+      property_path = here::here("data", "processed", "transactions", "sales.parquet"),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "sales", "prior_to_sale"
+        "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
       ),
       controls = c("property_type", "old_new", "duration")
     ),
@@ -73,10 +73,10 @@ CONFIG <- list(
       key = "rental_id",
       price = "listing_price",
       property_path = here::here(
-        "data", "processed", "zoopla", "zoopla_rentals.parquet"
+        "data", "processed", "transactions", "rentals.parquet"
       ),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+        "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
       ),
       controls = c("property_type", "bedrooms", "bathrooms")
     )

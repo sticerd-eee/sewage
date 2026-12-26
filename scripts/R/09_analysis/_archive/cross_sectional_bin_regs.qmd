@@ -79,8 +79,8 @@ For each year, we classify sewage spill sites into states based on their spill m
 path_spill_yr <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_yr.parquet"
+  "spills",
+  "site_group_spills_yearly.parquet"
 )
 
 ## Load sewage spills
@@ -279,7 +279,7 @@ We collapse the data to the household level. For each household, we compute the 
 
 ```{r load-data-sales}
 # House Prices
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 
 # Panel Data
 
@@ -287,8 +287,9 @@ path_sales <- here::here("data", "processed", "house_price.parquet")
 path_general_panel_sales <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "sales"
+  "analysis_datasets",
+  "panels",
+  "sales_proximity_quarterly"
 )
 
 rad <- 250L
@@ -698,7 +699,7 @@ We collapse the data to the rental property level. For each rental property, we 
 
 ```{r load-data-rent}
 # Rental Prices
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 
 # Panel Data
 
@@ -706,8 +707,9 @@ path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
 path_general_panel_rental <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "rentals"
+  "analysis_datasets",
+  "panels",
+  "rentals_proximity_quarterly"
 )
 
 rad <- 250L

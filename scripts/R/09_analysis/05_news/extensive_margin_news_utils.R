@@ -337,7 +337,7 @@ load_news_transactions <- function(path) {
 
 #' Load house sales transactions for the news analyses
 #'
-#' @param path Character path to `house_price.parquet`.
+#' @param path Character path to `sales.parquet`.
 #' @return Tibble with property-type fields coerced to factors.
 load_sales_transactions <- function(path) {
   load_news_transactions(path) |>
@@ -350,7 +350,7 @@ load_sales_transactions <- function(path) {
 
 #' Load rental transactions for the news analyses
 #'
-#' @param path Character path to `zoopla_rentals.parquet`.
+#' @param path Character path to `rentals.parquet`.
 #' @return Tibble with `property_type` coerced to a factor.
 load_rental_transactions <- function(path) {
   load_news_transactions(path) |>

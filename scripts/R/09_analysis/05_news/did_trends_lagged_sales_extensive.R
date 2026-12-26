@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/did_trends_lagged_sales_extensive.tex
@@ -45,8 +45,6 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
-
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -95,15 +93,15 @@ CONFIG <- list(
   google_trends_path = here::here(
     "data", "raw", "google_trends", "google_trends_uk.xlsx"
   ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
   sales_lookup_path = here::here(
-    "data", "processed", "spill_house_lookup.parquet"
+    "data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"
   ),
   rental_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   rental_lookup_path = here::here(
-    "data", "processed", "zoopla", "spill_rental_lookup.parquet"
+    "data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"
   ),
   output_path = here::here(
     "output", "tables", "did_trends_lagged_sales_extensive.tex"

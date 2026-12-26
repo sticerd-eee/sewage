@@ -10,10 +10,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs:
 #   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex (1q, 2q, and 4q)
@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -45,8 +44,6 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
-
-source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
 source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"))
@@ -81,13 +78,13 @@ CONFIG <- list(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_cross_section_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
   ),
   rental_cross_section_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
   ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
-  rental_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
+  rental_path = here::here("data", "processed", "transactions", "rentals.parquet"),
   output_dir = here::here("output", "tables")
 )
 

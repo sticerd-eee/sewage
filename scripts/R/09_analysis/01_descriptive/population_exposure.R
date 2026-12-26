@@ -11,11 +11,11 @@
 # Date: 2026-03-18
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_mo.parquet
-#   - data/processed/agg_spill_stats/agg_spill_dry_mo.parquet
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/raw/population_grid/data/uk_residential_population_2021.tif
+#   - data/processed/spills/site_group_spills_monthly.parquet
+#   - data/processed/spills/site_group_spills_monthly_with_dry_spills.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/raw/census/population_grid_2021/data/uk_residential_population_2021.tif
 #
 # Outputs:
 #   - output/tables/population_exposure.tex
@@ -51,15 +51,15 @@ BASE_YEAR <- 2021L
 DRY_SPILL_COUNT_COL <- "dry_spill_count_mo_r1_d0123_strict"
 DISTANCES_M <- c(50, 100, 250, 500, 1000)
 
-PATH_ALL_MO <- here::here("data", "processed", "agg_spill_stats", "agg_spill_mo.parquet")
-PATH_DRY_MO <- here::here("data", "processed", "agg_spill_stats", "agg_spill_dry_mo.parquet")
-PATH_ALL_YR <- here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet")
+PATH_ALL_MO <- here::here("data", "processed", "spills", "site_group_spills_monthly.parquet")
+PATH_DRY_MO <- here::here("data", "processed", "spills", "site_group_spills_monthly_with_dry_spills.parquet")
+PATH_ALL_YR <- here::here("data", "processed", "spills", "site_group_spills_yearly.parquet")
 PATH_SITE_GROUP_CROSSWALK <- here::here(
-  "data", "processed", "matched_events_annual_data",
-  "site_group_crosswalk.parquet"
+  "data", "processed", "spills",
+  "matched_events", "site_group_crosswalk.parquet"
 )
 PATH_POP_RASTER <- here::here(
-  "data", "raw", "population_grid", "data", "uk_residential_population_2021.tif"
+  "data", "raw", "census", "population_grid_2021", "data", "uk_residential_population_2021.tif"
 )
 PATH_OUTPUT <- here::here("output", "tables", "population_exposure.tex")
 

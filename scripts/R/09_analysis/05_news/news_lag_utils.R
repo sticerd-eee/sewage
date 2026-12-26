@@ -6,8 +6,8 @@
 #          sewage spills and property prices: lag shifting, sample preparation,
 #          and effect-size files.
 #
-# Calling scripts also source district_utils.R, extensive_margin_news_utils.R,
-# and windowed_article_effect_size_utils.R.
+# Calling scripts also source extensive_margin_news_utils.R and
+# windowed_article_effect_size_utils.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-06
@@ -120,8 +120,8 @@ join_lagged_cumulative_articles <- function(
 
 #' Load the sales and rental transactions used by the intensive-margin sweeps
 #'
-#' @param sales_path Character path to `house_price.parquet`.
-#' @param rental_path Character path to `zoopla_rentals.parquet`.
+#' @param sales_path Character path to `sales.parquet`.
+#' @param rental_path Character path to `rentals.parquet`.
 #' @return Named list with `sales` and `rentals` tibbles.
 load_intensive_transactions <- function(
   sales_path,
@@ -217,8 +217,8 @@ prepare_intensive_rental_base <- function(
 #' Build the near-far sales sample before any lag-specific attention measure
 #'
 #' @param comparison Validated comparison config.
-#' @param sales_path Character path to `house_price.parquet`.
-#' @param lookup_path Character path to `spill_house_lookup.parquet`.
+#' @param sales_path Character path to `sales.parquet`.
+#' @param lookup_path Character path to `sales_site_group_pairs_within_10km.parquet`.
 #' @param start_month_id Integer first transaction month to retain.
 #' @param end_month_id Integer last transaction month to retain.
 #' @param base_year Calendar year of the first transaction quarter.
@@ -275,8 +275,8 @@ prepare_extensive_sales_base <- function(
 #' Build the near-far rental sample before any lag-specific attention measure
 #'
 #' @param comparison Validated comparison config.
-#' @param rental_path Character path to `zoopla_rentals.parquet`.
-#' @param lookup_path Character path to `spill_rental_lookup.parquet`.
+#' @param rental_path Character path to `rentals.parquet`.
+#' @param lookup_path Character path to `rentals_site_group_pairs_within_10km.parquet`.
 #' @param start_month_id Integer first transaction month to retain.
 #' @param end_month_id Integer last transaction month to retain.
 #' @param base_year Calendar year of the first transaction quarter.

@@ -13,9 +13,9 @@
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/house_price_long_run.parquet
-#   - data/processed/zoopla/zoopla_rentals_long_run.parquet
-#   - data/processed/site_nearest_long_run.parquet
+#   - data/processed/transactions/sales_long_run.parquet
+#   - data/processed/transactions/rentals_long_run.parquet
+#   - data/processed/proximity/coordinate_nearest_site_group_long_run.parquet
 #   - scripts/R/09_analysis/05_news/did_trends_prior_extensive.R
 #
 # Outputs:
@@ -87,10 +87,10 @@ CONFIG <- list(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   transaction_paths = c(
-    sales = here::here("data", "processed", "house_price_long_run.parquet"),
-    rentals = here::here("data", "processed", "zoopla", "zoopla_rentals_long_run.parquet")
+    sales = here::here("data", "processed", "transactions", "sales_long_run.parquet"),
+    rentals = here::here("data", "processed", "transactions", "rentals_long_run.parquet")
   ),
-  nearest_site_path = here::here("data", "processed", "site_nearest_long_run.parquet"),
+  nearest_site_path = here::here("data", "processed", "proximity", "coordinate_nearest_site_group_long_run.parquet"),
   sample_builder_path = here::here(
     "scripts", "R", "09_analysis", "05_news", "did_trends_prior_extensive.R"
   ),

@@ -12,7 +12,6 @@
 from pyprojroot import here
 import pandas as pd
 import pyarrow.dataset as ds
-import pyarrow.parquet as pq
 
 
 ################################################################################
@@ -20,30 +19,30 @@ import pyarrow.parquet as pq
 ################################################################################
 
 ## House Prices
-path_sales = here("data/processed/house_price.parquet")
-path_rent = here("data/processed/zoopla/zoopla_rentals.parquet")
+path_sales = here("data/processed/transactions/sales.parquet")
+path_rent = here("data/processed/transactions/rentals.parquet")
 
 ## Sewage Spills
 
 ### Aggregated Sewage Spills
-path_spill_qtr = here("data/processed/agg_spill_stats/agg_spill_dry_qtr.parquet")
-path_spill_mo = here("data/processed/agg_spill_stats/agg_spill_dry_mo.parquet")
+path_spill_qtr = here("data/processed/spills/site_group_spills_quarterly_with_dry_spills.parquet")
+path_spill_mo = here("data/processed/spills/site_group_spills_monthly_with_dry_spills.parquet")
 
 ### Aggregated Sewage Spill Statistics
 path_spill_stats_qtr = here(
-    "data/processed/agg_spill_stats/agg_spill_stats_qtr.parquet"
+    "data/processed/spills/site_group_spills_quarterly_with_thresholds.parquet"
 )
-path_spill_stats_mo = here("data/processed/agg_spill_stats/agg_spill_stats_mo.parquet")
+path_spill_stats_mo = here("data/processed/spills/site_group_spills_monthly_with_thresholds.parquet")
 
 ## Panel Data
 
 ### General
-path_general_panel_rental = here("data/processed/general_panel/rentals")
-path_general_panel_sales = here("data/processed/general_panel/sales")
+path_general_panel_rental = here("data/processed/analysis_datasets/panels/rentals_proximity_quarterly")
+path_general_panel_sales = here("data/processed/analysis_datasets/panels/sales_proximity_quarterly")
 
 ### Within Radius
-path_within_panel_rental = here("data/processed/within_radius_panel/rentals")
-path_within_panel_sales = here("data/processed/within_radius_panel/sales")
+path_within_panel_rental = here("data/processed/analysis_datasets/panels/rentals_site_group_within_radius")
+path_within_panel_sales = here("data/processed/analysis_datasets/panels/sales_site_group_within_radius")
 
 
 ################################################################################
@@ -77,9 +76,6 @@ dat_sales = gen_panel_sales.merge(sales, on=["house_id", "qtr_id"], how="left").
 # 1.2 General Panel - Rental
 ################################################################################
 
-## Define radius
-rad = 250  # 500, 1000
-
 ## Load rent data
 gen_panel_rent = (
     ds.dataset(path_general_panel_rental, format="parquet", partitioning="hive")
@@ -87,9 +83,6 @@ gen_panel_rent = (
     .to_pandas()
 )
 rent = pd.read_parquet(path_rent)
-
-## Load sewage spills
-spills = pd.read_parquet(path_spill_qtr)
 
 ## Assemble rent data
 dat_rent = gen_panel_rent.merge(rent, on=["rental_id", "qtr_id"], how="left").merge(
@@ -105,8 +98,7 @@ dat_rent = gen_panel_rent.merge(rent, on=["rental_id", "qtr_id"], how="left").me
 # 2.1 Within Panel - Sales
 ################################################################################
 
-## Define radius and time-period
-rad = 250  # 500, 1000
+## Define time period
 period = "quarterly"  # monthly
 
 ## Load sales data
@@ -116,10 +108,6 @@ within_panel_sales = (
     .to_pandas()
     .drop(columns=["month_id"])  # qtr_id
 )
-sales = pd.read_parquet(path_sales)
-
-## Load sewage spills
-spills = pd.read_parquet(path_spill_qtr)
 
 ## Assemble sales data
 dat_sales_within = within_panel_sales.merge(
@@ -130,10 +118,6 @@ dat_sales_within = within_panel_sales.merge(
 # 2.2 Within Panel - Rental
 ################################################################################
 
-## Define radius and time-period
-rad = 250  # 500, 1000
-period = "quarterly"  # monthly
-
 ## Load rent data
 within_panel_rent = (
     ds.dataset(path_within_panel_rental, format="parquet", partitioning="hive")
@@ -141,10 +125,6 @@ within_panel_rent = (
     .to_pandas()
     .drop(columns=["month_id"])  # qtr_id
 )
-rent = pd.read_parquet(path_rent)
-
-## Load sewage spills
-spills = pd.read_parquet(path_spill_qtr)
 
 ## Assemble rent data
 dat_rent_within = within_panel_rent.merge(

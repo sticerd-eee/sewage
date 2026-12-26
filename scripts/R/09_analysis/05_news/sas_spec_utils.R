@@ -14,7 +14,6 @@
 #
 # ==============================================================================
 
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
@@ -70,10 +69,10 @@ MARKETS <- list(
     price_col = "price",
     controls = c("property_type", "old_new", "duration"),
     end_month_id = 48L,
-    transactions_path = here::here("data", "processed", "house_price.parquet"),
-    lookup_path = here::here("data", "processed", "spill_house_lookup.parquet"),
+    transactions_path = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup_path = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
     cross_section_path = here::here(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     )
   ),
   rentals = list(
@@ -81,10 +80,10 @@ MARKETS <- list(
     price_col = "listing_price",
     controls = c("property_type", "bedrooms", "bathrooms"),
     end_month_id = 36L,  # no 2024 rental data
-    transactions_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup_path = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
+    transactions_path = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup_path = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
     cross_section_path = here::here(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     )
   )
 )

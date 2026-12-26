@@ -9,10 +9,10 @@
 # Date: 2024-10-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/study_period/
-#   - data/processed/cross_section/rentals/study_period/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/
 #
 # Outputs:
 #   - output/tables/hedonic_count_bins_full.tex
@@ -95,14 +95,14 @@ add_spill_bins <- function(data) {
 # Load Sales Data --------------------------------------------------------------
 cat("Loading sales data...\n")
 
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 
 path_cross_section_sales <- here::here(
   "data",
   "processed",
+  "analysis_datasets",
   "cross_section",
-  "sales",
-  "study_period"
+  "sales", "study_period"
 )
 
 sales <- rio::import(
@@ -150,14 +150,14 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 # Load Rental Data -------------------------------------------------------------
 cat("Loading rental data...\n")
 
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 
 path_cross_section_rental <- here::here(
   "data",
   "processed",
+  "analysis_datasets",
   "cross_section",
-  "rentals",
-  "study_period"
+  "rentals", "study_period"
 )
 
 rentals <- rio::import(

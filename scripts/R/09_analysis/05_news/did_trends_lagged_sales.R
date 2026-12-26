@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/raw/google_trends/google_trends_uk.xlsx
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/tables/did_trends_lagged_sales_grid.tex
@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "readxl",
@@ -44,8 +43,6 @@ REQUIRED_PACKAGES <- c(
 )
 
 check_required_packages(REQUIRED_PACKAGES)
-
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -78,15 +75,15 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
   rental_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   sales_cross_section_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
   ),
   rental_cross_section_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
   ),
   output_path = here::here(
     "output", "tables", "did_trends_lagged_sales_grid.tex"

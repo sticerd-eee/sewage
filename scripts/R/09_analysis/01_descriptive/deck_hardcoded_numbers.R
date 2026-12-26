@@ -6,9 +6,9 @@
 #          and the corresponding manuscript data prose.
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/cross_section/sales/study_period/
-#   - data/processed/cross_section/rentals/study_period/
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/
 #
 # Outputs:
 #   - Printed report to stdout only
@@ -39,13 +39,13 @@ STAGE_2_CUTOFF <- as.POSIXct(
 )
 
 PATH_SPILLS <- here::here(
-  "data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"
+  "data", "processed", "spills", "site_group_spills_yearly.parquet"
 )
 PATH_SALES <- here::here(
-  "data", "processed", "cross_section", "sales", "study_period"
+  "data", "processed", "analysis_datasets", "cross_section", "sales", "study_period"
 )
 PATH_RENTALS <- here::here(
-  "data", "processed", "cross_section", "rentals", "study_period"
+  "data", "processed", "analysis_datasets", "cross_section", "rentals", "study_period"
 )
 
 check_required_packages(REQUIRED_PACKAGES)

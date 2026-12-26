@@ -9,13 +9,13 @@
 # Date: 2026-09-03
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/sites/site_group_characteristics.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/hedonic_count_continuous_prior_salience_groups.tex
@@ -51,15 +51,15 @@ CONFIG <- list(
 MARKETS <- list(
   sales = list(
     id = "house_id",
-    transactions = here::here("data", "processed", "house_price.parquet"),
-    lookup = here::here("data", "processed", "spill_house_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+    transactions = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
   ),
   rentals = list(
     id = "rental_id",
-    transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    transactions = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
   )
 )
 
@@ -69,15 +69,6 @@ MARKETS <- list(
 # ==============================================================================
 
 prepare_salience_hedonic <- function(transactions, exposure_path, market) {
-  id_col <- if (market == "sales") "house_id" else "rental_id"
-  price_col <- if (market == "sales") "price" else "listing_price"
-  controls <- if (market == "sales") c("property_type", "old_new", "duration") else
-    c("property_type", "bedrooms", "bathrooms")
-  transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa",
-      "latitude", "longitude", "easting", "northing", controls
-    )))
   build_radius_sample(
     market = market,
     radius_m = CONFIG$radius,
@@ -94,8 +85,10 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
 
 prepare_analysis_data <- function(market, characteristics) {
   spec <- MARKETS[[market]]
+  columns <- radius_transaction_columns(market, "region")
   data <- prepare_salience_hedonic(
-    arrow::read_parquet(spec$transactions), spec$exposure, market
+    arrow::read_parquet(spec$transactions, col_select = dplyr::all_of(columns)),
+    spec$exposure, market
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
@@ -180,7 +173,7 @@ export_table <- function(result) {
 
 main <- function() {
   characteristics <- arrow::read_parquet(here::here(
-    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+    "data", "processed", "sites", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
     data <- prepare_analysis_data(market, characteristics)
