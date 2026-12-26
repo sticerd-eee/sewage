@@ -2,21 +2,21 @@
 # Repeat Sales Mapping
 # ==============================================================================
 #
-# Purpose: Link sales made at the same address to identify repeat sales between
-#          1995–2024.
+# Purpose: Group sales at the same address over 1995–2024.
+#          Identify repeats and separate same-day conflicts for review.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-08-14
 # Date Modified: 2026-09-20
 #
 # Inputs:
-#   - data/processed/house_price_long_run.parquet (1995–2024)
+#   - data/processed/transactions/sales_long_run.parquet (1995–2024)
 #
 # Outputs:
-#   - data/processed/repeated_transactions/repeated_sales.parquet
-#   - data/processed/repeated_transactions/repeated_sales_large_groups.parquet
-#   - data/processed/repeated_transactions/repeated_sales_price_ratios.parquet
-#   - data/processed/repeated_transactions/repeated_sales_same_day.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_mapping.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_large_groups.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_price_ratios.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_same_day.parquet
 #   - output/log/repeat_sales.log
 #
 # Notes:
@@ -28,9 +28,9 @@
 #     compares and promotes the sales artifact set as one unit.
 #   - Sales sharing an address and a date are data errors: every conflicting row
 #     is excluded from the mapping and routed to the same-day review.
-#   - Outputs are staged as `*_candidate.parquet` and promoted onto the paths
-#     above only once the run's checks pass; a failed run leaves the previous
-#     generation in place. Publication replaces it without keeping a backup.
+#   - Checks run before publication. The mapping and three review files then
+#     replace their predecessors one by one without backups. A failure during
+#     publication can leave files from different runs.
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -70,8 +70,8 @@ source(
 )
 
 repeat_sales_config <- function(
-  output_dir = here::here("data", "processed", "repeated_transactions"),
-  input_path = here::here("data", "processed", "house_price_long_run.parquet"),
+  output_dir = here::here("data", "processed", "analysis_datasets", "repeat_transactions"),
+  input_path = here::here("data", "processed", "transactions", "sales_long_run.parquet"),
   publish = TRUE
 ) {
   list(
@@ -85,22 +85,22 @@ repeat_sales_config <- function(
     duplicate_check_cols = character(),
     input_path = input_path,
     log_file = LOG_FILE,
-    output_path = file.path(output_dir, "repeated_sales_candidate.parquet"),
-    previous_manifest_path = file.path(output_dir, "repeated_sales.parquet"),
-    large_group_review_path = file.path(output_dir, "repeated_sales_large_groups_candidate.parquet"),
-    price_ratio_review_path = file.path(output_dir, "repeated_sales_price_ratios_candidate.parquet"),
-    same_day_review_path = file.path(output_dir, "repeated_sales_same_day_candidate.parquet"),
+    output_path = file.path(output_dir, "sales_repeat_mapping_candidate.parquet"),
+    previous_manifest_path = file.path(output_dir, "sales_repeat_mapping.parquet"),
+    large_group_review_path = file.path(output_dir, "sales_repeat_large_groups_candidate.parquet"),
+    price_ratio_review_path = file.path(output_dir, "sales_repeat_price_ratios_candidate.parquet"),
+    same_day_review_path = file.path(output_dir, "sales_repeat_same_day_candidate.parquet"),
     market = "sales",
     publish = publish,
     year_min = 1995L,
     year_max = 2024L,
-    # Observed 2026-08-15 baselines on the 2014-2024 history: coverage
-    # 0.99681926, repeat share 0.36233545. Coverage measures address-key
-    # completeness only and is unchanged from 2026-08-14. Repeat share fell from
-    # 0.36939131 because the 102699 rows in 50327 same-day conflicts now leave
-    # the mapping; largest group fell 20 -> 11. The 1995-2024 history (2026-09-20)
-    # raises the repeat share and full-history group sizes; the floors below are
-    # unchanged lower bounds, not targets.
+    # Check address completeness and repeat frequency separately.
+    # Coverage measures the share of sales with a complete address key.
+    # Repeat share uses the sales retained in the mapping after same-day
+    # conflicts are excluded. It counts sales at addresses with more than
+    # one sale over the full history.
+
+    # Both thresholds apply to the full history before any study-window filter.
     key_coverage_floor = 0.99,
     repeat_share_floor = 0.35,
     large_group_size = 12L,

@@ -10,11 +10,11 @@
 # Date: 2026-11-16
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/{sales,rentals}/prior_to_{sale,rental}
 #     (or cache/prior_12m_to_{sale,rental}.parquet for window = "12m")
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #
 # Outputs:
 #   - docs/reports/2026-11-16-001-hedonic-fe-specifications/results/
@@ -73,11 +73,11 @@ CONTROLS <- c(
 
 load_transactions <- function() {
   list(
-    sales = rio::import(here("data", "processed", "house_price.parquet"), trust = TRUE) |>
+    sales = rio::import(here("data", "processed", "transactions", "sales.parquet"), trust = TRUE) |>
       select(house_id, price, qtr_id, month_id, lsoa, msoa,
              property_type, old_new, duration, latitude, longitude) |>
       mutate(across(c(property_type, old_new, duration), forcats::as_factor)),
-    rentals = rio::import(here("data", "processed", "zoopla", "zoopla_rentals.parquet"), trust = TRUE) |>
+    rentals = rio::import(here("data", "processed", "transactions", "rentals.parquet"), trust = TRUE) |>
       select(rental_id, listing_price, qtr_id, month_id, lsoa, msoa,
              property_type, bedrooms, bathrooms, latitude, longitude) |>
       mutate(property_type = forcats::as_factor(property_type))
@@ -157,8 +157,8 @@ run_radius <- function(rad, window, tx, specs) {
     ps <- load_prior(file.path(REPORT, "cache", "prior_12m_to_sale.parquet"), "house_id", rad)
     pr <- load_prior(file.path(REPORT, "cache", "prior_12m_to_rental.parquet"), "rental_id", rad)
   } else {
-    ps <- load_prior(here("data", "processed", "cross_section", "sales", "prior_to_sale"), "house_id", rad)
-    pr <- load_prior(here("data", "processed", "cross_section", "rentals", "prior_to_rental"), "rental_id", rad)
+    ps <- load_prior(here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"), "house_id", rad)
+    pr <- load_prior(here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"), "rental_id", rad)
   }
 
   # Require both spill count and hours non-missing to keep a common complete-case

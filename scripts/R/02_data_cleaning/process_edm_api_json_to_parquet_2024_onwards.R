@@ -2,20 +2,20 @@
 # EDM API JSON To Parquet Processor
 # ==============================================================================
 #
-# Purpose: Read raw 2024+ EDM API JSON snapshots for the England-only contract,
-#          extract the feature payloads, and write incremental per-company
-#          Parquet files for downstream combination.
+# Purpose: Combine distinct EDM API features in one Parquet file per
+#          company. Move readable snapshots, including empty ones, to a
+#          processed subfolder in the company’s raw input directory.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-04-06
 # Date Modified: 2026-03-10
 #
 # Inputs:
-#   - data/raw/edm_data/raw_api_responses/{company_id}/*.json.gz
+#   - data/raw/edm/events_and_annual_returns/raw_api_responses/{company_id}/*.json.gz
 #   - scripts/config/api_config.R
 #
 # Outputs:
-#   - data/processed/edm_api_data/{company_id}.parquet
+#   - data/processed/spills/spill_events_api_by_company/{company_id}.parquet
 #   - output/log/05_process_edm_api_json_to_parquet_2024_onwards.log
 #
 # ==============================================================================
@@ -169,7 +169,7 @@ read_and_extract_features <- function(json_gz_path) {
   )
 }
 
-#' Process data for a single water company, extracting and merging features.
+#' Merge new features with the company’s existing Parquet file when available.
 #'
 #' @param company_name Name of the water company
 #' @param company_input_dir Directory containing company's raw JSON files
@@ -257,7 +257,7 @@ process_company_data <- function(
   )
 
   final_data_to_write <- all_new_features_data
-
+  # If reading or combining the existing file fails, only the new rows are written.
   if (fs::file_exists(output_parquet_path)) {
     logger::log_info(
       "Existing Parquet file found: {output_parquet_path}. Reading before merge."

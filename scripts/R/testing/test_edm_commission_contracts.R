@@ -321,10 +321,10 @@ assert_identical(
 
 # Runtime source coverage is reconstructed from annual returns and the lookup.
 annual_data <- arrow::read_parquet(
-  here::here("data", "processed", "annual_return_edm.parquet")
+  here::here("data", "processed", "spills", "annual_returns.parquet")
 )
 lookup_data <- arrow::read_parquet(
-  here::here("data", "processed", "annual_return_lookup.parquet")
+  here::here("data", "processed", "sites", "annual_return_lookup.parquet")
 )
 runtime <- build_commission_runtime_enumeration(annual_data, lookup_data)
 assert_commission_fixture_coverage(runtime, fixture)

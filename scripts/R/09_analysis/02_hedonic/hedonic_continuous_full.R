@@ -9,10 +9,10 @@
 # Date: 2025-01-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/study_period/
-#   - data/processed/cross_section/rentals/study_period/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/
 #
 # Outputs:
 #   - output/tables/hedonic_count_continuous_full.tex
@@ -34,7 +34,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "rio",
@@ -45,7 +44,7 @@ check_required_packages(REQUIRED_PACKAGES)
 suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -72,29 +71,24 @@ if (!dir.exists(output_dir)) {
 # Load Sales Data --------------------------------------------------------------
 cat("Loading sales data...\n")
 
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 
 path_cross_section_sales <- here::here(
   "data",
   "processed",
+  "analysis_datasets",
   "cross_section",
-  "sales",
-  "study_period"
+  "sales", "study_period"
 )
 
 sales <- rio::import(
   path_sales,
   trust = TRUE,
   col_select = c(
-    "house_id", "price", "property_type", "old_new", "duration", "month_id",
-    "longitude", "latitude", "lsoa", "msoa"
+    "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
+    "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type),
-    old_new = forcats::as_factor(old_new),
-    duration = forcats::as_factor(duration)
-  )
+)
 
 # Prepare Sales Data -----------------------------------------------------------
 cat("Preparing sales data...\n")
@@ -102,34 +96,20 @@ cat("Preparing sales data...\n")
 # Properties with no overflow within the radius are left out. Exposure is NA
 # when any overflow within it has unknown evidence (see "NA-Propagation
 # Convention" in CONCEPTS.md).
-spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
-  filter(radius == RAD) |>
-  select(
-    house_id, spill_count_weekly_avg, spill_hrs_weekly_avg, n_spill_sites,
-    spatially_eligible
-  ) |>
-  collect() |>
-  filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(house_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
-
-dat_sales_clean <- sales |>
-  inner_join(spill_sales_collapsed, by = join_by(house_id)) |>
-  mutate(log_price = log(price)) |>
-  filter(
-    !is.na(spill_count_weekly_avg),
-    !is.na(spill_hrs_weekly_avg),
-    !is.na(lsoa),
-    !is.na(property_type),
-    !is.na(old_new),
-    !is.na(duration)
-  ) |>
-  add_district_year() |>
-  mutate(
-    trend = year + (quarter - 1) / 4,
-    property_type = forcats::fct_drop(property_type),
-    old_new = forcats::fct_drop(old_new),
-    duration = forcats::fct_drop(duration)
-  )
+dat_sales_clean <- build_radius_sample(
+  market = "sales",
+  radius_m = RAD,
+  window = "study_period",
+  exposure_path = path_cross_section_sales,
+  transactions = sales,
+  exposure_columns = c(
+    count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+  ),
+  spatial_policy = "eligible_any_overflow",
+  join_left = "transactions",
+  calendar = "month",
+  trend = TRUE
+)
 
 cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
@@ -141,14 +121,14 @@ cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 # Load Rental Data -------------------------------------------------------------
 cat("Loading rental data...\n")
 
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 
 path_cross_section_rental <- here::here(
   "data",
   "processed",
+  "analysis_datasets",
   "cross_section",
-  "rentals",
-  "study_period"
+  "rentals", "study_period"
 )
 
 rentals <- rio::import(
@@ -156,44 +136,30 @@ rentals <- rio::import(
   trust = TRUE,
   col_select = c(
     "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
-    "month_id", "longitude", "latitude", "lsoa", "msoa"
+    "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
+    "easting", "northing"
   )
-) |>
-  mutate(
-    property_type = forcats::as_factor(property_type)
-  )
+)
 
 # Prepare Rental Data ----------------------------------------------------------
 cat("Preparing rental data...\n")
 
 # The rental study period ends in 2023, because no 2024 rental data are
 # available.
-spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
-  filter(radius == RAD) |>
-  select(
-    rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg, n_spill_sites,
-    spatially_eligible
-  ) |>
-  collect() |>
-  filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg)
-
-dat_rental_clean <- rentals |>
-  inner_join(spill_rental_collapsed, by = join_by(rental_id)) |>
-  mutate(log_price = log(listing_price)) |>
-  filter(
-    !is.na(spill_count_weekly_avg),
-    !is.na(spill_hrs_weekly_avg),
-    !is.na(lsoa),
-    !is.na(property_type),
-    !is.na(bedrooms),
-    !is.na(bathrooms)
-  ) |>
-  add_district_year() |>
-  mutate(
-    trend = year + (quarter - 1) / 4,
-    property_type = forcats::fct_drop(property_type)
-  )
+dat_rental_clean <- build_radius_sample(
+  market = "rentals",
+  radius_m = RAD,
+  window = "study_period",
+  exposure_path = path_cross_section_rental,
+  transactions = rentals,
+  exposure_columns = c(
+    count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+  ),
+  spatial_policy = "eligible_any_overflow",
+  join_left = "transactions",
+  calendar = "month",
+  trend = TRUE
+)
 
 cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 

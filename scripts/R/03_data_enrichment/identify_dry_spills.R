@@ -5,13 +5,13 @@
 # Author: Refactored for academic sewage spills research project
 ############################################################
 
-#' This script enriches spill data with rainfall information to identify
-#' "dry spills" - sewage spills that occurred during periods of low rainfall.
-#' Multiple methodologies are applied:
-#' - Exact site grid cell analysis
-#' - 9-cell surrounding area analysis  
-#' - EA methodology (day + prior day)
-#' - BBC methodology (4-day lookback)
+#' Keep spill starts with at least one rainfall measure below 0.25 mm.
+#' All six measures include the start day and the preceding day. The longer
+#' window also includes the two days before that.
+#'
+#' The two-day rules use the centre cell or the nine-cell maximum.
+#' The four-day rules use the nine-cell maximum. Each case has a strict
+#' version and a version that ignores missing readings.
 
 # Configuration
 ############################################################
@@ -19,16 +19,16 @@
 CONFIG <- list(
   # File paths
   spills_file = here::here(
-    "data", "processed", "matched_events_annual_data", 
-    "matched_events_annual_data.parquet"),
-  rainfall_file = here::here("data", "processed", "rainfall", "rainfall_data_cleaned.parquet"),
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"),
+  rainfall_file = here::here("data", "processed", "rainfall", "grid_rainfall_daily.parquet"),
   site_group_crosswalk_file = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   site_group_years = 2021:2024,
-  lookup_table_file = here::here("data", "processed", "rainfall", "spill_site_grid_lookup.parquet"),
-  dry_spills_export_path = here::here("data", "processed", "rainfall", "dry_spills.parquet"),
+  lookup_table_file = here::here("data", "processed", "rainfall", "site_group_rainfall_grid_lookup.parquet"),
+  dry_spills_export_path = here::here("data", "processed", "spills", "dry_spill_events.parquet"),
   
   # Rainfall parameters
   dry_threshold_mm = 0.25,
@@ -97,9 +97,9 @@ setup_parallel_processing <- function(n_cores) {
 # Data Loading Functions
 ############################################################
 
-#' Load spill data
-#' @param file_path Path to spills RData file
-#' @return data.table of spill data
+#' Attach the representative Site Group location to matched events
+#' @param file_path Path to the matched spill events in Parquet format
+#' @return A data.table of events with the Site Group grid reference
 load_spill_data <- function(file_path = CONFIG$spills_file) {
   
   logger::log_info("Loading spill data from: {basename(file_path)}")
@@ -143,7 +143,7 @@ load_rainfall_data <- function(file_path = CONFIG$rainfall_file) {
 
 #' Load spill site to grid cell lookup table
 #' @param file_path Path to lookup table parquet file
-#' @return data.table with columns: ngr, easting, northing, x_idx, y_idx, is_center
+#' @return Grid cells and centre flags keyed by site_id and ngr
 load_site_grid_lookup <- function(file_path = CONFIG$lookup_table_file) {
   
   logger::log_info("Loading site-grid lookup table from: {basename(file_path)}")
@@ -184,7 +184,7 @@ get_required_rainfall_dates <- function(spills_dt) {
 
 #' Match spills with rainfall data through spatial lookup
 #' @param spills_dt data.table with spill data and date columns
-#' @param site_grid_lookup data.table mapping NGRs to grid cells
+#' @param site_grid_lookup Grid cells for each Site Group and grid reference
 #' @param rainfall_dt data.table with rainfall data
 #' @param required_dates vector of dates to filter rainfall data
 #' @return data.table with spills joined to rainfall data
@@ -233,7 +233,7 @@ match_spills_to_rainfall <- function(spills_dt, site_grid_lookup, rainfall_dt, r
 #' @return data.table with rainfall statistics per spill
 calculate_rainfall_metrics <- function(matched_data) {
   
-  # Create spill identifier (use available columns)
+  # Within a year, simultaneous starts in the same Site Group share an ID.
   matched_data[, spill_id := paste(site_id, start_time, sep = "_")]
   
   rainfall_metrics <- calculate_standard_rainfall_indicators(
@@ -259,7 +259,7 @@ calculate_rainfall_metrics <- function(matched_data) {
 
 #' Calculate required date range for a chunk of spills (with lookback buffer)
 #' @param chunk_spills data.table with spills from a specific chunk of sites
-#' @return list with min_date and max_date (min_date includes 4-day buffer for t-4 analysis)
+#' @return The dates to read, including a buffer before the earliest start
 get_chunk_date_range <- function(chunk_spills) {
   spill_dates <- as.Date(chunk_spills$start_time)
   min_date <- min(spill_dates, na.rm = TRUE) - CONFIG$temporal_lookback_days  # Lookback for temporal analysis
@@ -436,10 +436,10 @@ filter_dry_spills <- function(final_results, dry_threshold_mm = CONFIG$dry_thres
   # Consider the six explicit rainfall columns
   rainfall_cols <- get_standard_rainfall_indicator_cols()
   
-  # Row-wise minimum across indicators (any < threshold ⇒ min < threshold)
+  # The smallest observed value determines whether any rule qualifies.
   final_results[, min_rainfall := do.call(pmin, c(.SD, na.rm = TRUE)), .SDcols = rainfall_cols]
   
-  # Keep rows with a finite minimum below threshold (exclude rows with all-NA ⇒ Inf)
+  # Exclude rows with no finite minimum, including all-missing readings.
   dry_spills <- final_results[is.finite(min_rainfall) & (min_rainfall < dry_threshold_mm)]
   
   # Remove the temporary helper column

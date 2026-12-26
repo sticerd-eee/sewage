@@ -11,8 +11,8 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/district_month.parquet
-#   - data/raw/uk_postcodes/Documents/LSOA (2011) names and codes UK as at 12_12.csv
-#   - data/raw/uk_postcodes/2602_uk_postcodes.csv
+#   - data/raw/geography/uk_postcodes/Documents/LSOA (2011) names and codes UK as at 12_12.csv
+#   - data/raw/geography/uk_postcodes/2602_uk_postcodes.csv
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
 #
 # Outputs:
@@ -39,9 +39,9 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   samples = c(sales = "sales_recent", rentals = "rentals"),
   panel = here::here("data", "processed", "lexis_nexis", "district_month.parquet"),
-  lsoa_names = here::here("data", "raw", "uk_postcodes", "Documents",
-                          "LSOA (2011) names and codes UK as at 12_12.csv"),
-  postcodes = here::here("data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"),
+  lsoa_names = here::here("data", "raw", "geography", "uk_postcodes",
+                          "Documents", "LSOA (2011) names and codes UK as at 12_12.csv"),
+  postcodes = here::here("data", "raw", "geography", "uk_postcodes", "2602_uk_postcodes.csv"),
   output_path = here::here("output", "tables", "ln_own_elsewhere_within.tex")
 )
 

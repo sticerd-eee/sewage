@@ -5,9 +5,9 @@ Build a UK-wide river flow table directly from IHDTM rasters by reconstructing
 pixel-center -> pixel-center edges from SURF/OUTF. No country masking.
 
 Outputs:
-  1) /Users/odran/Dropbox/sewage/data/processed/Rivers/River_Flow.parquet
+  1) data/processed/geography/legacy/river_flow_edges.parquet
      Columns: easting, northing, flow_easting, flow_northing  (float64)
-  2) /Users/odran/Dropbox/sewage/data/processed/Rivers/River_Lines.parquet  (GeoParquet)
+  2) data/processed/geography/legacy/river_flow_lines.parquet  (GeoParquet)
      Geometry: LINESTRING (EPSG:27700)
 """
 
@@ -25,16 +25,16 @@ from shapely.geometry import LineString
 # Config
 # ----------------------------
 CRS_EPSG = 27700  # Assume BNG if raster has no CRS
-ROOT = Path("/Users/odran/Dropbox/sewage")
+ROOT = Path(__file__).resolve().parents[3]
 
 raw_river = ROOT / "data" / "raw" / "rivers" / "digimap_download_ceh_integrated_hydrological" / "ihdtm-2016_6024334"
 surf_path = raw_river / "14jan16_SURF_0_000_000_700_1300.asc"
 outf_path = raw_river / "14jan16_OUTF_0_000_000_700_1300.asc"
 hght_path = raw_river / "14jan16_HGHT_0_000_000_700_1300.asc"  # optional; used to sanity-check alignment
 
-OUT_DIR  = ROOT / "data" / "processed" / "Rivers"
-OUT_PARQ = OUT_DIR / "River_Flow.parquet"
-OUT_GPQ  = OUT_DIR / "River_Lines.parquet"  # GeoParquet (lines)
+OUT_DIR  = ROOT / "data" / "processed" / "geography" / "legacy"
+OUT_PARQ = OUT_DIR / "river_flow_edges.parquet"
+OUT_GPQ  = OUT_DIR / "river_flow_lines.parquet"  # GeoParquet (lines)
 
 # D8 offsets (row, col) corresponding to OUTF codes
 OFFSETS = {

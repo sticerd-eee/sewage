@@ -391,7 +391,7 @@ render_table <- function(data, caption) {
 
 ```{r data-loading}
 sales_controls <- arrow::read_parquet(
-  root_path("data", "processed", "house_price.parquet")
+  root_path("data", "processed", "transactions", "sales.parquet")
 ) |>
   dplyr::select(
     house_id, price, month_id, qtr_id,
@@ -404,7 +404,7 @@ sales_controls <- arrow::read_parquet(
   )
 
 rental_controls <- arrow::read_parquet(
-  root_path("data", "processed", "zoopla", "zoopla_rentals.parquet")
+  root_path("data", "processed", "transactions", "rentals.parquet")
 ) |>
   dplyr::select(
     rental_id, listing_price, month_id, qtr_id,
@@ -415,25 +415,25 @@ rental_controls <- arrow::read_parquet(
   )
 
 cross_section_sales <- arrow::open_dataset(
-  root_path("data", "processed", "cross_section", "sales", "prior_to_sale")
+  root_path("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
 ) |>
   dplyr::filter(radius == RAD, n_spill_sites > 0) |>
   dplyr::collect()
 
 cross_section_rentals <- arrow::open_dataset(
-  root_path("data", "processed", "cross_section", "rentals", "prior_to_rental")
+  root_path("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
 ) |>
   dplyr::filter(radius == RAD, n_spill_sites > 0) |>
   dplyr::collect()
 
 house_site_sales <- arrow::open_dataset(
-  root_path("data", "processed", "cross_section", "sales", "prior_to_sale_house_site")
+  root_path("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale_site_group_pairs")
 ) |>
   dplyr::filter(radius == RAD) |>
   dplyr::collect()
 
 rental_site_rentals <- arrow::open_dataset(
-  root_path("data", "processed", "cross_section", "rentals", "prior_to_rental_rental_site")
+  root_path("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental_site_group_pairs")
 ) |>
   dplyr::filter(radius == RAD) |>
   dplyr::collect()
@@ -515,7 +515,7 @@ build_long_difference <- function(data) {
 
 build_repeat_pairs <- function(market) {
   agg_spill <- arrow::read_parquet(
-    root_path("data", "processed", "agg_spill_stats", "agg_spill_qtr.parquet")
+    root_path("data", "processed", "spills", "site_group_spills_quarterly.parquet")
   ) |>
     dplyr::select(site_id, qtr_id, spill_count_qt)
 
@@ -547,14 +547,14 @@ build_repeat_pairs <- function(market) {
 
   if (market == "sales") {
     repeat_ids <- arrow::read_parquet(
-      root_path("data", "processed", "repeated_transactions", "repeated_sales.parquet")
+      root_path("data", "processed", "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet")
     )
 
     transactions <- sales_controls |>
       dplyr::select(house_id, price, qtr_id, latitude, longitude)
 
     lookup <- arrow::read_parquet(
-      root_path("data", "processed", "spill_house_lookup.parquet")
+      root_path("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet")
     ) |>
       dplyr::filter(distance_m <= RAD) |>
       dplyr::select(house_id, site_id, distance_m)
@@ -600,14 +600,14 @@ build_repeat_pairs <- function(market) {
       )
   } else {
     repeat_ids <- arrow::read_parquet(
-      root_path("data", "processed", "repeated_transactions", "repeated_rentals.parquet")
+      root_path("data", "processed", "analysis_datasets", "repeat_transactions", "rentals_repeat_mapping.parquet")
     )
 
     transactions <- rental_controls |>
       dplyr::select(rental_id, listing_price, qtr_id, latitude, longitude)
 
     lookup <- arrow::read_parquet(
-      root_path("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+      root_path("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
     ) |>
       dplyr::filter(distance_m <= RAD) |>
       dplyr::select(rental_id, site_id, distance_m)
@@ -818,14 +818,14 @@ hedonic_rentals_model <- fixest::feols(
 )
 
 long_sales <- arrow::open_dataset(
-  root_path("data", "processed", "long_difference", "long_diff_grid_house_sales")
+  root_path("data", "processed", "analysis_datasets", "long_difference", "sales_grid_yearly")
 ) |>
   dplyr::filter(radius == RAD) |>
   dplyr::collect() |>
   build_long_difference()
 
 long_rentals <- arrow::open_dataset(
-  root_path("data", "processed", "long_difference", "long_diff_grid_rentals")
+  root_path("data", "processed", "analysis_datasets", "long_difference", "rentals_grid_yearly")
 ) |>
   dplyr::filter(radius == RAD) |>
   dplyr::collect() |>

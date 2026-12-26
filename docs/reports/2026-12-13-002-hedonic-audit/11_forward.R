@@ -5,7 +5,7 @@ source(file.path(root,"blocks.R"))
 # Reset the count, allow a 7-day gap, use neither future events nor outcomes
 # to form the historical regressor. Matched identities remain retrospective.
 a <- readRDS(cache("reliability_annual"))
-e <- as.data.table(read_parquet(input("matched_events_annual_data","matched_events_annual_data.parquet"),
+e <- as.data.table(read_parquet(input("spills","matched_events","spill_events_matched.parquet"),
         col_select=c("site_id","start_time","end_time","year")))
 origin <- as.numeric(as.POSIXct("2021-01-01",tz="UTC"))
 e <- e[year>=2021,.(site_id,start=as.numeric(start_time)-origin,end=as.numeric(end_time)-origin)]

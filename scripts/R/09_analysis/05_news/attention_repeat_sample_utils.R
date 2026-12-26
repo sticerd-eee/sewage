@@ -9,11 +9,11 @@
 # Date: 2026-12-01
 #
 # Inputs:
-#   - data/processed/house_price_long_run.parquet
-#   - data/processed/zoopla/zoopla_rentals_long_run.parquet
-#   - data/processed/repeated_transactions/repeated_sales.parquet
-#   - data/processed/repeated_transactions/repeated_rentals.parquet
-#   - data/processed/site_nearest_long_run.parquet
+#   - data/processed/transactions/sales_long_run.parquet
+#   - data/processed/transactions/rentals_long_run.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/sales_repeat_mapping.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/rentals_repeat_mapping.parquet
+#   - data/processed/proximity/coordinate_nearest_site_group_long_run.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #
 # ==============================================================================
@@ -46,7 +46,7 @@ local({
       comparison_id = "1000_vs_1000_2000", comparison_label = "0-1000m vs 1000-2000m",
       near_min = 0L, near_max = 1000L, far_min = 1000L, far_max = 2000L
     ),
-    lookup = here::here("data", "processed", "site_nearest_long_run.parquet"),
+    lookup = here::here("data", "processed", "proximity", "coordinate_nearest_site_group_long_run.parquet"),
     articles = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
     # The attention calendar runs from the first month of the stored article
     # series, so the log stock is defined and smooth over both market windows.
@@ -64,15 +64,15 @@ local({
       id = "house_id", date = "date_of_transfer", date_type = "timestamp_utc",
       price = "price", start = as.Date("1995-01-01"), end = as.Date("2024-12-31"),
       change_cols = "property_type",
-      history = here::here("data", "processed", "house_price_long_run.parquet"),
-      mapping = here::here("data", "processed", "repeated_transactions", "repeated_sales.parquet")
+      history = here::here("data", "processed", "transactions", "sales_long_run.parquet"),
+      mapping = here::here("data", "processed", "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet")
     ),
     rentals = list(
       id = "rental_id", date = "rented_est", date_type = "date",
       price = "listing_price", start = as.Date("2014-01-01"), end = as.Date("2023-12-31"),
       change_cols = c("property_type", "bedrooms", "bathrooms"),
-      history = here::here("data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"),
-      mapping = here::here("data", "processed", "repeated_transactions", "repeated_rentals.parquet")
+      history = here::here("data", "processed", "transactions", "rentals_long_run.parquet"),
+      mapping = here::here("data", "processed", "analysis_datasets", "repeat_transactions", "rentals_repeat_mapping.parquet")
     )
   )
 

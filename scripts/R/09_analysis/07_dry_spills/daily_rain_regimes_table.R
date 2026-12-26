@@ -12,7 +12,7 @@
 # Date: 2026-03-07
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_daily.parquet
+#   - data/processed/spills/site_group_spills_daily_with_rainfall.parquet
 #
 # Outputs:
 #   - output/tables/dry_spill_daily_rain_regimes.tex
@@ -125,8 +125,8 @@ cat("Loading daily spill panel...\n")
 daily_path <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_daily.parquet"
+  "spills",
+  "site_group_spills_daily_with_rainfall.parquet"
 )
 
 dat_daily <- arrow::read_parquet(

@@ -51,7 +51,7 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   output_dir = here::here("data", "processed", "agg_spill_stats")
 )
 
@@ -93,7 +93,7 @@ load_data_to_db <- function(con) {
     logger::log_info("Loading monthly spill data")
     dat_mo <- import(
       file.path(
-        CONFIG$processed_dir, "agg_spill_stats", "agg_spill_mo.parquet"
+        CONFIG$processed_dir, "spills", "site_group_spills_monthly.parquet"
       ),
       trust = TRUE
     )
@@ -111,7 +111,7 @@ load_data_to_db <- function(con) {
     logger::log_info("Loading quarterly spill data")
     dat_qtr <- import(
       file.path(
-        CONFIG$processed_dir, "agg_spill_stats", "agg_spill_qtr.parquet"
+        CONFIG$processed_dir, "spills", "site_group_spills_quarterly.parquet"
       ),
       trust = TRUE
     )
@@ -385,8 +385,8 @@ main <- function(refresh_db = FALSE) {
 # check they are the same
 file_path_mo_og <- here::here("data", "processed", "dat_panel_site_mo")
 file_path_qtr_og <- here::here("data", "processed", "dat_panel_site_qtr")
-file_path_new_mo <- here::here("data", "processed", "agg_spill_stats", "agg_spill_stats_mo.parquet")
-file_path_new_qtr <- here::here("data", "processed", "agg_spill_stats", "agg_spill_stats_qtr.parquet")
+file_path_new_mo <- here::here("data", "processed", "spills", "site_group_spills_monthly_with_thresholds.parquet")
+file_path_new_qtr <- here::here("data", "processed", "spills", "site_group_spills_quarterly_with_thresholds.parquet")
 
 data_mo_og <- open_dataset(file_path_mo_og) %>%
   filter(radius == 2000) %>%

@@ -10,10 +10,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/tables/did_articles_lagged_sales_grid.tex
@@ -35,15 +35,12 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "tibble"
 )
 
 check_required_packages(REQUIRED_PACKAGES)
-
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
 
@@ -76,24 +73,20 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  analysis_start_month_id = 1L,
-  sales_end_month_id = 48L,
-  # December 2023, because no 2024 rental data are available.
-  rental_end_month_id = 36L,
   # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
   articles_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
   rental_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   sales_cross_section_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
   ),
   rental_cross_section_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
   ),
   output_path = here::here(
     "output", "tables", "did_articles_lagged_sales_grid.tex"
@@ -155,17 +148,33 @@ estimate_rental_model <- function(dat) {
   )
 }
 
+prepare_lagged_articles <- function(base_sample, articles, market, radius, lag) {
+  joined <- join_lagged_cumulative_articles(
+    base_sample, articles, lag, start_qtr_id = CONFIG$article_start_qtr_id
+  )
+  n_supported <- sum(base_sample$qtr_id - lag >= CONFIG$article_start_qtr_id)
+  log_sample_step(
+    market, radius, "prior", paste("within article history at lag", lag),
+    nrow(base_sample), n_supported
+  )
+  log_sample_step(
+    market, radius, "prior", paste("article quarter joined at lag", lag),
+    n_supported, nrow(joined)
+  )
+  sample <- dplyr::filter(joined, is.finite(.data$log_cumulative_articles))
+  log_sample_step(
+    market, radius, "prior", paste("log_cumulative_articles finite at lag", lag),
+    nrow(joined), nrow(sample)
+  )
+  sample
+}
+
 estimate_sales_lag_path <- function(base_sample, articles, radius) {
   models <- vector("list", length(CONFIG$lags))
   names(models) <- paste0("lag_", CONFIG$lags)
 
   for (lag in CONFIG$lags) {
-    dat <- join_lagged_cumulative_articles(
-      base_sample,
-      articles,
-      lag = lag,
-      start_qtr_id = CONFIG$article_start_qtr_id
-    )
+    dat <- prepare_lagged_articles(base_sample, articles, "sales", radius, lag)
 
     models[[paste0("lag_", lag)]] <- estimate_sales_model(dat)
     cat(sprintf(
@@ -178,12 +187,7 @@ estimate_sales_lag_path <- function(base_sample, articles, radius) {
 }
 
 estimate_rental_benchmark <- function(base_sample, articles, radius) {
-  dat <- join_lagged_cumulative_articles(
-    base_sample,
-    articles,
-    lag = 0L,
-    start_qtr_id = CONFIG$article_start_qtr_id
-  )
+  dat <- prepare_lagged_articles(base_sample, articles, "rentals", radius, lag = 0L)
   model <- estimate_rental_model(dat)
   cat(sprintf(
     "  Rentals %dm contemporaneous benchmark: N = %s\n",
@@ -288,10 +292,7 @@ main <- function() {
   articles <- load_articles()
   transactions <- load_intensive_transactions(
     sales_path = CONFIG$sales_path,
-    rental_path = CONFIG$rental_path,
-    start_month_id = CONFIG$analysis_start_month_id,
-    sales_end_month_id = CONFIG$sales_end_month_id,
-    rental_end_month_id = CONFIG$rental_end_month_id
+    rental_path = CONFIG$rental_path
   )
   results_by_radius <- vector("list", length(CONFIG$radii))
   names(results_by_radius) <- paste0(CONFIG$radii, "m")
@@ -303,18 +304,12 @@ main <- function() {
     sales_base <- prepare_intensive_sales_base(
       radius,
       transactions$sales,
-      cross_section_path = CONFIG$sales_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$sales_end_month_id,
-      drop_missing_msoa = FALSE
+      cross_section_path = CONFIG$sales_cross_section_path
     )
     rental_base <- prepare_intensive_rental_base(
       radius,
       transactions$rentals,
-      cross_section_path = CONFIG$rental_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$rental_end_month_id,
-      drop_missing_msoa = FALSE
+      cross_section_path = CONFIG$rental_cross_section_path
     )
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(sales_base, articles, radius),

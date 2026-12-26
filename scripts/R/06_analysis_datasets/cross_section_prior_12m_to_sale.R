@@ -2,21 +2,21 @@
 # Twelve-Month Prior-to-Sale Exposure Builder
 # ==============================================================================
 #
-# Purpose: How much sewage was spilled near each sale in the twelve months
-#          before it?
+# Purpose: Measure exposure over the last 365 days before each sale.
+#          Report pairs and totals only for radii with a Site Group.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-11-19
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/sales/prior_12m_to_sale/
-#   - data/processed/cross_section/sales/prior_12m_to_sale_house_site/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale_site_group_pairs/
 #   - output/log/cross_section_prior_12m_to_sale.log
 #
 # ==============================================================================
@@ -71,21 +71,21 @@ CONFIG <- list(
   market = "sale",
   processed_dir = here::here("data", "processed"),
   output_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_12_months_to_sale"
   ),
   site_output_path = here::here(
-    "data", "processed", "cross_section", "sales",
-    "prior_12m_to_sale_house_site"
+    "data", "processed", "analysis_datasets", "cross_section",
+    "sales", "prior_12_months_to_sale_site_group_pairs"
   ),
   radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
-  # Start of the spill record. Windows of transactions before 2022 are shorter.
+  # Truncate the window at 1 January 2021 and require at least 30 complete days.
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   window_days = 365L,
   chunk_size = 50000,
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   log_file = LOG_FILE
 )

@@ -2,21 +2,21 @@
 # Twelve-Month Prior-to-Rental Exposure Builder
 # ==============================================================================
 #
-# Purpose: How much sewage was spilled near each rental in the twelve months
-#          before it?
+# Purpose: Measure spills in the 365 days before the estimated rental date.
+#          Report pairs and totals only for radii with a Site Group.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-11-19
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/matched_events_annual_data/matched_events_annual_data.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/spill_events_matched.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/rentals/prior_12m_to_rental/
-#   - data/processed/cross_section/rentals/prior_12m_to_rental_rental_site/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental_site_group_pairs/
 #   - output/log/cross_section_prior_12m_to_rental.log
 #
 # ==============================================================================
@@ -71,21 +71,21 @@ CONFIG <- list(
   market = "rental",
   processed_dir = here::here("data", "processed"),
   output_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_12_months_to_rental"
   ),
   site_output_path = here::here(
-    "data", "processed", "cross_section", "rentals",
-    "prior_12m_to_rental_rental_site"
+    "data", "processed", "analysis_datasets", "cross_section",
+    "rentals", "prior_12_months_to_rental_site_group_pairs"
   ),
   radius_thresholds = c(250, 500, 1000),
   base_year = 2021,
-  # Start of the spill record. Windows of transactions before 2022 are shorter.
+  # Truncate the window at 1 January 2021 and require at least 30 complete days.
   window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
   window_days = 365L,
   chunk_size = 50000,
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   log_file = LOG_FILE
 )

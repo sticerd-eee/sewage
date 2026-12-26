@@ -10,12 +10,12 @@
 # Date: 2026-10-06
 #
 # Inputs:
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/ - House-site pairs
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/ - Rental-site pairs
-#   - data/processed/cross_section/sales/prior_12m_to_sale_house_site/ - House-site pairs, twelve-month window
-#   - data/processed/cross_section/rentals/prior_12m_to_rental_rental_site/ - Rental-site pairs, twelve-month window
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs/ - House-site pairs
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs/ - Rental-site pairs
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale_site_group_pairs/ - House-site pairs, twelve-month window
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental_site_group_pairs/ - Rental-site pairs, twelve-month window
+#   - data/processed/transactions/sales.parquet - House sales transactions
+#   - data/processed/transactions/rentals.parquet - Rental transactions
 #   - data/processed/upstream_downstream/spill_house_signed.csv - Upstream/downstream house-site pairs
 #   - data/processed/upstream_downstream/spill_rental_signed.csv - Upstream/downstream rental-site pairs
 #
@@ -107,7 +107,7 @@ run_for_radius <- function(RAD, window) {
 
   # Property-overflow pairs with spill exposure over the window
   dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", window$sales_dataset)
+    here::here("data", "processed", "analysis_datasets", "cross_section", "sales", window$sales_dataset)
   ) |>
     filter(radius == RAD) |>
     select(house_id, site_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>
@@ -186,7 +186,7 @@ run_for_radius <- function(RAD, window) {
 
   # Property-overflow pairs with spill exposure over the window
   dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", window$rentals_dataset)
+    here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", window$rentals_dataset)
   ) |>
     filter(radius == RAD) |>
     select(rental_id, site_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |>

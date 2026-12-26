@@ -10,10 +10,10 @@
 # Date: 2026-12-16
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/tables/hedonic_spatial_fes.tex
@@ -46,7 +46,7 @@ suppressPackageStartupMessages({
   library(fixest)
 })
 
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -62,9 +62,9 @@ CONFIG <- list(
     Sales = list(
       key = "house_id",
       price = "price",
-      property_path = here::here("data", "processed", "house_price.parquet"),
+      property_path = here::here("data", "processed", "transactions", "sales.parquet"),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "sales", "prior_to_sale"
+        "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
       ),
       controls = c("property_type", "old_new", "duration")
     ),
@@ -72,10 +72,10 @@ CONFIG <- list(
       key = "rental_id",
       price = "listing_price",
       property_path = here::here(
-        "data", "processed", "zoopla", "zoopla_rentals.parquet"
+        "data", "processed", "transactions", "rentals.parquet"
       ),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+        "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
       ),
       controls = c("property_type", "bedrooms", "bathrooms")
     )
@@ -87,40 +87,31 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# Load property characteristics with the same complete-case filter as
-# hedonic_continuous_prior.R.
+# Load property characteristics and locations.
 read_market <- function(spec) {
   variables <- c(
-    spec$key, spec$price, "month_id", "lsoa", "msoa",
-    "easting", "northing", spec$controls
+    spec$key, spec$price, "month_id", "qtr_id", "lsoa", "msoa",
+    "easting", "northing", "latitude", "longitude", spec$controls
   )
-  arrow::read_parquet(spec$property_path, col_select = all_of(variables)) |>
-    filter(
-      if_all(
-        all_of(c("lsoa", "msoa", "easting", "northing", spec$controls)),
-        ~ !is.na(.x)
-      ),
-      !is.na(.data[[spec$price]]),
-      .data[[spec$price]] > 0
-    ) |>
-    select(-all_of(spec$price))
+  arrow::read_parquet(spec$property_path, col_select = all_of(variables))
 }
 
 # Join radius exposure and drop lsoa + lad^year singletons once so District,
 # MSOA, and LSOA rows share the exact same estimation sample.
-common_sample <- function(properties, spec, radius_m) {
-  d <- arrow::open_dataset(spec$exposure_dir) |>
-    filter(
-      radius == radius_m,
-      n_spill_sites > 0,
-      !is.na(spill_count_weekly_avg),
-      # Require non-missing hours too to match hedonic_continuous_prior.R.
-      !is.na(spill_hrs_weekly_avg)
-    ) |>
-    select(all_of(spec$key), spill_count_weekly_avg) |>
-    collect() |>
-    inner_join(properties, by = spec$key, relationship = "one-to-one") |>
-    add_district_year()
+common_sample <- function(properties, market, spec, radius_m) {
+  d <- build_radius_sample(
+    market = tolower(market),
+    radius_m = radius_m,
+    window = "prior",
+    exposure_path = spec$exposure_dir,
+    transactions = properties,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month"
+  ) |>
+    select(-spill_hrs_weekly_avg, -log_price, -all_of(spec$price))
 
   sample_fit <- feols(
     spill_count_weekly_avg ~ 1 | lsoa + lad^year,
@@ -128,7 +119,12 @@ common_sample <- function(properties, spec, radius_m) {
     vcov = "iid",
     notes = FALSE
   )
-  d[obs(sample_fit), ]
+  common <- d[obs(sample_fit), ]
+  log_sample_step(
+    tolower(market), radius_m, "prior", "lsoa and lad^year singletons removed",
+    nrow(d), nrow(common)
+  )
+  common
 }
 
 
@@ -224,7 +220,7 @@ analyse_market <- function(market, spec) {
   cat("Loading", market, "...\n")
   properties <- read_market(spec)
   bind_rows(lapply(CONFIG$radii, function(radius_m) {
-    d <- common_sample(properties, spec, radius_m)
+    d <- common_sample(properties, market, spec, radius_m)
     result <- bind_rows(lapply(names(CONFIG$locations), function(location) {
       location_summary(d, market, spec, radius_m, location)
     }))

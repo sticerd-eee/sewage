@@ -125,9 +125,9 @@ collect_prior_exposure_fixture <- function(producer_env, data) {
 }
 
 write_rental_fixture <- function(root) {
-  zoopla_dir <- file.path(root, "zoopla")
-  event_dir <- file.path(root, "matched_events_annual_data")
-  dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
 
   arrow::write_parquet(
@@ -136,11 +136,11 @@ write_rental_fixture <- function(root) {
       listing_price = 1200,
       rented_est = as.Date("2024-03-15")
     ),
-    file.path(zoopla_dir, "zoopla_rentals.parquet")
+    file.path(root, "transactions", "rentals.parquet")
   )
   arrow::write_parquet(
     tibble(rental_id = "001", site_id = 10L, distance_m = 100),
-    file.path(zoopla_dir, "spill_rental_lookup.parquet")
+    file.path(root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -155,7 +155,7 @@ write_rental_fixture <- function(root) {
       ),
       year = c(2024L, 2024L)
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
   arrow::write_parquet(
     tidyr::expand_grid(site_id = 10L, year = 2021:2024) |>
@@ -174,7 +174,7 @@ assert_rental_time_contract <- function(producer_env, fixture_root, label) {
   producer_env$CONFIG$processed_dir <- fixture_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
     fixture_root,
-    "matched_events_annual_data",
+    "spills", "matched_events",
     "site_group_crosswalk.parquet"
   )
 
@@ -245,10 +245,11 @@ entrypoint_specs <- list(
       "scripts", "R", "06_analysis_datasets", "house_spill_prior_to_sale.R"
     ),
     market = "sale", grain = "site",
-    input = "house_price.parquet", lookup = "spill_house_lookup.parquet",
+    input = file.path("transactions", "sales.parquet"),
+    lookup = file.path("proximity", "sales_site_group_pairs_within_10km.parquet"),
     output = file.path(
-      "data", "processed", "cross_section", "sales",
-      "prior_to_sale_house_site"
+      "data", "processed", "analysis_datasets", "cross_section",
+      "sales", "prior_to_sale_site_group_pairs"
     ),
     log = file.path("output", "log", "house_site_prior_to_sale.log"),
     chunk_size = 10000, create = "create_prior_to_sale_db"
@@ -258,11 +259,11 @@ entrypoint_specs <- list(
       "scripts", "R", "06_analysis_datasets", "rental_spill_prior_to_rental.R"
     ),
     market = "rental", grain = "site",
-    input = file.path("zoopla", "zoopla_rentals.parquet"),
-    lookup = file.path("zoopla", "spill_rental_lookup.parquet"),
+    input = file.path("transactions", "rentals.parquet"),
+    lookup = file.path("proximity", "rentals_site_group_pairs_within_10km.parquet"),
     output = file.path(
-      "data", "processed", "cross_section", "rentals",
-      "prior_to_rental_rental_site"
+      "data", "processed", "analysis_datasets", "cross_section",
+      "rentals", "prior_to_rental_site_group_pairs"
     ),
     log = file.path("output", "log", "rental_spill_prior_to_rental.log"),
     chunk_size = 10000, create = "create_prior_to_rental_db"
@@ -272,9 +273,10 @@ entrypoint_specs <- list(
       "scripts", "R", "06_analysis_datasets", "cross_section_prior_to_sale.R"
     ),
     market = "sale", grain = "radius",
-    input = "house_price.parquet", lookup = "spill_house_lookup.parquet",
+    input = file.path("transactions", "sales.parquet"),
+    lookup = file.path("proximity", "sales_site_group_pairs_within_10km.parquet"),
     output = file.path(
-      "data", "processed", "cross_section", "sales", "prior_to_sale"
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
     ),
     log = file.path("output", "log", "cross_section_prior_to_sale.log"),
     chunk_size = 100000, create = "create_prior_to_sale_db"
@@ -284,10 +286,10 @@ entrypoint_specs <- list(
       "scripts", "R", "06_analysis_datasets", "cross_section_prior_to_rental.R"
     ),
     market = "rental", grain = "radius",
-    input = file.path("zoopla", "zoopla_rentals.parquet"),
-    lookup = file.path("zoopla", "spill_rental_lookup.parquet"),
+    input = file.path("transactions", "rentals.parquet"),
+    lookup = file.path("proximity", "rentals_site_group_pairs_within_10km.parquet"),
     output = file.path(
-      "data", "processed", "cross_section", "rentals", "prior_to_rental"
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
     ),
     log = file.path("output", "log", "cross_section_prior_to_rental.log"),
     chunk_size = 100000, create = "create_prior_to_rental_db"
@@ -426,9 +428,9 @@ for (label in names(producer_envs)) {
 }
 
 write_prefix_fixture <- function(root, transaction_times) {
-  zoopla_dir <- file.path(root, "zoopla")
-  event_dir <- file.path(root, "matched_events_annual_data")
-  dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
 
   transaction_positions <- seq_along(transaction_times)
@@ -440,7 +442,7 @@ write_prefix_fixture <- function(root, transaction_times) {
       price = as.double(transaction_positions * 100000),
       date_of_transfer = transaction_times
     ),
-    file.path(root, "house_price.parquet")
+    file.path(root, "transactions", "sales.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -448,7 +450,7 @@ write_prefix_fixture <- function(root, transaction_times) {
       listing_price = as.double(transaction_positions * 1000),
       rented_est = as.Date(transaction_times)
     ),
-    file.path(zoopla_dir, "zoopla_rentals.parquet")
+    file.path(root, "transactions", "rentals.parquet")
   )
 
   lookup_rows <- tibble(
@@ -463,7 +465,7 @@ write_prefix_fixture <- function(root, transaction_times) {
       site_id = as.integer(.data$site_id),
       distance_m = as.double(.data$distance_m)
     ),
-    file.path(root, "spill_house_lookup.parquet")
+    file.path(root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     transmute(
@@ -472,7 +474,7 @@ write_prefix_fixture <- function(root, transaction_times) {
       site_id = as.integer(.data$site_id),
       distance_m = as.double(.data$distance_m)
     ),
-    file.path(zoopla_dir, "spill_rental_lookup.parquet")
+    file.path(root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
 
   supported_sites <- tidyr::expand_grid(site_id = c(10L, 30L), year = 2021:2024) |>
@@ -496,7 +498,7 @@ write_prefix_fixture <- function(root, transaction_times) {
       end_time = as.POSIXct(character(), tz = "UTC"),
       year = integer()
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
 
   invisible(root)
@@ -716,9 +718,9 @@ for (invalid_count in list(NA_real_, -1, 1.5, "invalid")) {
 }
 
 write_evidence_output_fixture <- function(root) {
-  zoopla_dir <- file.path(root, "zoopla")
-  event_dir <- file.path(root, "matched_events_annual_data")
-  dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
 
   transaction_times <- as.POSIXct(
@@ -731,7 +733,7 @@ write_evidence_output_fixture <- function(root) {
       price = c(100000L, 200000L),
       date_of_transfer = transaction_times
     ),
-    file.path(root, "house_price.parquet")
+    file.path(root, "transactions", "sales.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -739,7 +741,7 @@ write_evidence_output_fixture <- function(root) {
       listing_price = c(1000, 2000),
       rented_est = as.Date(transaction_times)
     ),
-    file.path(zoopla_dir, "zoopla_rentals.parquet")
+    file.path(root, "transactions", "rentals.parquet")
   )
 
   lookup <- tidyr::expand_grid(transaction_id = c("001", "002"), site_id = 10:15) |>
@@ -751,7 +753,7 @@ write_evidence_output_fixture <- function(root) {
       site_id = as.integer(.data$site_id),
       distance_m = as.double(.data$distance_m)
     ),
-    file.path(root, "spill_house_lookup.parquet")
+    file.path(root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     transmute(
@@ -760,7 +762,7 @@ write_evidence_output_fixture <- function(root) {
       site_id = as.integer(.data$site_id),
       distance_m = as.double(.data$distance_m)
     ),
-    file.path(zoopla_dir, "spill_rental_lookup.parquet")
+    file.path(root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
 
   crosswalk <- tidyr::expand_grid(site_id = 10:15, year = 2021:2024) |>
@@ -792,7 +794,7 @@ write_evidence_output_fixture <- function(root) {
       end_time = as.POSIXct("2023-01-10 02:00:00", tz = "UTC"),
       year = 2023L
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
 
   invisible(root)
@@ -817,7 +819,7 @@ for (label in c("sale_site", "rental_site")) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- evidence_output_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    evidence_output_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    evidence_output_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   producer_env$CONFIG$radius_thresholds <- 250L
   data <- producer_env$load_data()
@@ -1037,7 +1039,7 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- prefix_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    prefix_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    prefix_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   data <- producer_env$load_data()
 
@@ -1172,7 +1174,7 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- unsupported_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    unsupported_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    unsupported_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   error <- tryCatch(producer_env$load_data(), error = identity)
   assert_true(inherits(error, "error"), paste(label, "must reject an unsupported later year"))
@@ -1267,9 +1269,9 @@ assert_identical(
 )
 
 write_eligibility_fixture <- function(root, transaction_times) {
-  zoopla_dir <- file.path(root, "zoopla")
-  event_dir <- file.path(root, "matched_events_annual_data")
-  dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
 
   transaction_times <- as.POSIXct(transaction_times, tz = "UTC")
@@ -1281,7 +1283,7 @@ write_eligibility_fixture <- function(root, transaction_times) {
       price = as.integer(transaction_positions * 100000),
       date_of_transfer = transaction_times
     ),
-    file.path(root, "house_price.parquet")
+    file.path(root, "transactions", "sales.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -1289,15 +1291,15 @@ write_eligibility_fixture <- function(root, transaction_times) {
       listing_price = as.double(transaction_positions * 1000),
       rented_est = transaction_times
     ),
-    file.path(zoopla_dir, "zoopla_rentals.parquet")
+    file.path(root, "transactions", "rentals.parquet")
   )
   arrow::write_parquet(
     tibble(house_id = character(), site_id = integer(), distance_m = double()),
-    file.path(root, "spill_house_lookup.parquet")
+    file.path(root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     tibble(rental_id = character(), site_id = integer(), distance_m = double()),
-    file.path(zoopla_dir, "spill_rental_lookup.parquet")
+    file.path(root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     tibble(
@@ -1316,7 +1318,7 @@ write_eligibility_fixture <- function(root, transaction_times) {
       end_time = as.POSIXct(character(), tz = "UTC"),
       year = integer()
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
 
   invisible(root)
@@ -1333,7 +1335,7 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- eligibility_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    eligibility_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    eligibility_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   data <- producer_env$load_data()
   transaction_dt <- data[[spec$transaction]]
@@ -1371,14 +1373,14 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- ineligible_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    ineligible_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    ineligible_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   stage_sentinel <- file.path(ineligible_root, paste0(label, ".stage"))
   error <- tryCatch(producer_env$load_data(), error = identity)
   input_name <- if (identical(spec$id, "house_id")) {
-    "house_price.parquet"
+    "sales.parquet"
   } else {
-    "zoopla_rentals.parquet"
+    "rentals.parquet"
   }
   record_expected_contract_failure(
     paste(label, "empty eligible cohort"),
@@ -1410,7 +1412,7 @@ rewrite_transaction_ids <- function(root, market, ids, value_name = NULL) {
       date_of_transfer = times
     )
     names(values)[2] <- value_name
-    arrow::write_parquet(tibble::as_tibble(values), file.path(root, "house_price.parquet"))
+    arrow::write_parquet(tibble::as_tibble(values), file.path(root, "transactions", "sales.parquet"))
   } else {
     if (is.null(value_name)) value_name <- "listing_price"
     values <- list(
@@ -1421,7 +1423,7 @@ rewrite_transaction_ids <- function(root, market, ids, value_name = NULL) {
     names(values)[2] <- value_name
     arrow::write_parquet(
       tibble::as_tibble(values),
-      file.path(root, "zoopla", "zoopla_rentals.parquet")
+      file.path(root, "transactions", "rentals.parquet")
     )
   }
 }
@@ -1443,7 +1445,7 @@ for (id_case in c("missing", "duplicate", "numeric")) {
     producer_env <- source_prior_exposure_producer(spec$path)
     producer_env$CONFIG$processed_dir <- id_root
     producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-      id_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+      id_root, "spills", "matched_events", "site_group_crosswalk.parquet"
     )
     error <- tryCatch(producer_env$load_data(), error = identity)
     record_expected_contract_failure(
@@ -1471,7 +1473,7 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- id_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    id_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    id_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   data <- producer_env$load_data()
   assert_identical(
@@ -1491,7 +1493,7 @@ for (label in c("rental_site", "rental_radius")) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- wrong_rental_value_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    wrong_rental_value_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    wrong_rental_value_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   assert_error_contains(
     producer_env$load_data(),
@@ -1509,18 +1511,18 @@ write_eligibility_fixture(
 )
 arrow::write_parquet(
   tibble(house_id = "002", site_id = 10L, distance_m = 100),
-  file.path(empty_then_populated_root, "spill_house_lookup.parquet")
+  file.path(empty_then_populated_root, "proximity", "sales_site_group_pairs_within_10km.parquet")
 )
 arrow::write_parquet(
   tibble(rental_id = "002", site_id = 10L, distance_m = 100),
-  file.path(empty_then_populated_root, "zoopla", "spill_rental_lookup.parquet")
+  file.path(empty_then_populated_root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
 )
 for (label in c("sale_site", "rental_site")) {
   spec <- producer_specs[[label]]
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- empty_then_populated_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    empty_then_populated_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    empty_then_populated_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   data <- producer_env$load_data()
   empty_chunk <- producer_env$process_chunk("001", data)
@@ -1548,7 +1550,7 @@ for (label in c("sale_radius", "rental_radius")) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- empty_then_populated_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    empty_then_populated_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    empty_then_populated_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   producer_env$CONFIG$radius_thresholds <- c(250L, 500L, 1000L)
   producer_env$CONFIG$chunk_size <- 1L
@@ -1768,7 +1770,7 @@ for (label in names(producer_specs)) {
   producer_env <- source_prior_exposure_producer(spec$path)
   producer_env$CONFIG$processed_dir <- empty_then_populated_root
   producer_env$CONFIG$site_group_crosswalk_path <- file.path(
-    empty_then_populated_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+    empty_then_populated_root, "spills", "matched_events", "site_group_crosswalk.parquet"
   )
   producer_env$CONFIG$radius_thresholds <- c(250L, 500L)
   producer_env$CONFIG$chunk_size <- 1L
@@ -1842,7 +1844,7 @@ local({
   diagnostic_env$CONFIG$processed_dir <- empty_then_populated_root
   diagnostic_env$CONFIG$site_group_crosswalk_path <- file.path(
     empty_then_populated_root,
-    "matched_events_annual_data",
+    "spills", "matched_events",
     "site_group_crosswalk.parquet"
   )
   diagnostic_env$CONFIG$radius_thresholds <- c(250L, 500L)
@@ -1876,7 +1878,7 @@ local({
 failure_env <- source_prior_exposure_producer(producer_specs$sale_radius$path)
 failure_env$CONFIG$processed_dir <- empty_then_populated_root
 failure_env$CONFIG$site_group_crosswalk_path <- file.path(
-  empty_then_populated_root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+  empty_then_populated_root, "spills", "matched_events", "site_group_crosswalk.parquet"
 )
 failure_env$CONFIG$radius_thresholds <- c(250L, 500L)
 failure_env$CONFIG$chunk_size <- 1L
@@ -2495,9 +2497,9 @@ for (market in c("sale", "rental")) {
 # reported_na year (2022), and an absent year (2024) that falls after the
 # window, which is what the na-then-absent sequence requires.
 write_measurement_fixture <- function(root) {
-  zoopla_dir <- file.path(root, "zoopla")
-  event_dir <- file.path(root, "matched_events_annual_data")
-  dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(root, "proximity"), recursive = TRUE, showWarnings = FALSE)
+  event_dir <- file.path(root, "spills", "matched_events")
   dir.create(event_dir, recursive = TRUE, showWarnings = FALSE)
 
   ids <- c("001", "002", "003")
@@ -2507,14 +2509,14 @@ write_measurement_fixture <- function(root) {
       house_id = ids, price = c(100000L, 200000L, 300000L),
       date_of_transfer = endpoints
     ),
-    file.path(root, "house_price.parquet")
+    file.path(root, "transactions", "sales.parquet")
   )
   arrow::write_parquet(
     tibble(
       rental_id = ids, listing_price = c(1000, 2000, 3000),
       rented_est = endpoints
     ),
-    file.path(zoopla_dir, "zoopla_rentals.parquet")
+    file.path(root, "transactions", "rentals.parquet")
   )
 
   lookup <- tibble(
@@ -2527,14 +2529,14 @@ write_measurement_fixture <- function(root) {
       lookup, house_id = .data$transaction_id, site_id = .data$site_id,
       distance_m = .data$distance_m
     ),
-    file.path(root, "spill_house_lookup.parquet")
+    file.path(root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
   arrow::write_parquet(
     transmute(
       lookup, rental_id = .data$transaction_id, site_id = .data$site_id,
       distance_m = .data$distance_m
     ),
-    file.path(zoopla_dir, "spill_rental_lookup.parquet")
+    file.path(root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   )
 
   crosswalk <- tidyr::expand_grid(site_id = c(10L, 30L), year = 2021:2024) |>
@@ -2565,7 +2567,7 @@ write_measurement_fixture <- function(root) {
       ),
       year = c(2021L, 2022L)
     ),
-    file.path(event_dir, "matched_events_annual_data.parquet")
+    file.path(event_dir, "spill_events_matched.parquet")
   )
   invisible(root)
 }
@@ -2580,7 +2582,7 @@ measurement_config <- function(root, market, output_path) {
     window_start = as.POSIXct("2021-01-01 00:00:00", tz = "UTC"),
     chunk_size = 1L,
     site_group_crosswalk_path = file.path(
-      root, "matched_events_annual_data", "site_group_crosswalk.parquet"
+      root, "spills", "matched_events", "site_group_crosswalk.parquet"
     )
   )
 }
@@ -2683,9 +2685,9 @@ for (market in c("sale", "rental")) {
   dir.create(duplicate_root, recursive = TRUE)
   write_measurement_fixture(duplicate_root)
   lookup_file <- if (market == "sale") {
-    file.path(duplicate_root, "spill_house_lookup.parquet")
+    file.path(duplicate_root, "proximity", "sales_site_group_pairs_within_10km.parquet")
   } else {
-    file.path(duplicate_root, "zoopla", "spill_rental_lookup.parquet")
+    file.path(duplicate_root, "proximity", "rentals_site_group_pairs_within_10km.parquet")
   }
   duplicated_lookup <- arrow::read_parquet(lookup_file)
   arrow::write_parquet(

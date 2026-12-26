@@ -2,8 +2,8 @@
 # SSRS Location to Site Group Link
 # ==============================================================================
 #
-# Purpose: Link Site Groups to Safer Seas and Rivers Service (SSRS) locations,
-#          and record the years in which each location is on the platform.
+# Purpose: Link Site Groups to Safer Seas and Rivers Service (SSRS) locations
+#          and identify years of coverage for English locations in the spill extract.
 #
 # Author: Thoriq Akbar
 # Date: 2026-11-16
@@ -12,17 +12,17 @@
 # Inputs:
 #   - data/processed/sas/sas_locations.parquet
 #   - data/processed/sas/sas_spills.parquet
-#   - data/processed/sas/sas_location_year.parquet
-#   - data/processed/annual_return_edm.parquet
-#   - data/processed/annual_return_lookup.parquet
-#   - data/processed/unique_spill_sites.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/sas/sas_location_summary_yearly.parquet
+#   - data/processed/spills/annual_returns.parquet
+#   - data/processed/sites/annual_return_lookup.parquet
+#   - data/processed/sites/unique_spill_sites.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
 #   - data/processed/sas/ssrs_bathing_water_crosswalk.csv (name pairs, for review)
 #   - data/processed/sas/site_group_ssrs_link.parquet
-#   - data/processed/sas/site_group_bw_status.parquet
-#   - data/processed/sas/ssrs_coverage.parquet
+#   - data/processed/sas/site_group_bathing_water_status.parquet
+#   - data/processed/sas/ssrs_location_coverage_yearly.parquet
 #
 # ==============================================================================
 
@@ -60,11 +60,11 @@ CONFIG <- list(
   # Values that are not bathing-water names, as in build_site_group_characteristics.R
   not_designated = c("", "0", "no", "not applicable"),
   unknown_values = c("tbc", "to be confirmed", "unknown"),
-  # A name pair is accepted only if an overflow of that bathing water and
-  # company lies within this distance of the SSRS location
+  # Accept a name pair only if a Site Group from the same company names
+  # that bathing water and has a recorded position within this distance.
   plausible_m = 10000,
-  # A Site Group is linked only if one of its overflows is within this distance
-  # of the SSRS location, because a distant Site Group can list the same name
+  # For an accepted name, link each Site Group with a position this close
+  # to the SSRS location. This step does not repeat the company check.
   max_link_m = 50000,
   # Spelling variants that the exact and loose matches miss, paired by hand
   manual_pairs = tibble::tribble(
@@ -81,18 +81,18 @@ CONFIG <- list(
   # Input file paths
   locations_path = file.path(SAS_DIR, "sas_locations.parquet"),
   spills_path = file.path(SAS_DIR, "sas_spills.parquet"),
-  location_year_path = file.path(SAS_DIR, "sas_location_year.parquet"),
-  edm_path = here::here("data", "processed", "annual_return_edm.parquet"),
-  lookup_path = here::here("data", "processed", "annual_return_lookup.parquet"),
-  unique_sites_path = here::here("data", "processed", "unique_spill_sites.parquet"),
+  location_year_path = file.path(SAS_DIR, "sas_location_summary_yearly.parquet"),
+  edm_path = here::here("data", "processed", "spills", "annual_returns.parquet"),
+  lookup_path = here::here("data", "processed", "sites", "annual_return_lookup.parquet"),
+  unique_sites_path = here::here("data", "processed", "sites", "unique_spill_sites.parquet"),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"
+    "data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"
   ),
   # Output file paths
   out_crosswalk_csv = file.path(SAS_DIR, "ssrs_bathing_water_crosswalk.csv"),
   out_link = file.path(SAS_DIR, "site_group_ssrs_link.parquet"),
-  out_status = file.path(SAS_DIR, "site_group_bw_status.parquet"),
-  out_coverage = file.path(SAS_DIR, "ssrs_coverage.parquet")
+  out_status = file.path(SAS_DIR, "site_group_bathing_water_status.parquet"),
+  out_coverage = file.path(SAS_DIR, "ssrs_location_coverage_yearly.parquet")
 )
 
 
@@ -207,7 +207,7 @@ split_named_waters <- function(edm_rows) {
 }
 
 add_site_group_coordinates <- function(named_waters) {
-  # All coordinates of each Site Group, because members can sit far apart
+  # Keep all recorded positions because a Site Group can span several outlets.
   group_xy <- arrow::read_parquet(CONFIG$crosswalk_path,
                                   col_select = c("site_id", "easting", "northing")) |>
     filter(!is.na(.data$easting)) |>
@@ -270,7 +270,7 @@ match_bathing_water_names <- function(locations, bw_groups) {
     select("location_key", "location_name", "company", "easting", "northing",
            "bw_name", "match_type")
 
-  # Distance from the SSRS location to the nearest same-company overflow
+  # Test the name against the closest recorded position for the same company.
   checked <- pairs |>
     inner_join(
       select(bw_groups, "bw_name", "water_company", sg_e = "easting", sg_n = "northing"),
@@ -359,9 +359,9 @@ build_site_group_link <- function(edm_rows, bw_groups, locations, crosswalk_pair
 # SSRS Coverage by Year
 ############################################################
 
-# SSRS location-years on the platform. A location is covered if the SAS annual
-# summary has a row that year (rows exist even with zero spills) or the extract
-# has a spill there. Outside coverage, notifications are unknown, not zero.
+# For English SSRS locations in the spill extract, a year is covered if the
+# annual summary includes it or a spill occurred there. A summary row can
+# record zero spills. Outside coverage, the notification count is unknown.
 build_coverage <- function(locations) {
   bind_rows(
     arrow::read_parquet(CONFIG$location_year_path, col_select = c("location_key", "year")),

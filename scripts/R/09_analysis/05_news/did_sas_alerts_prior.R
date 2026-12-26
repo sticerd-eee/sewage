@@ -11,10 +11,10 @@
 #
 # Inputs:
 #   - data/processed/sas/sas_national_monthly.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs:
 #   - output/tables/did_sas_alerts_prior_<RAD>m.tex
@@ -40,7 +40,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -100,15 +99,23 @@ initialise_environment <- function() {
 # 3. Estimation and Main Table by Radius
 # ==============================================================================
 
+samples_for_measure <- function(samples, measure, rad) {
+  purrr::imap(samples, function(d, m) {
+    sample <- d |>
+      mutate(attention = .data[[measure]]) |>
+      filter(is.finite(.data$attention))
+    log_sample_step(m, rad, "prior", paste(measure, "finite"), nrow(d), nrow(sample))
+    sample
+  })
+}
+
 run_for_radius <- function(rad, transactions, attention) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
   # The attention join drops 2021 Q1, which has no prior-quarter stock
-  samples <- map_markets(function(m) {
-    build_intensive_sample(m, rad, transactions) |>
-      inner_join(attention, by = "qtr_id") |>
-      mutate(attention = .data$log_cum_notif) |>
-      finalise_sample(m)
+  base <- map_markets(function(m) {
+    build_intensive_sample(m, rad, transactions, quarter_data = attention)
   })
+  samples <- samples_for_measure(base, "log_cum_notif", rad)
   cat(sprintf("  Final datasets: %d sales, %d rentals\n",
               nrow(samples$sales), nrow(samples$rentals)))
 
@@ -140,7 +147,7 @@ run_for_radius <- function(rad, transactions, attention) {
     tidy_both(models, INTERACTION, radius = rad)
   })
 
-  list(estimates = estimates, samples = if (rad == CONFIG$window_radius) samples)
+  list(estimates = estimates, samples = if (rad == CONFIG$window_radius) base)
 }
 
 
@@ -152,12 +159,7 @@ run_for_radius <- function(rad, transactions, attention) {
 # Quarters whose trailing window would reach before 2021 have no measure and
 # drop out.
 fit_window_measure <- function(measure, samples) {
-  models <- samples |>
-    purrr::map(function(d) {
-      d |>
-        mutate(attention = .data[[measure]]) |>
-        filter(is.finite(.data$attention))
-    }) |>
+  models <- samples_for_measure(samples, measure, CONFIG$window_radius) |>
     fit_both(headline_formulas(CORE))
   list(
     sale_msoa = models$sales[[1]], sale_lsoa = models$sales[[2]],
@@ -246,7 +248,7 @@ main <- function() {
 
   cat("Loading SAS national notification series...\n")
   attention <- load_sas_national_quarterly(CONFIG$sas_path)
-  transactions <- load_transactions()
+  transactions <- load_transactions(intensive = TRUE)
 
   results <- purrr::map(
     CONFIG$radii, run_for_radius, transactions = transactions, attention = attention

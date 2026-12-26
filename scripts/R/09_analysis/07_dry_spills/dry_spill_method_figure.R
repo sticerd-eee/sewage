@@ -10,11 +10,11 @@
 # Date: 2026-03-09
 #
 # Inputs:
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/rainfall/spill_site_grid_lookup.parquet
-#   - data/processed/rainfall/rainfall_data_cleaned.parquet
-#   - data/processed/rainfall/dry_spills.parquet
-#   - data/raw/haduk_rainfall_data/rainfall_YYYY_MM.nc
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/rainfall/site_group_rainfall_grid_lookup.parquet
+#   - data/processed/rainfall/grid_rainfall_daily.parquet
+#   - data/processed/spills/dry_spill_events.parquet
+#   - data/raw/haduk_rainfall/haduk_rainfall_data/rainfall_YYYY_MM.nc
 #   - data/raw/rivers/OSRivers_shapefile/WatercourseLink.shp
 #
 # Outputs:
@@ -168,8 +168,8 @@ theme_pref <- theme_minimal(base_family = FONT_FAMILY) +
 load_target_event <- function() {
   site_data <- read_site_group_projection(
     here::here(
-      "data", "processed", "matched_events_annual_data",
-      "site_group_crosswalk.parquet"
+      "data", "processed", "spills",
+      "matched_events", "site_group_crosswalk.parquet"
     ),
     years = 2021:2024
   ) |>
@@ -183,7 +183,7 @@ load_target_event <- function() {
   }
 
   event_candidates <- arrow::read_parquet(
-    here::here("data", "processed", "rainfall", "dry_spills.parquet")
+    here::here("data", "processed", "spills", "dry_spill_events.parquet")
   ) |>
     dplyr::filter(
       .data$site_id == TARGET_SITE_ID,
@@ -206,7 +206,7 @@ load_target_event <- function() {
 
 load_site_lookup <- function(site_id, site_ngr) {
   lookup <- arrow::read_parquet(
-    here::here("data", "processed", "rainfall", "spill_site_grid_lookup.parquet")
+    here::here("data", "processed", "rainfall", "site_group_rainfall_grid_lookup.parquet")
   ) |>
     dplyr::filter(
       .data$site_id == .env$site_id,
@@ -225,7 +225,7 @@ load_rainfall_for_event <- function(lookup, spill_date) {
   rainfall_dates <- c(spill_date - 1, spill_date)
 
   rainfall_data <- arrow::read_parquet(
-    here::here("data", "processed", "rainfall", "rainfall_data_cleaned.parquet")
+    here::here("data", "processed", "rainfall", "grid_rainfall_daily.parquet")
   ) |>
     dplyr::filter(
       .data$date >= rainfall_dates[1],
@@ -258,7 +258,7 @@ read_grid_bounds <- function(spill_date) {
     "rainfall_%s.nc",
     format(spill_date, "%Y_%m")
   )
-  rainfall_path <- here::here("data", "raw", "haduk_rainfall_data", rainfall_file)
+  rainfall_path <- here::here("data", "raw", "haduk_rainfall", "haduk_rainfall_data", rainfall_file)
 
   if (!file.exists(rainfall_path)) {
     stop("Missing rainfall NetCDF file for selected spill month: ", rainfall_file)

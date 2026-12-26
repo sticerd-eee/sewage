@@ -10,10 +10,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs:
 #   - output/tables/did_articles_windowed_prior_<RAD>m_<MEASURE>.tex (1q, 2q, and 4q)
@@ -36,7 +36,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -46,9 +45,8 @@ REQUIRED_PACKAGES <- c(
 
 check_required_packages(REQUIRED_PACKAGES)
 
-source(here::here("scripts", "R", "utils", "district_utils.R"))
-
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"))
 
 source(
   here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"),
@@ -74,22 +72,19 @@ source(
 # 1. Configuration
 # ==============================================================================
 CONFIG <- list(
-  sales_end_qtr_id = 16L,
-  # 2023 Q4, because no 2024 rental data are available.
-  rental_end_qtr_id = 12L,
   windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
   article_path = here::here(
     "data", "processed", "lexis_nexis", "monthly_search_hits.parquet"
   ),
   sales_cross_section_path = here::here(
-    "data", "processed", "cross_section", "sales", "prior_to_sale"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
   ),
   rental_cross_section_path = here::here(
-    "data", "processed", "cross_section", "rentals", "prior_to_rental"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
   ),
-  sales_path = here::here("data", "processed", "house_price.parquet"),
-  rental_path = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  sales_path = here::here("data", "processed", "transactions", "sales.parquet"),
+  rental_path = here::here("data", "processed", "transactions", "rentals.parquet"),
   output_dir = here::here("output", "tables")
 )
 
@@ -118,48 +113,24 @@ format_estimate <- function(model, term, fmt = 3L) {
 # 3. Data Preparation
 # ==============================================================================
 
-# Log columns of every article measure. The samples require all of them to be
-# finite, so every measure is estimated on the same transactions.
-article_log_columns <- function(articles) {
-  grep("^log_(cumulative_articles|articles_[0-9]+q)$", names(articles), value = TRUE)
-}
-
 prepare_sales_analysis_data <- function(rad, articles, sales) {
-  cat("Loading cross-section sales data...\n")
-
-  dat_cs_sales <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::filter(.data$n_spill_sites > 0) |>
-    dplyr::select("house_id", "price", "spill_count_weekly_avg") |>
-    dplyr::collect()
-
-  cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), rad))
   cat("Creating sales analysis dataset...\n")
 
-  log_cols <- article_log_columns(articles)
-
-  dat <- dat_cs_sales |>
-    dplyr::inner_join(sales, by = "house_id") |>
-    dplyr::inner_join(articles, by = "qtr_id") |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      log_price = log(.data$price.y),
-      trend = (.data$qtr_id - 1) / 4
-    ) |>
-    dplyr::filter(
-      # Exposure is NA when any nearby Site Group has unknown spill evidence.
-      !is.na(.data$spill_count_weekly_avg),
-      dplyr::if_all(dplyr::all_of(log_cols), is.finite),
-      !is.na(.data$lsoa),
-      !is.na(.data$qtr_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$old_new),
-      !is.na(.data$duration),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_sales_estimation_data()
+  dat <- build_radius_sample(
+    market = "sales",
+    radius_m = rad,
+    window = "prior",
+    exposure_path = CONFIG$sales_cross_section_path,
+    transactions = sales,
+    exposure_columns = c(
+      "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    quarter_data = articles,
+    quarter_required = unname(windowed_article_quarterly_salience_cols),
+    spatial_policy = "any_overflow",
+    calendar = "quarter",
+    trend = TRUE
+  )
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
   cat(sprintf(
@@ -174,40 +145,23 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
 }
 
 prepare_rental_analysis_data <- function(rad, articles, rentals) {
-  cat("Loading cross-section rental data...\n")
-
-  dat_cs_rentals <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::filter(.data$n_spill_sites > 0) |>
-    dplyr::select("rental_id", "listing_price", "spill_count_weekly_avg") |>
-    dplyr::collect()
-
-  cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), rad))
   cat("Creating rental analysis dataset...\n")
 
-  log_cols <- article_log_columns(articles)
-
-  dat_rental <- dat_cs_rentals |>
-    dplyr::inner_join(rentals, by = "rental_id") |>
-    dplyr::inner_join(articles, by = "qtr_id") |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      log_price = log(.data$listing_price.y),
-      trend = (.data$qtr_id - 1) / 4
-    ) |>
-    dplyr::filter(
-      !is.na(.data$spill_count_weekly_avg),
-      dplyr::if_all(dplyr::all_of(log_cols), is.finite),
-      !is.na(.data$lsoa),
-      !is.na(.data$qtr_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$bedrooms),
-      !is.na(.data$bathrooms),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_rental_estimation_data()
+  dat_rental <- build_radius_sample(
+    market = "rentals",
+    radius_m = rad,
+    window = "prior",
+    exposure_path = CONFIG$rental_cross_section_path,
+    transactions = rentals,
+    exposure_columns = c(
+      "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    quarter_data = articles,
+    quarter_required = unname(windowed_article_quarterly_salience_cols),
+    spatial_policy = "any_overflow",
+    calendar = "quarter",
+    trend = TRUE
+  )
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
   cat(sprintf(
@@ -406,16 +360,8 @@ write_window_comparison_table <- function(models_by_measure) {
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
-  # The transactions are not filtered by date, so the join on `qtr_id` ends each
-  # market's sample at these quarters.
-  sales_articles <- dplyr::filter(
-    articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
-  )
-  rental_articles <- dplyr::filter(
-    articles, .data$qtr_id <= CONFIG$rental_end_qtr_id
-  )
-  dat <- prepare_sales_analysis_data(rad, sales_articles, sales)
-  dat_rental <- prepare_rental_analysis_data(rad, rental_articles, rentals)
+  dat <- prepare_sales_analysis_data(rad, articles, sales)
+  dat_rental <- prepare_rental_analysis_data(rad, articles, rentals)
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {
@@ -467,11 +413,11 @@ main <- function() {
   cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 
   cat("Loading house price data...\n")
-  sales <- load_sales_transactions(CONFIG$sales_path)
+  sales <- load_news_transactions(CONFIG$sales_path)
   cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 
   cat("Loading rental transactions...\n")
-  rentals <- load_rental_transactions(CONFIG$rental_path)
+  rentals <- load_news_transactions(CONFIG$rental_path)
   cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
 
   results <- purrr::map(

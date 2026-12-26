@@ -7,3 +7,6 @@ hedonic_continuous_full	scripts/R/09_analysis/02_hedonic/hedonic_continuous_full
 hedonic_bins_full	scripts/R/09_analysis/02_hedonic/hedonic_bins_full.R	toplevel	1	6
 hedonic_continuous_prior_window	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_window.R	main	1	6
 hedonic_continuous_prior_salience	scripts/R/09_analysis/02_hedonic/hedonic_continuous_prior_salience.R	main	1	10
+hedonic_radius	scripts/R/09_analysis/02_hedonic/hedonic_radius.R	main	1	12
+hedonic_spatial_fes	scripts/R/09_analysis/02_hedonic/hedonic_spatial_fes.R	main	1	12
+hedonic_time_series	scripts/R/09_analysis/02_hedonic/hedonic_time_series.R	main	1	12

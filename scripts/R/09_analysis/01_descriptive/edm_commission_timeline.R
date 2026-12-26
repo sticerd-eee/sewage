@@ -70,7 +70,7 @@ build_edm_commission_timeline_plot <- function(figure_data) {
 run_edm_commission_timeline <- function(
     input_path = Sys.getenv(
       "EDM_COMMISSION_INPUT_PATH",
-      unset = here::here("data", "processed", "unique_spill_sites.parquet")
+      unset = here::here("data", "processed", "sites", "unique_spill_sites.parquet")
     ),
     output_dir = Sys.getenv(
       "EDM_COMMISSION_FIGURE_DIR",

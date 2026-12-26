@@ -5,15 +5,17 @@ import geopandas as gpd
 import rasterio
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[3]
+
 # === Load shapefile as basemap (use Nations file that exists)
-shapefile_path = Path("/Users/odran/Dropbox/sewage/data/raw/shapefiles/UK_Nations") / "CTRY_DEC_2024_UK_BGC.shp"
+shapefile_path = ROOT / "data/raw/shapefiles/UK_Nations" / "CTRY_DEC_2024_UK_BGC.shp"
 gdf_basemap = gpd.read_file(shapefile_path)
 
 # === Load flow table
-df = pd.read_parquet("/Users/odran/Dropbox/sewage/data/processed/Rivers/River_Flow.parquet")
+df = pd.read_parquet(ROOT / "data/processed/geography/legacy/river_flow_edges.parquet")
 
 # === Load transform (optional)
-surf_path = Path("/Users/odran/Dropbox/sewage/data/raw/rivers/digimap_download_ceh_integrated_hydrological/ihdtm-2016_6024334/14jan16_SURF_0_000_000_700_1300.asc")
+surf_path = ROOT / "data/raw/rivers/digimap_download_ceh_integrated_hydrological/ihdtm-2016_6024334/14jan16_SURF_0_000_000_700_1300.asc"
 with rasterio.open(surf_path) as src:
     transform = src.transform
 

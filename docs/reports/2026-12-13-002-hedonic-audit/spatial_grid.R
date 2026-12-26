@@ -1,7 +1,7 @@
 # Verify provider location strings and decode British National Grid squares by hand.
 source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 extract <- function(y) {
-  path <- here("data","raw","edm_data",sprintf("%d_annual_return_edm.xlsx",y))
+  path <- here("data","raw","edm","events_and_annual_returns",sprintf("%d_annual_return_edm.xlsx",y))
   z <- many(lapply(readxl::excel_sheets(path),function(sheet){
     h <- names(readxl::read_xlsx(path,sheet=sheet,skip=1,n_max=0,.name_repair="minimal"))
     k <- grep("^Water Company|^Outlet Discharge NGR",h)
@@ -16,7 +16,7 @@ extract <- function(y) {
   z
 }
 g <- many(lapply(2021:2024,extract))
-pub <- as.data.table(read_parquet(input("annual_return_edm.parquet")))
+pub <- as.data.table(read_parquet(input("spills","annual_returns.parquet")))
 pub[,row:=as.integer(get(paste0("site_id_",year[1]))),by=year]
 g <- pub[,.(year,row,og=as.character(outlet_discharge_ngr_og),clean=outlet_discharge_ngr)][g,on=c("year","row")]
 stopifnot(nrow(g)==nrow(pub), !anyDuplicated(g,by=c("year","row")))
@@ -24,8 +24,8 @@ normal <- function(s) toupper(gsub("[[:space:]]","",sub("[,&/(].*$","",s)))
 g[,raw_clean:=normal(raw)]
 g[,exact:=fcoalesce(raw,"")==fcoalesce(og,"")]
 print(g[,.(total=.N,same=sum(exact)),by=year])
-cw <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
-lookup <- as.data.table(read_parquet(input("annual_return_lookup.parquet")))
+cw <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
+lookup <- as.data.table(read_parquet(input("sites","annual_return_lookup.parquet")))
 mem <- cw[year==2021,.(canonical=as.integer(strsplit(site_id_canonical_members,";",fixed=TRUE)[[1]])),by=site_id]
 lu <- melt(lookup,id.vars="site_id",measure.vars=paste0("site_id_",2021:2024),value.name="row",na.rm=TRUE)
 setnames(lu,"site_id","canonical")

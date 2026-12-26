@@ -9,10 +9,10 @@
 # Date: 2026-04-07
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
 #   - data/raw/google_trends/google_trends_uk.xlsx
 #
@@ -322,19 +322,19 @@ load_nearest_lookup <- function(path, id_col) {
 prepare_market_data <- function(market, peak_qtr_id, articles) {
   if (market == "sales") {
     transactions <- load_sales_transactions(
-      here::here("data", "processed", "house_price.parquet")
+      here::here("data", "processed", "transactions", "sales.parquet")
     ) |>
       dplyr::mutate(log_price = log(.data$price))
     end_month_id <- SALES_END_MONTH_ID
-    lookup_path  <- here::here("data", "processed", "spill_house_lookup.parquet")
+    lookup_path  <- here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet")
     id_col       <- "house_id"
   } else {
     transactions <- load_rental_transactions(
-      here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+      here::here("data", "processed", "transactions", "rentals.parquet")
     ) |>
       dplyr::mutate(log_price = log(.data$listing_price))
     end_month_id <- RENTAL_END_MONTH_ID
-    lookup_path  <- here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    lookup_path  <- here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
     id_col       <- "rental_id"
   }
 

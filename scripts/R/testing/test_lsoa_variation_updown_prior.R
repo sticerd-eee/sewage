@@ -12,8 +12,8 @@
 #
 # Samples:
 #   - Upstream/downstream prior sample:
-#       * sales: prior_to_sale_house_site + river-direction joins/filters
-#       * rentals: prior_to_rental_rental_site + river-direction joins/filters
+#       * sales: prior_to_sale_site_group_pairs + river-direction joins/filters
+#       * rentals: prior_to_rental_site_group_pairs + river-direction joins/filters
 #       * exposure vars: upstream_count, downstream_count
 #   - Hedonic continuous prior sample:
 #       * sales: prior_to_sale
@@ -237,13 +237,13 @@ build_updown_prior_sales_sample <- function(area_var = "lsoa") {
   cat("Building upstream/downstream prior sales sample...\n")
 
   dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", "prior_to_sale_house_site")
+    here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale_site_group_pairs")
   ) |>
     filter(radius == RAD) |>
     collect()
 
   sales <- rio::import(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     trust = TRUE
   ) |>
     select(
@@ -326,13 +326,13 @@ build_updown_prior_rentals_sample <- function(area_var = "lsoa") {
   cat("Building upstream/downstream prior rentals sample...\n")
 
   dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", "prior_to_rental_rental_site")
+    here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental_site_group_pairs")
   ) |>
     filter(radius == RAD) |>
     collect()
 
   rentals <- rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     trust = TRUE
   ) |>
     select(
@@ -406,14 +406,14 @@ build_hedonic_prior_sales_sample <- function(area_var = "lsoa") {
   cat("Building hedonic prior sales sample...\n")
 
   dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+    here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
   ) |>
     filter(radius == RAD) |>
     filter(n_spill_sites > 0) |>
     collect()
 
   sales <- rio::import(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     trust = TRUE
   ) |>
     select(
@@ -468,14 +468,14 @@ build_hedonic_prior_rentals_sample <- function(area_var = "lsoa") {
   cat("Building hedonic prior rentals sample...\n")
 
   dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
   ) |>
     filter(radius == RAD) |>
     filter(n_spill_sites > 0) |>
     collect()
 
   rentals <- rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     trust = TRUE
   ) |>
     select(

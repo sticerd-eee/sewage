@@ -14,7 +14,7 @@
 #' CONFIG and are handed to these utilities as arguments.
 #'
 #' Contract surface - the six pre-resolution audit outputs (written by
-#' export_conflict_audit() under data/processed/):
+#' export_conflict_audit() under data/processed/sites/annual_return_lookup_audit/):
 #'   - annual_return_lookup_conflict_summary.parquet
 #'   - annual_return_lookup_conflict_records.parquet
 #'   - annual_return_lookup_conflict_edges.parquet

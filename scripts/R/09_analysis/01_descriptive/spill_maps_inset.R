@@ -10,9 +10,9 @@
 # Date: 2026-03-20
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet - Yearly spill data
-#   - data/processed/agg_spill_stats/agg_spill_dry_yr.parquet - Dry spill data
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet - Yearly spill data
+#   - data/processed/spills/site_group_spills_yearly_with_dry_spills.parquet - Dry spill data
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #   - data/raw/shapefiles/msoa_bcg_2021/ - MSOA boundary shapefiles
 #   - data/raw/shapefiles/msoa_population_2021/sapemsoasyoatablefinal.xlsx
 #   - data/raw/shapefiles/local_authorities_uk_buc/ - London LAD boundaries
@@ -185,19 +185,19 @@ cat("Loading data...\n")
 
 # Regular spill data
 dat_yr <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet")
+  here::here("data", "processed", "spills", "site_group_spills_yearly.parquet")
 )
 
 # Dry spill data
 dat_dry_yr <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_dry_yr.parquet")
+  here::here("data", "processed", "spills", "site_group_spills_yearly_with_dry_spills.parquet")
 )
 
 # Spill sites (coordinates)
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   years = 2021:2024
 )

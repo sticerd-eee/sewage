@@ -29,6 +29,8 @@ relation_type <- function(con, table_name) {
 }
 
 write_fixture_inputs <- function(processed_dir, market, ids) {
+  dir.create(file.path(processed_dir, "transactions"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(processed_dir, "proximity"), recursive = TRUE, showWarnings = FALSE)
   if (identical(market, "sales")) {
     arrow::write_parquet(
       data.frame(
@@ -39,7 +41,7 @@ write_fixture_inputs <- function(processed_dir, market, ids) {
         ),
         qtr_id = c(1, 5)
       ),
-      file.path(processed_dir, "house_price.parquet")
+      file.path(processed_dir, "transactions", "sales.parquet")
     )
     arrow::write_parquet(
       data.frame(
@@ -47,11 +49,9 @@ write_fixture_inputs <- function(processed_dir, market, ids) {
         site_id = c(10L, 20L),
         distance_m = c(100, 200)
       ),
-      file.path(processed_dir, "spill_house_lookup.parquet")
+      file.path(processed_dir, "proximity", "sales_site_group_pairs_within_10km.parquet")
     )
   } else {
-    zoopla_dir <- file.path(processed_dir, "zoopla")
-    dir.create(zoopla_dir, recursive = TRUE, showWarnings = FALSE)
     arrow::write_parquet(
       data.frame(
         rental_id = ids,
@@ -61,7 +61,7 @@ write_fixture_inputs <- function(processed_dir, market, ids) {
         ),
         qtr_id = c(1, 5)
       ),
-      file.path(zoopla_dir, "zoopla_rentals.parquet")
+      file.path(processed_dir, "transactions", "rentals.parquet")
     )
     arrow::write_parquet(
       data.frame(
@@ -69,7 +69,7 @@ write_fixture_inputs <- function(processed_dir, market, ids) {
         site_id = c(10L, 20L),
         distance_m = c(100, 200)
       ),
-      file.path(zoopla_dir, "spill_rental_lookup.parquet")
+      file.path(processed_dir, "proximity", "rentals_site_group_pairs_within_10km.parquet")
     )
   }
 }
@@ -89,7 +89,7 @@ producer_specs <- list(
     source_table = "rental_data",
     lookup_table = "rental_spill_lookup",
     id = "rental_id",
-    processed_dir = function(root) file.path(root, "zoopla")
+    processed_dir = function(root) root
   ),
   list(
     file = "sale_panel_exp.R",
@@ -199,6 +199,29 @@ for (spec in producer_specs) {
     identical(refreshed_ids, c("009", "beta")),
     paste(spec$file, "must refresh an existing parquet-backed view every run.")
   )
+
+  if (identical(spec$file, "sale_panel_exp.R")) {
+    site_env <- new.env(parent = globalenv())
+    sys.source(here::here("scripts", "R", "06_analysis_datasets", "site_panel_sales.R"), envir = site_env)
+    site_env$CONFIG$processed_dir <- file.path(fixture_root, "site-panel-inputs")
+    write_fixture_inputs(site_env$CONFIG$processed_dir, "sales", c("010", "gamma"))
+    site_env$load_data_to_db(con)
+    for (name in c("house_price_data", "spill_lookup")) {
+      ids <- DBI::dbGetQuery(con, paste("SELECT house_id FROM", name, "ORDER BY 1"))$house_id
+      assert_true(
+        identical(ids, c("010", "gamma")) && identical(relation_type(con, name), "VIEW"),
+        paste("The sales site panel must bind", name, "to the current parquet file.")
+      )
+    }
+    DBI::dbExecute(con, "DROP VIEW spill_lookup")
+    DBI::dbWriteTable(con, "spill_lookup", stale_ids)
+    site_env$load_data_to_db(con)
+    assert_true(
+      identical(relation_type(con, "spill_lookup"), "BASE TABLE") &&
+        identical(DBI::dbGetQuery(con, "SELECT house_id FROM spill_lookup")$house_id, 1L),
+      "The default sales site panel must preserve cached base tables."
+    )
+  }
 
   if (grepl("within_radius", spec$file, fixed = TRUE)) {
     prepared <- env$prepare_tables(con)

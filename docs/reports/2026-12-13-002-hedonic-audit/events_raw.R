@@ -1,6 +1,6 @@
 # Independent import audit. No production reader, identity assignment or date parser.
 source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
-raw <- here("data","raw","edm_data")
+raw <- here("data","raw","edm","events_and_annual_returns")
 files <- list.files(raw, "^202[1-4]_.*_edm[.](csv|xlsx|xlsb)$",full.names=TRUE)
 files <- files[!grepl("annual",files)]
 stopifnot(length(files)==40L)
@@ -95,7 +95,7 @@ verify <- function(f,z) {
  saveRDS(r,cache(paste0("events_",basename(f))))
  r
 }
-z <- as.data.table(read_parquet(input("combined_edm_data.parquet"),
+z <- as.data.table(read_parquet(input("spills","spill_events.parquet"),
              col_select=c("water_company","year","site_name_ea","site_name_wa_sc","start_time","end_time")))
 out <- lapply(files,verify,z=z)
 stopifnot(all(many(out)[,usable==combined & same_seconds_site==combined]))

@@ -1,0 +1,19 @@
+# name	script	mode	phase	mem_gb	args
+# mem_gb is a generous guess from the size of the inputs, because no run has been measured. Replace it with the peak that run_parallel.py prints plus 15 per cent.
+# mode: main sources the script and then calls main(). toplevel runs the script as it is sourced. Any other value is the function to call after sourcing.
+# args: optional command-line arguments for the script.
+# sas_alert_descriptives reads output/tables/sas_validation.csv, written by 02_data_cleaning/clean_sas_alerts.R. Copy it into temp/analysis_runs/<variant>/tables/ first.
+cross_sectional_plots	scripts/R/09_analysis/01_descriptive/cross_sectional_plots.R	main	1	24
+deck_hardcoded_numbers	scripts/R/09_analysis/01_descriptive/deck_hardcoded_numbers.R	toplevel	1	8
+dry_spill_rainfall_monthly_per_site_combined	scripts/R/09_analysis/01_descriptive/dry_spill_rainfall_monthly_per_site_combined.R	toplevel	1	4
+edm_commission_cumulative	scripts/R/09_analysis/01_descriptive/edm_commission_cumulative.R	run_edm_commission_cumulative	1	2
+edm_commission_timeline	scripts/R/09_analysis/01_descriptive/edm_commission_timeline.R	run_edm_commission_timeline	1	2
+google_trends_article_counts_combined	scripts/R/09_analysis/01_descriptive/google_trends_article_counts_combined.R	toplevel	1	2
+lexis_nexis_article_funnel	scripts/R/09_analysis/01_descriptive/lexis_nexis_article_funnel.R	main	1	3	--export-dir=$SEWAGE_LEXIS_EXPORT_DIR
+lexis_nexis_district_maps	scripts/R/09_analysis/01_descriptive/lexis_nexis_district_maps.R	main	1	6
+population_exposure	scripts/R/09_analysis/01_descriptive/population_exposure.R	toplevel	1	8
+property_spill_site_pair_count	scripts/R/09_analysis/01_descriptive/property_spill_site_pair_count.R	toplevel	1	24
+spill_map_support_stats	scripts/R/09_analysis/01_descriptive/spill_map_support_stats.R	toplevel	1	6
+spill_maps_inset	scripts/R/09_analysis/01_descriptive/spill_maps_inset.R	toplevel	1	6
+spill_phase_diagrams	scripts/R/09_analysis/01_descriptive/spill_phase_diagrams.R	toplevel	1	2
+sas_alert_descriptives	scripts/R/09_analysis/01_descriptive/sas_alert_descriptives.R	toplevel	1	4

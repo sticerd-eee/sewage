@@ -295,7 +295,7 @@ assert_schema_type(matched_schema, "year", "int32")
 # ------------------------------------------------------------------------------
 
 sabotage_root <- tempfile("merge-individ-sabotage-")
-sabotage_canonical <- file.path(sabotage_root, "matched_events_annual_data")
+sabotage_canonical <- file.path(sabotage_root, "matched_events")
 dir.create(sabotage_root, recursive = TRUE, showWarnings = FALSE)
 on.exit(unlink(sabotage_root, recursive = TRUE, force = TRUE), add = TRUE)
 
@@ -522,7 +522,7 @@ assert_identical(
 # ------------------------------------------------------------------------------
 
 publish_guard_root <- tempfile("merge-individ-publish-guard-")
-publish_guard_canonical <- file.path(publish_guard_root, "matched_events_annual_data")
+publish_guard_canonical <- file.path(publish_guard_root, "matched_events")
 dir.create(publish_guard_root, recursive = TRUE, showWarnings = FALSE)
 on.exit(unlink(publish_guard_root, recursive = TRUE, force = TRUE), add = TRUE)
 

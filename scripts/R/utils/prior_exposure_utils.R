@@ -124,14 +124,15 @@ prior_exposure_market_details <- function(market) {
     market,
     sale = list(
       id = "house_id", value = "price", endpoint = "date_of_transfer",
-      transaction_name = "house_dt", input = "house_price.parquet",
-      lookup = "spill_house_lookup.parquet"
+      transaction_name = "house_dt",
+      input = file.path("transactions", "sales.parquet"),
+      lookup = file.path("proximity", "sales_site_group_pairs_within_10km.parquet")
     ),
     rental = list(
       id = "rental_id", value = "listing_price", endpoint = "rented_est",
       transaction_name = "rental_dt",
-      input = file.path("zoopla", "zoopla_rentals.parquet"),
-      lookup = file.path("zoopla", "spill_rental_lookup.parquet")
+      input = file.path("transactions", "rentals.parquet"),
+      lookup = file.path("proximity", "rentals_site_group_pairs_within_10km.parquet")
     )
   )
 }
@@ -343,8 +344,8 @@ prior_exposure_load_data <- function(config, market, grain,
   data.table::setkeyv(public_lookup, contract$id)
 
   raw_events_dt <- arrow::open_dataset(file.path(
-    config$processed_dir, "matched_events_annual_data",
-    "matched_events_annual_data.parquet"
+    config$processed_dir, "spills",
+    "matched_events", "spill_events_matched.parquet"
   )) |>
     dplyr::select("site_id", "start_time", "end_time", "year") |>
     dplyr::filter(.data$year >= config$base_year) |>

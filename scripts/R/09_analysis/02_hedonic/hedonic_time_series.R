@@ -9,10 +9,10 @@
 # Date: 2026-12-16
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/figures/hedonic_time_series.pdf
@@ -45,6 +45,8 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
+
 
 # ==============================================================================
 # 1. Configuration
@@ -56,9 +58,9 @@ CONFIG <- list(
     Sales = list(
       key = "house_id",
       price = "price",
-      property_path = here::here("data", "processed", "house_price.parquet"),
+      property_path = here::here("data", "processed", "transactions", "sales.parquet"),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "sales", "prior_to_sale"
+        "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
       ),
       controls = c("property_type", "old_new", "duration")
     ),
@@ -66,10 +68,10 @@ CONFIG <- list(
       key = "rental_id",
       price = "listing_price",
       property_path = here::here(
-        "data", "processed", "zoopla", "zoopla_rentals.parquet"
+        "data", "processed", "transactions", "rentals.parquet"
       ),
       exposure_dir = here::here(
-        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+        "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
       ),
       controls = c("property_type", "bedrooms", "bathrooms")
     )
@@ -81,34 +83,31 @@ CONFIG <- list(
 # 2. Data Preparation and Estimation
 # ==============================================================================
 
-# Load property attributes; include lsoa so complete-case filtering matches
+# Load property attributes; include lsoa because the sample requires it, as in
 # hedonic_continuous_prior.R.
 read_market <- function(spec) {
-  columns <- c(spec$key, spec$price, "qtr_id", "lsoa", "msoa", spec$controls)
-  arrow::read_parquet(spec$property_path, col_select = all_of(columns)) |>
-    filter(
-      if_all(all_of(c("lsoa", "msoa", "qtr_id", spec$controls)), ~ !is.na(.x)),
-      !is.na(.data[[spec$price]]),
-      .data[[spec$price]] > 0
-    ) |>
-    mutate(log_price = log(.data[[spec$price]])) |>
-    select(-lsoa, -all_of(spec$price))
+  columns <- c(
+    spec$key, spec$price, "month_id", "qtr_id", "lsoa", "msoa",
+    "latitude", "longitude", "easting", "northing", spec$controls
+  )
+  arrow::read_parquet(spec$property_path, col_select = all_of(columns))
 }
 
 # Estimate quarterly changes since 2021 Q1 in spill frequency (% of fitted
 # 2021 Q1 baseline) and property values (% via expm1) for one radius.
-quarterly_changes <- function(properties, spec, radius_m) {
-  d <- arrow::open_dataset(spec$exposure_dir) |>
-    filter(
-      radius == radius_m,
-      n_spill_sites > 0,
-      !is.na(spill_count_weekly_avg),
-      # Require non-missing hours too to match hedonic_continuous_prior.R.
-      !is.na(spill_hrs_weekly_avg)
-    ) |>
-    select(all_of(spec$key), spill_count_weekly_avg) |>
-    collect() |>
-    inner_join(properties, by = spec$key, relationship = "one-to-one")
+quarterly_changes <- function(properties, market, spec, radius_m) {
+  d <- build_radius_sample(
+    market = tolower(market),
+    radius_m = radius_m,
+    window = "prior",
+    exposure_path = spec$exposure_dir,
+    transactions = properties,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow"
+  ) |>
+    select(-spill_hrs_weekly_avg, -lsoa, -all_of(spec$price))
 
   # Estimate each time path separately without conditioning one on the other.
   model <- stats::as.formula(paste(
@@ -148,7 +147,7 @@ market_series <- function(market, spec) {
   properties <- read_market(spec)
   bind_rows(lapply(CONFIG$radii, function(r) {
     cat(sprintf("  %s / %d m\n", market, r))
-    quarterly_changes(properties, spec, r)
+    quarterly_changes(properties, market, spec, r)
   })) |>
     mutate(market = market)
 }

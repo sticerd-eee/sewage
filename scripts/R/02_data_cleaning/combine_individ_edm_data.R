@@ -2,19 +2,19 @@
 # Individual EDM Parquet Combiner (2021-2024)
 # ==============================================================================
 #
-# Purpose: Combine the per-company EDM Parquet files for 2021-2024, standardise
-#          their schema and datetime fields, and export the canonical combined
-#          dataset used by downstream spill analysis steps.
+# Purpose: Combine company files for 2021–2024. Standardise event fields
+#          and timestamps, check each event against its reporting year,
+#          and keep events with positive duration.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-09
 # Date Modified: 2026-03-10
 #
 # Inputs:
-#   - data/processed/edm_spill_level/{year}_{water_company}.parquet
+#   - data/processed/spills/spill_events_by_company_year/{year}_{water_company}.parquet
 #
 # Outputs:
-#   - data/processed/combined_edm_data.parquet
+#   - data/processed/spills/spill_events.parquet
 #   - output/log/03_combine_individ_edm_data.log
 #
 # ==============================================================================
@@ -133,7 +133,7 @@ initialise_parsed_datetime_columns <- function(df, parsed_cols, tz = "UTC") {
 
 CONFIG <- list(
   years = 2021:2024,
-  input_dir = here::here("data", "processed", "edm_spill_level"),
+  input_dir = here::here("data", "processed", "spills", "spill_events_by_company_year"),
   processed_dir = here::here("data", "processed"),
   water_company_names = c(
     "Anglian Water",
@@ -176,8 +176,8 @@ CONFIG <- list(
 # Data Processing Functions
 ############################################################
 
-#' Load Parquet files from the output of script 02
-#' @return List of dataframes for each water company for each year
+#' Load the expected company and year combinations from Parquet
+#' @return A list of data frames keyed first by year and then by company
 load_data <- function() {
   logger::log_info("Loading data from Parquet files")
 
@@ -188,9 +188,6 @@ load_data <- function() {
 
   # Find all Parquet files
   parquet_files <- fs::dir_ls(CONFIG$input_dir, regexp = "\\d{4}_.*\\.parquet$")
-
-  # Skip the combined file if it exists
-  parquet_files <- parquet_files[!grepl("combined_edm_data", parquet_files)]
 
   if (length(parquet_files) == 0) {
     stop("No Parquet files found in input directory")
@@ -251,7 +248,7 @@ load_data <- function() {
   return(result)
 }
 
-#' Clean variable names, remove NA rows, add year and company name columns
+#' Standardise field names and attach the reporting year and company
 #' @param df Data frame to clean
 #' @param df_name Name of the dataframe
 #' @return Cleaned data frame
@@ -285,12 +282,12 @@ clean_data <- function(df, df_name) {
             )
           }
         ) %>%
-        # remove rows with NA in event duration monitoring data
+        # Drop a row here only if both timestamps are missing.
         filter(if_any(
           .cols = c(start_time, end_time),
           ~ !is.na(.)
         )) %>%
-        # add year and water company columns
+        # Attach the reporting year and company to each event.
         mutate(
           year = year,
           water_company = water_company,
@@ -382,7 +379,7 @@ clean_datetime_columns <- function(df, df_name) {
       next
     }
 
-    # 2. Try parsing ISO format dates
+    # 2. Try the configured date formats in order.
     still_na <- is.na(df[[parsed_col]])
     if (inherits(original_values, "character")) {
       if (any(still_na)) {
@@ -499,7 +496,7 @@ clean_time_range <- function(df, df_name) {
             # end_time is strictly after year start
             ends_after_year_start
         ) %>%
-        # Rectify spills that should actually start one day later
+        # Advance a midnight end by one day if it precedes the start by less than a day.
         mutate(
           end_time = if_else(
             start_time > end_time &
@@ -509,7 +506,7 @@ clean_time_range <- function(df, df_name) {
             end_time
           )
         ) %>%
-        # Eliminate spills that have negative duration
+        # Keep only positive durations.
         filter(end_time > start_time)
 
       logger::log_info("Successfully cleaned time ranges for {df_name}")
@@ -540,11 +537,11 @@ export_data <- function(df) {
           everything()
         )
 
-      parquet_file <- file.path(CONFIG$processed_dir, "combined_edm_data.parquet")
+      parquet_file <- file.path(CONFIG$processed_dir, "spills", "spill_events.parquet")
       temp_file <- file.path(
-        CONFIG$processed_dir,
+        CONFIG$processed_dir, "spills",
         paste0(
-          "combined_edm_data.tmp-",
+          "spill_events.tmp-",
           Sys.getpid(), "-",
           format(Sys.time(), "%Y%m%d%H%M%S"),
           ".parquet"

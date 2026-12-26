@@ -10,8 +10,8 @@
 # Date: 2026-12-19
 #
 # Inputs:
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}
-#   - data/processed/house_price.parquet (or zoopla/zoopla_rentals.parquet)
+#   - data/processed/analysis_datasets/cross_section/{sales,rentals}/prior_to_{sale,rental}
+#   - data/processed/transactions/{sales,rentals}.parquet
 #   - Quarterly LexisNexis articles & repeat-ID lookup via attention_repeat_sample_utils.R
 #
 # Outputs:
@@ -71,7 +71,7 @@ setDTthreads(1)
 # Use did_articles_prior.R's complete-case sample even in the uncontrolled fits.
 load_sample <- function(market, rad, panel, spec, controls) {
   sales <- market == "sales"
-  path <- here("data", "processed", "cross_section", market,
+  path <- here("data", "processed", "analysis_datasets", "cross_section", market,
                if (sales) "prior_to_sale" else "prior_to_rental")
   exposure <- arrow::open_dataset(path) |>
     dplyr::filter(radius == rad, n_spill_sites > 0L, !is.na(spill_count_weekly_avg)) |>
@@ -90,8 +90,8 @@ load_sample <- function(market, rad, panel, spec, controls) {
     "msoa", "latitude", "longitude", "easting", "northing", "country"
   )
   transactions <- arrow::read_parquet(
-    if (sales) here("data", "processed", "house_price.parquet")
-    else here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    if (sales) here("data", "processed", "transactions", "sales.parquet")
+    else here("data", "processed", "transactions", "rentals.parquet"),
     col_select = dplyr::all_of(cols)
   )
   articles <- panel$load_quarterly_articles_data(

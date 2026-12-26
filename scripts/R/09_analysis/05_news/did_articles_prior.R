@@ -10,10 +10,10 @@
 #
 # Inputs:
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
 #
 # Outputs (one per radius in RADII):
 #   - output/tables/did_articles_prior_<RAD>m.tex
@@ -50,7 +50,6 @@ REQUIRED_PACKAGES <- c(
   "arrow",
   "dplyr",
   "fixest",
-  "forcats",
   "here",
   "modelsummary",
   "purrr",
@@ -61,9 +60,8 @@ check_required_packages(REQUIRED_PACKAGES)
 
 suppressPackageStartupMessages(library(dplyr))
 
-source(here::here("scripts", "R", "utils", "district_utils.R"))
-
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"))
 source(here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"))
 
 
@@ -95,8 +93,8 @@ cat(sprintf("  Article counts: %d quarters\n", nrow(articles)))
 # 4.2 Sale prices, dates, property characteristics, and locations --------------
 cat("Loading house price data...\n")
 
-sales <- load_sales_transactions(
-  here::here("data", "processed", "house_price.parquet")
+sales <- load_news_transactions(
+  here::here("data", "processed", "transactions", "sales.parquet")
 )
 
 cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
@@ -104,8 +102,8 @@ cat(sprintf("  Loaded %d transactions\n", nrow(sales)))
 # 4.3 Asking rents, dates, property characteristics, and locations -------------
 cat("Loading rental transactions...\n")
 
-rentals <- load_rental_transactions(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+rentals <- load_news_transactions(
+  here::here("data", "processed", "transactions", "rentals.parquet")
 )
 
 cat(sprintf("  Loaded %d rental transactions\n", nrow(rentals)))
@@ -149,93 +147,55 @@ run_for_radius <- function(RAD) {
 
   cat("\n========================== Radius:", RAD, "m ==========================\n")
 
-  # 6.1 Spill exposure before each sale ----------------------------------------
-  cat("Loading cross-section sales data...\n")
-
-  dat_cs_sales <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
-  ) |>
-    filter(radius == RAD) |>
-    select(house_id, price, spill_count_weekly_avg, n_spill_sites) |>
-    collect() |>
-    filter(n_spill_sites > 0L)
-
-  cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), RAD))
-
-  # 6.2 Sales estimation sample ------------------------------------------------
+  # 6.1 Sales estimation sample ------------------------------------------------
   cat("Creating sales analysis dataset...\n")
 
-  dat <- dat_cs_sales |>
-    inner_join(sales, by = "house_id") |>
-    inner_join(
-      articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
-      by = "qtr_id"
-    ) |>
-    mutate(log_price = log(price.y), trend = (qtr_id - 1) / 4) |>
-    filter(
-      month_id >= 1L,
-      month_id <= 48L,
-      # Exposure is NA when any nearby Site Group has unknown spill evidence.
-      !is.na(spill_count_weekly_avg),
-      is.finite(log_cumulative_articles),
-      !is.na(lsoa),
-      !is.na(month_id),
-      !is.na(latitude),
-      !is.na(longitude),
-      !is.na(property_type),
-      !is.na(old_new),
-      !is.na(duration),
-      is.finite(log_price)
-    ) |>
-    add_district_year() |>
-    standardise_sales_estimation_data()
+  dat <- build_radius_sample(
+    market = "sales",
+    radius_m = RAD,
+    window = "prior",
+    exposure_path = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
+    ),
+    transactions = sales,
+    exposure_columns = c(
+      "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "n_spill_sites"
+    ),
+    quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),
+    quarter_required = "log_cumulative_articles",
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  )
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
 
-  # 6.3 Spill exposure before each rental listing ------------------------------
-  cat("Loading cross-section rental data...\n")
-
-  dat_cs_rentals <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
-  ) |>
-    filter(radius == RAD) |>
-    select(rental_id, listing_price, spill_count_weekly_avg, n_spill_sites) |>
-    collect() |>
-    filter(n_spill_sites > 0L)
-
-  cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), RAD))
-
-  # 6.4 Rental estimation sample -----------------------------------------------
+  # 6.2 Rental estimation sample -----------------------------------------------
   cat("Creating rental analysis dataset...\n")
 
-  dat_rental <- dat_cs_rentals |>
-    inner_join(rentals, by = "rental_id") |>
-    inner_join(
-      articles |> select(qtr_id, cumulative_articles, log_cumulative_articles),
-      by = "qtr_id"
-    ) |>
-    mutate(log_price = log(listing_price.y), trend = (qtr_id - 1) / 4) |>
-    filter(
-      month_id >= 1L,
-      # No 2024 rental data are available.
-      month_id <= 36L,
-      !is.na(spill_count_weekly_avg),
-      is.finite(log_cumulative_articles),
-      !is.na(lsoa),
-      !is.na(month_id),
-      !is.na(latitude),
-      !is.na(longitude),
-      !is.na(property_type),
-      !is.na(bedrooms),
-      !is.na(bathrooms),
-      is.finite(log_price)
-    ) |>
-    add_district_year() |>
-    standardise_rental_estimation_data()
+  dat_rental <- build_radius_sample(
+    market = "rentals",
+    radius_m = RAD,
+    window = "prior",
+    exposure_path = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
+    ),
+    transactions = rentals,
+    exposure_columns = c(
+      "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "n_spill_sites"
+    ),
+    quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),
+    quarter_required = "log_cumulative_articles",
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  )
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
 
-  # 6.5 Estimate and export tables ---------------------------------------------
+  # 6.3 Estimate and export tables ---------------------------------------------
   cat("\nEstimating regression models...\n")
 
   rhs <- paste(

@@ -67,9 +67,9 @@ spatial_controls <- function(market) {
 # the current radius. Missing outer records cannot exclude an otherwise
 # valid inner-radius transaction.
 read_pairs <- function(market) {
-  path <- switch(market, Sales = "prior_to_sale_house_site", Rentals = "prior_to_rental_rental_site")
+  path <- switch(market, Sales = "prior_to_sale_site_group_pairs", Rentals = "prior_to_rental_site_group_pairs")
   key <- if (market == "Sales") "house_id" else "rental_id"
-  p <- open_dataset(here::here("data", "processed", "cross_section", tolower(market),
+  p <- open_dataset(here::here("data", "processed", "analysis_datasets", "cross_section", tolower(market),
                               path, "radius=1000")) |>
     select(all_of(c(key, "site_id", "distance_m", "spill_count_weekly_avg"))) |>
     collect() |>

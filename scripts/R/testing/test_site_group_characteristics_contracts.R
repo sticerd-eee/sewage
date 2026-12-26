@@ -286,8 +286,8 @@ if (file.exists(canonical_path)) {
   )
 
   for (lookup_path in c(
-      here::here("data", "processed", "spill_house_lookup.parquet"),
-      here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+      here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+      here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
     )) {
     pair_site_ids <- arrow::open_dataset(lookup_path) |>
       filter(.data$distance_m <= 1000) |>

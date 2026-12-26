@@ -9,8 +9,8 @@
 # Date: 2026-03-08
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_dry_mo.parquet
-#   - data/processed/rainfall/rainfall_agg_mo.parquet
+#   - data/processed/spills/site_group_spills_monthly_with_dry_spills.parquet
+#   - data/processed/rainfall/site_group_rainfall_monthly.parquet
 #
 # Outputs:
 #   - output/figures/dry_spill_rainfall_monthly_per_site_combined.pdf
@@ -176,12 +176,12 @@ build_combined_plot_data <- function(dry_data, rainfall_data) {
 cat("Loading data...\n")
 
 dry_spills_mo <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_dry_mo.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_monthly_with_dry_spills.parquet"),
   trust = TRUE
 )
 
 rainfall_mo <- rio::import(
-  here::here("data", "processed", "rainfall", "rainfall_agg_mo.parquet"),
+  here::here("data", "processed", "rainfall", "site_group_rainfall_monthly.parquet"),
   trust = TRUE
 )
 

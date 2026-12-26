@@ -2,9 +2,9 @@
 # CDRC Zoopla Rental Transactions Data Cleaner
 # ==============================================================================
 #
-# Purpose: Clean safeguarded Zoopla rental listings for 2014-2023, remove exact
-#          duplicates, assign content-stable transaction IDs, and write paired
-#          long-run/study candidates from one build.
+# Purpose: Assign stable rental_id values to distinct Zoopla listings
+#          from 2014–2023. Use rented_est to select the 2021–2023 study
+#          candidate from the long-run data.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-09-02
@@ -13,12 +13,12 @@
 # Inputs:
 #   - data/raw/zoopla/rentals_safeguarded_2014-2022.csv
 #   - data/raw/zoopla/rentals_safeguarded_2023.csv
-#   - data/raw/uk_postcodes/2602_uk_postcodes.csv
+#   - data/raw/geography/uk_postcodes/2602_uk_postcodes.csv
 #   - scripts/R/utils/postcode_processing_utils.R
 #
 # Candidate outputs (canonical files are never written by this script):
-#   - data/processed/zoopla/zoopla_rentals_long_run_candidate.parquet
-#   - data/processed/zoopla/zoopla_rentals_candidate.parquet
+#   - data/processed/transactions/rentals_long_run_candidate.parquet
+#   - data/processed/transactions/rentals_candidate.parquet
 #   - output/log/clean_zoopla_data.log
 #
 # Source:
@@ -81,19 +81,19 @@ CONFIG <- list(
   study_years = 2021:2023,
   base_year = 2021L,
   # Data retention options
-  keep_address_line_1 = TRUE,  # Toggle to FALSE to exclude address data
+  keep_address_line_1 = TRUE,  # Retain address lines 1–3
   # Input file paths
   input_dir = here::here("data", "raw", "zoopla"),
   local_postcode_lookup_path = here::here(
-    "data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"
+    "data", "raw", "geography", "uk_postcodes", "2602_uk_postcodes.csv"
   ),
   
   # Output file paths
   long_run_candidate_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals_long_run_candidate.parquet"
+    "data", "processed", "transactions", "rentals_long_run_candidate.parquet"
   ),
   study_candidate_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals_candidate.parquet"
+    "data", "processed", "transactions", "rentals_candidate.parquet"
   ),
   # Column renaming map: old_name = new_name
   column_name_mapping = c(
@@ -184,11 +184,11 @@ clean_zoopla_data <- function(
   }
 
   data %>%
-    # Drop address lines (postcode retained, optionally keep Address1)
+    # Keep the postcode under either address setting.
     {if (CONFIG$keep_address_line_1) {
-      select(., -matches("zp\\.Address[4-9]"))  # Keep Address1, remove others
+      select(., -matches("zp\\.Address[4-9]"))  # Keep lines 1–3
     } else {
-      select(., -contains("zp.Address"))         # Remove all address fields
+      select(., -contains("zp.Address"))         # Drop all address lines
     }} %>%
     # Standardise names using CONFIG map
     rename_with(
@@ -479,11 +479,11 @@ write_zoopla_candidates <- function(
 
 #' Main Zoopla Data Processing Pipeline
 #'
-#' Orchestrates the workflow: initialises environment, sets up logging,
-#' loads and cleans the Zoopla rental data, processes postcodes, and exports.
+#' Clean the rental history, attach postcode attributes, and write the
+#' long-run and study candidates from the same set of listings.
 #'
 #' @param refresh_postcodes Boolean retained for compatibility but ignored
-#' @return List containing the output path and postcode diagnostics
+#' @return Both paths, run stamp, row counts, duplicate checks, and postcode diagnostics
 main <- function(refresh_postcodes = FALSE) {
   tryCatch({
     # Setup

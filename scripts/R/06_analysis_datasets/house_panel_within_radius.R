@@ -1,16 +1,16 @@
 ############################################################
-# Create House Sale-Level Panel Data by Radius
+# Monthly and Quarterly Sales Panels Within Each Radius
 # Project: Sewage
 # Date: 07/03/2025
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads house price data and the site-house lookup from
-#' DuckDB. For each specified radius, it creates a dataset containing
-#' individual house sale records, linking each sale to any site(s)
-#' within that radius. The panel only includes houses that fall within the
-#' specified radius of sites. The final output is a partitioned parquet dataset
-#' containing all sales across all radii.
+#' Keep every sale and Site Group pair within each radius. A transaction
+#' can therefore appear once for each nearby group.
+#'
+#' Complete the monthly and quarterly panels across the Site Groups and
+#' dates observed at that radius. Empty periods have missing transaction
+#' IDs and distances. Partition the output by radius and period type.
 
 source(here::here(
   "scripts", "R", "utils", "duckdb_refresh_utils.R"
@@ -56,9 +56,9 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
-  output_dir = here::here("data", "processed", "within_radius_panel", "sales"),
+  output_dir = here::here("data", "processed", "analysis_datasets", "panels", "sales_site_group_within_radius"),
   base_year = 2021
 )
 
@@ -72,6 +72,7 @@ connect_to_db <- function() {
 
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- DBI::dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       configure_duckdb_temp_directory(con, CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='14GB'")
@@ -95,14 +96,14 @@ load_data_to_db <- function(con) {
   refresh_duckdb_parquet_view(
     con,
     "house_price_data",
-    file.path(CONFIG$processed_dir, "house_price.parquet")
+    file.path(CONFIG$processed_dir, "transactions", "sales.parquet")
   )
 
   logger::log_info("Refreshing spill lookup data from parquet")
   refresh_duckdb_parquet_view(
     con,
     "spill_lookup",
-    file.path(CONFIG$processed_dir, "spill_house_lookup.parquet")
+    file.path(CONFIG$processed_dir, "proximity", "sales_site_group_pairs_within_10km.parquet")
   )
 }
 
@@ -132,12 +133,12 @@ prepare_tables <- function(con) {
   ))
 }
 
-#' Create house-sale-level panel data for a specific radius.
-#' This function filters for houses within the specified radius of sites and creates panel data.
+#' Build monthly and quarterly panels for one radius.
+#' Keep all qualifying pairs and fill gaps in the observed Site Group calendar.
 #' @param prepared_tables List containing prepared lazy tables (`house_tbl`, `spill_lookup_tbl`).
 #' @param radius_m Numeric radius threshold in meters for this run.
 #' @param con DuckDB connection.
-#' @return A list containing two data.tables: `nearest_dt` and `summary_dt`.
+#' @return A lazy dplyr table with both period types for one radius.
 create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
   log_info("Processing radius: {radius_m}m")
 
@@ -145,7 +146,7 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
   spill_lookup_tbl <- prepared_tables$spill_lookup_tbl
   base_year <- 2021
 
-  # 1. Filter houses within the current radius and join with house price data
+  # 1. Join all qualifying Site Group pairs to the sales.
   log_info("Filtering sites within {radius_m}m radius")
   houses_in_radius_tbl <- spill_lookup_tbl %>%
     filter(distance_m <= .env$radius_m) %>%
@@ -157,7 +158,7 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
       price, distance_m
     )
 
-  # 2. Monthly closest house panel
+  # 2. Complete the panel across observed months.
   log_info("Building monthly panel for radius {radius_m}m")
   monthly <- houses_in_radius_tbl %>%
     select(site_id, transfer_date_mo, house_id, price, distance_m) %>%
@@ -171,7 +172,7 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
       radius = as.integer(radius_m)
     )
 
-  # 3. Quarterly closest house
+  # 3. Complete the panel across observed quarters.
   log_info("Building quarterly panel for radius {radius_m}m")
   quarterly <- houses_in_radius_tbl %>%
     select(site_id, transfer_date_qtr, house_id, price, distance_m) %>%
@@ -201,12 +202,12 @@ create_house_panel_for_radius <- function(prepared_tables, radius_m, con) {
   rm(houses_in_radius_tbl, monthly, quarterly)
   gc(full = TRUE)
 
-  # 6. Return datasets for this radius
+  # 6. Return both frequencies for this radius.
   return(panel)
 }
 
-#' Export panel data to partitioned parquet datasets.
-#' The exported data only includes houses within the specified radius thresholds.
+#' Export the combined panels as Parquet partitions by radius and period type.
+#' Rows with a missing house_id mark periods with no sales in range.
 #' @param duckdb_panels List of duckdb_tbl objects with panel data.
 #' @return NULL
 export_house_panel <- function(duckdb_panels) {

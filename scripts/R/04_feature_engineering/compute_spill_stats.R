@@ -1,14 +1,14 @@
 ############################################################
-# Create Site-Level Spill Statistics (Monthly & Quarterly)
+# Monthly and Quarterly Spill Thresholds by Site Group
 # Project: Sewage
 # Date: 29/05/2025
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads pre-aggregated monthly and quarterly spill data
-#' from DuckDB, calculates various site-level spill metrics including
-#' cross-site thresholds and treatment indicators, and exports the
-#' combined results to a partitioned parquet dataset.
+#' Use monthly and quarterly Site Group records to calculate spill thresholds
+#' within each period, within each year, and across the full sample.
+#' Attach the thresholds and indicators to the corresponding records and
+#' write separate monthly and quarterly Parquet files.
 
 # Setup Functions
 ############################################################
@@ -44,8 +44,8 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
-  output_dir = here::here("data", "processed", "agg_spill_stats")
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
+  output_dir = here::here("data", "processed", "spills")
 )
 
 # Database Functions
@@ -57,6 +57,7 @@ connect_to_db <- function() {
   log_info("Connecting to DuckDB at {CONFIG$db_path}")
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='16GB'")
       dbExecute(con, "PRAGMA max_memory='16GB'")
@@ -71,8 +72,8 @@ connect_to_db <- function() {
   )
 }
 
-#' Load required spill datasets into DuckDB if not already present
-#' Load datasets into DuckDB if not already present
+#' Reuse cached DuckDB tables unless a refresh is requested.
+#' Load missing tables from their monthly and quarterly Parquet files.
 #' @param con DuckDB connection
 #' @return NULL
 load_data_to_db <- function(con) {
@@ -86,7 +87,7 @@ load_data_to_db <- function(con) {
     logger::log_info("Loading monthly spill data")
     dat_mo <- import(
       file.path(
-        CONFIG$processed_dir, "agg_spill_stats", "agg_spill_dry_mo.parquet"
+        CONFIG$processed_dir, "spills", "site_group_spills_monthly_with_dry_spills.parquet"
       ),
       trust = TRUE
     )
@@ -112,7 +113,7 @@ load_data_to_db <- function(con) {
     logger::log_info("Loading quarterly spill data")
     dat_qtr <- import(
       file.path(
-        CONFIG$processed_dir, "agg_spill_stats", "agg_spill_dry_qtr.parquet"
+        CONFIG$processed_dir, "spills", "site_group_spills_quarterly_with_dry_spills.parquet"
       ),
       trust = TRUE
     )
@@ -180,7 +181,7 @@ calculate_period_spill_stats <- function(con, period_type) {
     stop("Invalid period_type specified. Must be 'monthly' or 'quarterly'.")
   }
 
-  # Base metrics with non-NA values for threshold calculation
+  # Require both measures for the threshold sample. Reported zeros count.
   metrics_base <- spill_tbl %>%
     filter(!is.na(spill_count) & !is.na(spill_hrs))
 
@@ -336,7 +337,7 @@ export_spill_data <- function(monthly_stats, quarterly_stats) {
       starts_with("thr_"),
       # Indicator flags
       starts_with("d_"),
-      # Site counts per period
+      # Eligible Site Group periods in each threshold sample
       starts_with("n_sites_")
     ) %>%
     arrange(site_id, month_id) %>%
@@ -358,14 +359,14 @@ export_spill_data <- function(monthly_stats, quarterly_stats) {
       starts_with("thr_"),
       # Indicator flags
       starts_with("d_"),
-      # Site counts per period
+      # Eligible Site Group periods in each threshold sample
       starts_with("n_sites_")
     ) %>%
     arrange(site_id, qtr_id) %>%
     collect()
 
   # Write monthly data
-  monthly_path <- file.path(output_dir, "agg_spill_stats_mo.parquet")
+  monthly_path <- file.path(output_dir, "site_group_spills_monthly_with_thresholds.parquet")
   log_info("Writing monthly data to: {monthly_path}")
   tryCatch(
     {
@@ -379,7 +380,7 @@ export_spill_data <- function(monthly_stats, quarterly_stats) {
   )
 
   # Write quarterly data
-  quarterly_path <- file.path(output_dir, "agg_spill_stats_qtr.parquet")
+  quarterly_path <- file.path(output_dir, "site_group_spills_quarterly_with_thresholds.parquet")
   log_info("Writing quarterly data to: {quarterly_path}")
   tryCatch(
     {
@@ -432,13 +433,13 @@ main <- function(refresh_db = FALSE) {
   monthly_stats <- calculate_period_spill_stats(con, "monthly")
   quarterly_stats <- calculate_period_spill_stats(con, "quarterly")
 
-  # Export the combined dataset
+  # Export the two frequencies separately.
   export_spill_data(monthly_stats, quarterly_stats)
 
   log_info("Spill statistics aggregation completed successfully")
 }
 
-# Execute when sourced/run directly
+# Run only when invoked directly
 if (sys.nframe() == 0) {
   main(refresh_db = FALSE)
 }

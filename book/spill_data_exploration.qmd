@@ -36,20 +36,20 @@ required_packages <- c(
   "DescTools",
   "gridExtra",
   "modelsummary",
-  "tmap",
+  "logger",
   "leaflet",
   "htmltools",
   "viridis",
   "readxl"
 )
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 
 
 # Initialize logging
@@ -104,18 +104,18 @@ theme_pref <- theme_minimal() +
 ```{r load-data}
 # Aggregated spill data
 dat_yr <- import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_yearly.parquet"),
 )
 dat_mo <- import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_mo.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_monthly.parquet"),
 )
 
 # Site Group locations for group-keyed spill aggregates
 source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   years = 2021:2024,
   include_availability = TRUE
@@ -161,18 +161,18 @@ A Combined Sewer Overflow (CSO) is a relief point built into older sewerage syst
 
 ![](book_figs/cso_ex_02.png){#fig-cso-01}
 
-![](book_figs/cso_ex_03.png){#fig-cso-01}
+![](book_figs/cso_ex_03.png){#fig-cso-02}
 
 Examples of CSO
 :::
 
 ## Location of Unique Sewage Spill Sites {#sec-03-02-spill-locations}
 
-The map below shows all sewage spill sites. These sites represent the infrastructure points where Combined Sewer Overflows can occur during periods of system capacity exceedance.
+The archived map shows the spill sites used in the original exploration. Its markers predate the current Site Group definitions.
 
 ```{r spill-sites-map}
 #| eval: false
-
+library(tmap)
 # Create function for unique spill sites map
 plot_spill_sites_tmap <- function(data) {
   # Convert spill sites to sf object
@@ -213,7 +213,7 @@ tmap_save(
 ```
 
 ```{=html}
-<iframe src="book_figs/site_group_locations.html" width="800" height="600" frameborder="0"></iframe>
+<iframe title="Archived spill site locations" src="https://sticerd-eee.github.io/sewage/book_figs/unique_spill_sites.html" width="800" height="600" frameborder="0"></iframe>
 ```
 
 ## Geographic Distribution in 2023 {#sec-03-03-geo-distribution}
@@ -397,7 +397,7 @@ aggregate_spills_to_msoa <- function(data, year) {
 
 ```{r yearly-plot-spec}
 #| eval: false
-
+library(tmap)
 process_yearly_data <- function(data, year) aggregate_spills_to_msoa(data, year)
 
 # Create plots for multiple years with a compact spec table

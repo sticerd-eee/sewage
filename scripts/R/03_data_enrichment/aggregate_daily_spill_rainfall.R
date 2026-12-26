@@ -5,9 +5,9 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script creates a complete balanced site-day panel combining daily spill
-#' counts/hours with daily rainfall indicators for all spill sites over 2021-2023.
-#' Enables day-level analysis of the relationship between rainfall and spill activity.
+#' Build a daily panel of rainfall and spill hours by Site Group for 2021–2023.
+#' On days with available records, spill_count is one if any spill occurred
+#' and zero otherwise. Both spill measures are missing in unavailable years.
 
 # Set Up Functions
 ############################################################
@@ -58,14 +58,14 @@ setup_logging <- function() {
 
 CONFIG <- list(
   # Input file paths
-  spill_events_path = here::here("data", "processed", "matched_events_annual_data", "matched_events_annual_data.parquet"),
-  site_group_crosswalk_path = here::here("data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"),
-  rainfall_path     = here::here("data", "processed", "rainfall", "rainfall_data_cleaned.parquet"),
-  lookup_path       = here::here("data", "processed", "rainfall", "spill_site_grid_lookup.parquet"),
+  spill_events_path = here::here("data", "processed", "spills", "matched_events", "spill_events_matched.parquet"),
+  site_group_crosswalk_path = here::here("data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"),
+  rainfall_path     = here::here("data", "processed", "rainfall", "grid_rainfall_daily.parquet"),
+  lookup_path       = here::here("data", "processed", "rainfall", "site_group_rainfall_grid_lookup.parquet"),
 
   # Output
-  output_dir  = here::here("data", "processed", "agg_spill_stats"),
-  output_file = "agg_spill_daily.parquet",
+  output_dir  = here::here("data", "processed", "spills"),
+  output_file = "site_group_spills_daily_with_rainfall.parquet",
 
   # Temporal range
   start_date = as.Date("2021-01-01"),
@@ -81,7 +81,7 @@ CONFIG <- list(
 # Data Loading Functions
 ############################################################
 
-#' Load unique spill sites with availability flags
+#' Load one row per Site Group with annual availability flags
 #' @return data.table with site_id, water_company, ngr, available_year_* columns
 load_spill_sites <- function() {
   logger::log_info("Loading Site Groups from: {basename(CONFIG$site_group_crosswalk_path)}")
@@ -159,7 +159,7 @@ aggregate_daily_spills <- function(events_dt) {
   # Split into daily records
   daily_dt <- split_daily_records(dt)
 
-  # Aggregate by site_id and date
+  # Count each spill day once, even when several events overlap it.
   daily_agg <- daily_dt[, .(
     spill_count = 1L,
     spill_hrs = calculate_spill_hours(start_time, end_time)
@@ -282,9 +282,9 @@ process_chunk <- function(chunk_sites, events_dt, rainfall_dt, lookup_dt,
     grid <- daily_rainfall[grid, on = .(site_id, date)]
     grid <- miss_flags[grid, on = .(site_id, year)]
 
-    # 7. Apply NA conventions:
-    #    - site_missing == FALSE & no spill → spill_count = 0, spill_hrs = 0
-    #    - site_missing == TRUE → spill_count = NA, spill_hrs = NA
+    # 7. Distinguish days without spills from years without records.
+    #    Fill empty days with zeros only when the Site Group has coverage.
+    #    Otherwise leave both daily measures missing.
     grid[site_missing == FALSE & is.na(spill_count), `:=`(spill_count = 0L, spill_hrs = 0)]
     grid[site_missing == TRUE, `:=`(spill_count = NA_integer_, spill_hrs = NA_real_)]
 

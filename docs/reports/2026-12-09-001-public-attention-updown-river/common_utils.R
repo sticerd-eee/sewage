@@ -37,7 +37,7 @@ COMMON_CONFIG <- list(
   article_start = as.Date("1989-03-01"),
   article_end = as.Date("2024-12-01"),
   article_path = here::here("data", "processed", "lexis_nexis", "monthly_search_hits.parquet"),
-  nearest_site_path = here::here("data", "processed", "site_nearest_long_run.parquet"),
+  nearest_site_path = here::here("data", "processed", "proximity", "coordinate_nearest_site_group_long_run.parquet"),
   rivers_shp = if (file.exists("/Users/jacopo/Library/CloudStorage/Dropbox/01_projects/sewage/upstream_downstream/data/oprvrs_essh_gb/data/WatercourseLink.shp")) {
     "/Users/jacopo/Library/CloudStorage/Dropbox/01_projects/sewage/upstream_downstream/data/oprvrs_essh_gb/data/WatercourseLink.shp"
   } else {
@@ -54,8 +54,8 @@ COMMON_CONFIG <- list(
       controls = c("property_type", "old_new", "duration"),
       change_cols = "property_type",
       repeat_keep_types = c("D", "F", "S", "T"),
-      history_path = here::here("data", "processed", "house_price_long_run.parquet"),
-      mapping_path = here::here("data", "processed", "repeated_transactions", "repeated_sales.parquet")
+      history_path = here::here("data", "processed", "transactions", "sales_long_run.parquet"),
+      mapping_path = here::here("data", "processed", "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet")
     ),
     rentals = list(
       label = "Rentals",
@@ -67,8 +67,8 @@ COMMON_CONFIG <- list(
       controls = c("property_type", "bedrooms", "bathrooms"),
       change_cols = c("property_type", "bedrooms", "bathrooms"),
       repeat_keep_types = NULL,
-      history_path = here::here("data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"),
-      mapping_path = here::here("data", "processed", "repeated_transactions", "repeated_rentals.parquet")
+      history_path = here::here("data", "processed", "transactions", "rentals_long_run.parquet"),
+      mapping_path = here::here("data", "processed", "analysis_datasets", "repeat_transactions", "rentals_repeat_mapping.parquet")
     )
   )
 )

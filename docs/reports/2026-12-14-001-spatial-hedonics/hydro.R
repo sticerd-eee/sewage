@@ -27,7 +27,7 @@ coords[,coast:=nearest(tide)]
 audit_indices <- unique(round(seq(1,nrow(coords),length.out=100)))
 coast_err <- max(abs(as.numeric(st_distance(pts[audit_indices],seaside))-coords$coast[audit_indices]))
 stopifnot(coast_err<1e-5)
-w <- fread(here("data","raw","wastewater-catchment-areas","waterbase_consolidated.csv"))[year==2018 & uwwState=="active" & is.finite(uwwLongitude)&is.finite(uwwLatitude)]
+w <- fread(here("data","raw","wastewater_catchments","catchment_areas_release","waterbase_consolidated.csv"))[year==2018 & uwwState=="active" & is.finite(uwwLongitude)&is.finite(uwwLatitude)]
 print(nrow(w))
 coords[,plant:=nearest(st_geometry(st_transform(st_as_sf(w,coords=c("uwwLongitude","uwwLatitude"),crs=4326),27700)))]
 print(summary(coords))

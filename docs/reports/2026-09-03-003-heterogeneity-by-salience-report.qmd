@@ -652,7 +652,7 @@ run_salience_extensive <- function(measure = c("trends", "articles"), reproduce_
   unrestricted <- reproduction <- counts <- coverage <- list()
   if (!reproduce_only) {
     characteristics <- arrow::read_parquet(here::here(
-      "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+      "data", "processed", "sites", "site_group_characteristics.parquet"
     ))
   }
   for (market in c("sales", "rentals")) {
@@ -684,7 +684,7 @@ run_salience_extensive <- function(measure = c("trends", "articles"), reproduce_
     coverage[[market]] <- dplyr::mutate(attr(nearest, "coverage"), market = market, .before = 1L)
     data <- join_nearest_salience(data, nearest, id_col)
     data <- join_radius_salience(
-      data, arrow::open_dataset(here::here("data", "processed", "cross_section",
+      data, arrow::open_dataset(here::here("data", "processed", "analysis_datasets", "cross_section",
                                           market, "prior_characteristics")),
       id_col, radius = 500L, classify_coast = FALSE
     )
@@ -859,17 +859,17 @@ run_salience_intensive <- function(measure = c("trends", "articles"), reproduce_
   unrestricted <- reproduction <- counts <- coverage <- list()
   if (!reproduce_only) {
     characteristics <- arrow::read_parquet(here::here(
-      "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+      "data", "processed", "sites", "site_group_characteristics.parquet"
     ))
   }
   for (market in c("sales", "rentals")) {
     id_col <- if (market == "sales") "house_id" else "rental_id"
-    transaction_path <- if (market == "sales") here::here("data", "processed", "house_price.parquet") else
-      here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+    transaction_path <- if (market == "sales") here::here("data", "processed", "transactions", "sales.parquet") else
+      here::here("data", "processed", "transactions", "rentals.parquet")
     prior_dir <- if (market == "sales") "prior_to_sale" else "prior_to_rental"
     data <- prepare_salience_intensive(
       arrow::read_parquet(transaction_path),
-      arrow::open_dataset(here::here("data", "processed", "cross_section", market, prior_dir)),
+      arrow::open_dataset(here::here("data", "processed", "analysis_datasets", "cross_section", market, prior_dir)),
       attention_data, market, attention
     )
     unrestricted[[market]] <- fit_salience_intensive(data, market, attention)
@@ -879,8 +879,8 @@ run_salience_intensive <- function(measure = c("trends", "articles"), reproduce_
       market, attention, exposure = "spill_count_weekly_avg"
     )
     if (reproduce_only) next
-    lookup_path <- if (market == "sales") here::here("data", "processed", "spill_house_lookup.parquet") else
-      here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    lookup_path <- if (market == "sales") here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet") else
+      here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
     nearest <- nearest_salience_sites(arrow::open_dataset(lookup_path), characteristics, id_col)
     coverage[[market]] <- dplyr::mutate(attr(nearest, "coverage"), market = market, .before = 1L)
     # Nearest Site Group is attached only for the missing-coast audit; every
@@ -889,7 +889,7 @@ run_salience_intensive <- function(measure = c("trends", "articles"), reproduce_
       dplyr::left_join(dplyr::select(nearest, dplyr::all_of(c(id_col, "site_id"))),
                        by = id_col, relationship = "many-to-one") |>
       join_radius_salience(
-        arrow::open_dataset(here::here("data", "processed", "cross_section",
+        arrow::open_dataset(here::here("data", "processed", "analysis_datasets", "cross_section",
                                        market, "prior_characteristics")),
         id_col, radius = 250L
       )
@@ -1132,22 +1132,22 @@ run_salience_hedonic <- function(reproduce_only = FALSE) {
   unrestricted <- reproduction <- counts <- coverage <- list()
   if (!reproduce_only) {
     characteristics <- arrow::read_parquet(here::here(
-      "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+      "data", "processed", "sites", "site_group_characteristics.parquet"
     ))
   }
   for (market in c("sales", "rentals")) {
     id_col <- if (market == "sales") "house_id" else "rental_id"
-    transaction_path <- if (market == "sales") here::here("data", "processed", "house_price.parquet") else
-      here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+    transaction_path <- if (market == "sales") here::here("data", "processed", "transactions", "sales.parquet") else
+      here::here("data", "processed", "transactions", "rentals.parquet")
     prior_dir <- if (market == "sales") "prior_to_sale" else "prior_to_rental"
     data <- prepare_salience_hedonic(arrow::read_parquet(transaction_path),
-      arrow::open_dataset(here::here("data", "processed", "cross_section", market, prior_dir)), market)
+      arrow::open_dataset(here::here("data", "processed", "analysis_datasets", "cross_section", market, prior_dir)), market)
     unrestricted[[market]] <- fit_salience_hedonic(data, market)
     reproduction[[market]] <- verify_hedonic_reproduction(unrestricted[[market]],
       here::here("output", "tables", "hedonic_count_continuous_prior_250m.tex"), market)
     if (reproduce_only) next
-    lookup_path <- if (market == "sales") here::here("data", "processed", "spill_house_lookup.parquet") else
-      here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+    lookup_path <- if (market == "sales") here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet") else
+      here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
     nearest <- nearest_salience_sites(arrow::open_dataset(lookup_path), characteristics, id_col)
     coverage[[market]] <- dplyr::mutate(attr(nearest, "coverage"), market = market, .before = 1L)
     data <- join_nearest_salience(data, nearest, id_col)
