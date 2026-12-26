@@ -107,7 +107,7 @@ load_market_sample <- function(name, market, radius_m, properties) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "calendar_year",
+    trend = TRUE,
     factor_policy = "controls"
   )
 }

@@ -162,7 +162,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "calendar_year",
+    trend = TRUE,
     factor_policy = "controls"
   )
 
@@ -204,7 +204,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "calendar_year",
+    trend = TRUE,
     factor_policy = "controls"
   )
 

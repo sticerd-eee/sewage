@@ -118,7 +118,7 @@ build_samples <- function(rad, transactions, sas) {
   map_markets(function(m) {
     out <- build_intensive_sample(m, rad, transactions) |>
       attach_overflow_attention(MARKETS[[m]]$lookup_path, MARKETS[[m]]$id_col, rad, sas)
-    out$data <- finalise_sample(out$data, m)
+    out$data <- droplevels(out$data)
     out
   })
 }

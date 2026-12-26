@@ -167,7 +167,7 @@ run_for_radius <- function(RAD) {
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   )
 
@@ -192,7 +192,7 @@ run_for_radius <- function(RAD) {
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   )
 

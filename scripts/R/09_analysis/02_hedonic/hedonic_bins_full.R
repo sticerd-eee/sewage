@@ -138,7 +138,7 @@ dat_sales_clean <- build_radius_sample(
   join_left = "transactions",
   before_filter = add_spill_bins,
   calendar = "month",
-  trend = "calendar_year",
+  trend = TRUE,
   factor_policy = "controls"
 ) |>
   mutate(
@@ -195,7 +195,7 @@ dat_rental_clean <- build_radius_sample(
   join_left = "transactions",
   before_filter = add_spill_bins,
   calendar = "month",
-  trend = "calendar_year",
+  trend = TRUE,
   factor_policy = "controls"
 ) |>
   mutate(

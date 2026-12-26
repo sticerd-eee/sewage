@@ -132,7 +132,7 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   )
 
@@ -164,7 +164,7 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     quarter_required = unname(windowed_article_quarterly_salience_cols),
     spatial_policy = "any_overflow",
     calendar = "quarter",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   )
 

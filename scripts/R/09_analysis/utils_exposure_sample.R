@@ -17,7 +17,7 @@
 #       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
 #     ),
 #     spatial_policy = "any_overflow",
-#     calendar = "month", trend = "calendar_year", factor_policy = "controls"
+#     calendar = "month", trend = TRUE, factor_policy = "controls"
 #   )
 #
 # Author: Jacopo Olivieri
@@ -82,8 +82,8 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' Build the sample of transactions with spill exposure within one radius
 #'
 #' Columns come in this order: the left table of the join, the right table,
-#' `quarter_data`, the columns added by `before_filter`, `log_price`, a trend
-#' from 2021 Q1, the calendar columns, and a calendar-year trend.
+#' `quarter_data`, the columns added by `before_filter`, `log_price`, the
+#' optional trend, and the calendar columns.
 #'
 #' @param market Character market name (`sales` or `rentals`).
 #' @param radius_m Integer search radius in metres.
@@ -105,8 +105,7 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #'   is added and any rule below the joins drops a row.
 #' @param calendar `month` adds `lad`, `year`, and `quarter` from the transaction
 #'   month, and `quarter` adds `year` and `quarter` from the transaction quarter.
-#' @param trend `calendar_year` is measured in calendar years and needs
-#'   `calendar`. `since_2021q1` is measured in years and is zero in 2021 Q1.
+#' @param trend Whether to add a linear trend in years, with 2021 Q1 at zero.
 #' @param factor_policy `as_loaded` leaves every column as it is. The others drop
 #'   the unused levels of the factor controls, and `controls_msoa` and
 #'   `controls_msoa_lsoa` also make those locations factors.
@@ -125,7 +124,7 @@ build_radius_sample <- function(
   join_left = "exposure",
   before_filter = identity,
   calendar = "none",
-  trend = "none",
+  trend = FALSE,
   factor_policy = "as_loaded"
 ) {
   market <- match.arg(market, names(EXPOSURE_MARKETS))
@@ -137,7 +136,9 @@ build_radius_sample <- function(
   }
   join_left <- match.arg(join_left, c("exposure", "transactions"))
   calendar <- match.arg(calendar, c("none", "month", "quarter"))
-  trend <- match.arg(trend, c("none", "calendar_year", "since_2021q1"))
+  if (!is.logical(trend) || length(trend) != 1L || is.na(trend)) {
+    stop("`trend` must be TRUE or FALSE.", call. = FALSE)
+  }
   factor_policy <- match.arg(
     factor_policy, c("as_loaded", "controls", "controls_msoa", "controls_msoa_lsoa")
   )
@@ -250,16 +251,13 @@ build_radius_sample <- function(
 
   # Log price, calendar, trend, and factors ------------------------------------
   data <- dplyr::mutate(data, log_price = log(.data[[price_col]]))
-  if (trend == "since_2021q1") {
+  if (trend) {
     data <- dplyr::mutate(data, trend = (.data$qtr_id - 1) / 4)
   }
   if (calendar == "month") {
     data <- add_district_year(data)
   } else if (calendar == "quarter") {
     data <- add_calendar_quarter(data)
-  }
-  if (trend == "calendar_year") {
-    data <- dplyr::mutate(data, trend = .data$year + (.data$quarter - 1) / 4)
   }
   if (factor_policy != "as_loaded") {
     locations <- switch(

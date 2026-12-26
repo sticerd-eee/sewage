@@ -107,7 +107,7 @@ run_for_radius <- function(rad, transactions, attention) {
     build_intensive_sample(m, rad, transactions) |>
       inner_join(attention, by = "qtr_id") |>
       mutate(attention = .data$log_cum_notif) |>
-      finalise_sample(m)
+      droplevels()
   })
   cat(sprintf("  Final datasets: %d sales, %d rentals\n",
               nrow(samples$sales), nrow(samples$rentals)))

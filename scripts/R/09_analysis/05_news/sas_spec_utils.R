@@ -142,7 +142,10 @@ build_intensive_sample <- function(market, rad, transactions) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg", "n_spill_sites"
     ),
-    spatial_policy = "any_overflow"
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE,
+    factor_policy = "controls_msoa_lsoa"
   ) |>
     dplyr::rename(id = dplyr::all_of(MARKETS[[market]]$id_col))
 }

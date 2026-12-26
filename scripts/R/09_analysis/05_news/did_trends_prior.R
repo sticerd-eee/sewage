@@ -166,7 +166,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   ) |>
     mutate(post = as.integer(qtr_id >= PEAK_QTR_ID), .after = log_price)
@@ -190,7 +190,7 @@ run_for_radius <- function(RAD) {
     ),
     spatial_policy = "any_overflow",
     calendar = "month",
-    trend = "since_2021q1",
+    trend = TRUE,
     factor_policy = "controls_msoa_lsoa"
   ) |>
     mutate(post = as.integer(qtr_id >= PEAK_QTR_ID), .after = log_price)
