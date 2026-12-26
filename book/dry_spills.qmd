@@ -112,33 +112,33 @@ dat_yr <- import(
   here::here(
     "data",
     "processed",
-    "agg_spill_stats",
-    "agg_spill_dry_yr.parquet"
+    "spills",
+    "site_group_spills_yearly_with_dry_spills.parquet"
   ),
 )
 dat_mo <- import(
   here::here(
     "data",
     "processed",
-    "agg_spill_stats",
-    "agg_spill_dry_mo.parquet"
+    "spills",
+    "site_group_spills_monthly_with_dry_spills.parquet"
   ),
 )
 
 # Rainfall data
 rainfall_yr <- import(
-  here::here("data", "processed", "rainfall", "rainfall_agg_yr.parquet"),
+  here::here("data", "processed", "rainfall", "site_group_rainfall_yearly.parquet"),
 )
 rainfall_mo <- import(
-  here::here("data", "processed", "rainfall", "rainfall_agg_mo.parquet"),
+  here::here("data", "processed", "rainfall", "site_group_rainfall_monthly.parquet"),
 )
 
 # Site Group locations for group-keyed spill aggregates
 source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   years = 2021:2024
 )
@@ -424,8 +424,8 @@ At the daily site level, `spill_count` is binary (0/1), so the rainfall regressi
 daily_path <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_daily.parquet"
+  "spills",
+  "site_group_spills_daily_with_rainfall.parquet"
 )
 
 dat_daily <- arrow::read_parquet(

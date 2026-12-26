@@ -89,7 +89,7 @@ theme_pref <- theme_minimal() +
 ```{r, load_data}
 # Zoopla rentals
 zoopla_rentals <- import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  here::here("data", "processed", "transactions", "rentals.parquet"),
   trust = TRUE
 )
 
@@ -108,7 +108,7 @@ dat_agg_12mo <- arrow::open_dataset(
 source(here::here("scripts", "R", "utils", "site_group_utils.R"))
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
+    "data", "processed", "spills", "matched_events",
     "site_group_crosswalk.parquet"
   ),
   years = 2021:2024
@@ -116,13 +116,13 @@ spill_sites <- read_site_group_projection(
 
 # Rental-to-spill lookup data (for mapping)
 spill_rental_lookup <- import(
-  here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
+  here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
   trust = TRUE
 )
 
 # Aggregated spill data by year (for spill metrics in mapping)
 dat_yr <- import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+  here::here("data", "processed", "spills", "site_group_spills_yearly.parquet"),
   trust = TRUE
 )
 ```

@@ -12,10 +12,11 @@ The project is organised as follows:
 ├── book/ # Quarto book source for the project website and data-cleaning notes
 │
 ├── data/ # All project data
-│   ├── final/ # Analysis-ready datasets
-│   ├── processed/ # Intermediate processed data files
 │   ├── raw/ # Original data inputs
-│   └── temp/ # Temporary processing files
+│   ├── processed/ # Derived data by topic
+│   │   └── analysis_datasets/ # Stage 06 outputs, except the LexisNexis panel
+│   ├── scratch/ # DuckDB working files
+│   └── temp/ # Structural model and travel-time working files
 │
 ├── docs/ # Project documentation, plans, reports, and manuscript-side assets
 │
@@ -46,26 +47,28 @@ The project is organised as follows:
 
 ## Data
 
-The only restricted datasets currently used in this project are `data/raw/zoopla/` and `data/raw/lexis_nexis/`. All other active project data inputs are public and should be treated as such.
+The [dataset manifest](docs/dataset_manifest.tsv) lists paths relative to `data/`, roles, producers, keys, formats, partitioning, and access status. Zoopla and LexisNexis inputs are restricted. Check the manifest for restrictions on derived data. The two DuckDB entries marked `check` need an access review before sharing.
+
+[ADR 0004](docs/adr/0004-single-derived-data-tier.md) explains why all derived data lives under `processed/`. Analyses use both stage 06 outputs and earlier products. Stages 01 to 05 must never read stage 06 outputs, including `processed/lexis_nexis/district_month.parquet`.
 
 ### Dataset List
 
 | Data Directory | Source | Access | Notes | Citation |
 | --- | --- | --- | --- | --- |
-| `data/raw/edm_data/` | UK Government: Environment Agency | Public | Historical company EDM files (2021-2024) plus live API snapshots for the nine England companies in the National Storm Overflows Hub feed (2024+). | [Environment Agency EDM](https://environment.data.gov.uk/dataset/21e15f12-0df8-4bfc-b763-45226c16a8ac) |
+| `data/raw/edm/events_and_annual_returns/` | UK Government: Environment Agency | Public | Historical company EDM files (2021-2024) plus live API snapshots for the nine England companies in the National Storm Overflows Hub feed (2024+). | [Environment Agency EDM](https://environment.data.gov.uk/dataset/21e15f12-0df8-4bfc-b763-45226c16a8ac) |
 | `data/raw/ea_consents/` | UK Government: Environment Agency | Public | Site locations, permit details, and discharge consent information under the Environmental Permit Regulations. | [EA Consents Data](https://www.data.gov.uk/dataset/55b8eaa8-60df-48a8-929a-060891b7a109) |
-| `data/raw/haduk_rainfall_data/` | UK Government: Met Office | Public | Daily precipitation data used to construct rainfall indicators and identify dry spills. | [Met Office HadUK-Grid](https://www.metoffice.gov.uk/research/climate/maps-and-data/data/haduk-grid/haduk-grid) |
-| `data/raw/lr_house_price/` | UK Government: HM Land Registry | Public | Property transaction records for England and Wales used for the sales-side analysis. | [Price Paid Data](https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads) |
+| `data/raw/haduk_rainfall/haduk_rainfall_data/` | UK Government: Met Office | Public | Daily precipitation data used to construct rainfall indicators and identify dry spills. | [Met Office HadUK-Grid](https://www.metoffice.gov.uk/research/climate/maps-and-data/data/haduk-grid/haduk-grid) |
+| `data/raw/land_registry/` | UK Government: HM Land Registry | Public | Property transaction records for England and Wales used for the sales-side analysis. | [Price Paid Data](https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads) |
 | `data/raw/zoopla/` | WhenFresh / CDRC / Zoopla | Restricted | Safeguarded rental listings used for the rental-side analysis. | Internal safeguarded access |
 | `data/raw/lexis_nexis/` | LexisNexis | Restricted | News coverage exports used in the information and media-attention analysis. | Subscription access |
 
 #### Event Duration Monitoring
 
-- **Data Files:** `data/raw/edm_data/`
+- **Data Files:** `data/raw/edm/events_and_annual_returns/`
 - **Source:** [UK Government: Environment Agency](https://environment.data.gov.uk/dataset/21e15f12-0df8-4bfc-b763-45226c16a8ac)
 - **Format:** XLSX, XLSB, CSV (historical), JSON (API)
-- **Coverage:** 2021-2024+ individual sewage overflow events
-- **Notes:** Historical data (2021-2024) comes from annual EDM archives containing company files. Live API snapshots (2024+) come from the England-only National Storm Overflows Hub feed for nine companies and are stored under `data/raw/edm_data/raw_api_responses/`. Welsh Water's separate public map is not part of this live API pipeline.
+- **Study coverage:** The analysis uses the company archives for 2021–2024. The API feed is maintained separately.
+- **Notes:** Historical data (2021-2024) comes from annual EDM archives containing company files. Live API snapshots (2024+) come from the England-only National Storm Overflows Hub feed for nine companies and are stored under `data/raw/edm/events_and_annual_returns/raw_api_responses/`. Welsh Water's separate public map is not part of this live API pipeline.
 
 #### Consented Discharges to Controlled Waters with Conditions
 
@@ -76,7 +79,7 @@ The only restricted datasets currently used in this project are `data/raw/zoopla
 
 #### HadUK-Grid Rainfall Data
 
-- **Data Files:** `data/raw/haduk_rainfall_data/`
+- **Data Files:** `data/raw/haduk_rainfall/haduk_rainfall_data/`
 - **Source:** [UK Government: Met Office](https://www.metoffice.gov.uk/research/climate/maps-and-data/data/haduk-grid/haduk-grid)
 - **Format:** NetCDF
 - **Coverage:** 2020-2023 daily rainfall data
@@ -84,7 +87,7 @@ The only restricted datasets currently used in this project are `data/raw/zoopla
 
 #### Land Registry House Prices
 
-- **Data Files:** `data/raw/lr_house_price/`
+- **Data Files:** `data/raw/land_registry/`
 - **Source:** [UK Government: HM Land Registry](https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads#single-file)
 - **Format:** CSV
 - **Coverage:** 2021-2024+ property transactions

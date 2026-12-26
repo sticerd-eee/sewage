@@ -32,7 +32,7 @@ Added MSOA-level aggregation, population-adjusted metrics, and multi-perspective
 
 ## 03/06/2025 {.unnumbered}
 
-Added section on hedonic regression analysis of house prices (Hedonic Regression Analysis, @sec-07-hedonics-regs).
+Added section on hedonic regression analysis of house prices ([archived hedonic regression results](hedonic_regs.html#sec-07-hedonics-regs)).
 
 ## 01/04/2025 {.unnumbered}
 
