@@ -16,4 +16,4 @@ property_spill_site_pair_count	scripts/R/09_analysis/01_descriptive/property_spi
 spill_map_support_stats	scripts/R/09_analysis/01_descriptive/spill_map_support_stats.R	toplevel	1	6
 spill_maps_inset	scripts/R/09_analysis/01_descriptive/spill_maps_inset.R	toplevel	1	6
 spill_phase_diagrams	scripts/R/09_analysis/01_descriptive/spill_phase_diagrams.R	toplevel	1	2
-sas_alert_descriptives	scripts/R/09_analysis/01_descriptive/sas_alert_descriptives.R	toplevel	2	4
+sas_alert_descriptives	scripts/R/09_analysis/01_descriptive/sas_alert_descriptives.R	toplevel	1	4
