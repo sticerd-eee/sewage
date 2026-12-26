@@ -2,27 +2,27 @@
 # Study-Period Rental Cross-Section Builder (Annual Returns)
 # ==============================================================================
 #
-# Purpose: Build the rental cross-section at the rental listing level. For each
-#          rental listing and radius, sum spill counts and hours across all sites
-#          within that radius over the 2021–2023 rental study period.
+# Purpose: Sum the Environment Agency’s reported spill counts and hours
+#          across nearby Site Groups for each rental listing and radius.
+#          Use all of 2021–2023, including years after the estimated rental date.
 #
-#          Exposure comes from the EA Annual Returns, the annual spill figures
-#          published by the Environment Agency and carried on the Site Group
-#          crosswalk as spill_count_ea and spill_hrs_ea. "EA" and "Annual
-#          Returns" name the same source throughout this project. The
-#          event-based counterpart is cross_section_rental.R.
+#          The crosswalk holds annual totals in spill_count_ea and
+#          spill_hrs_ea. Missing returns or missing reported figures
+#          make exposure unknown.
+#
+#          For measures based on matched events, see cross_section_rental.R.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-04-05
 # Date Modified: 2026-08-17
 #
 # Inputs:
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #
 # Outputs:
-#   - data/processed/cross_section/rentals/study_period_ea/
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period_ea/
 #   - output/log/cross_section_rental_ea.log
 #
 # ==============================================================================
@@ -61,17 +61,17 @@ CONFIG <- list(
   market = "rental",
   exposure_source = "annual_returns",
   source_path = here::here(
-    "data", "processed", "zoopla", "zoopla_rentals.parquet"
+    "data", "processed", "transactions", "rentals.parquet"
   ),
   lookup_path = here::here(
-    "data", "processed", "zoopla", "spill_rental_lookup.parquet"
+    "data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"
   ),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   output_path = here::here(
-    "data", "processed", "cross_section", "rentals", "study_period_ea"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "study_period_ea"
   ),
   start_date = as.Date("2021-01-01"),
   end_date = as.Date("2023-12-31"),

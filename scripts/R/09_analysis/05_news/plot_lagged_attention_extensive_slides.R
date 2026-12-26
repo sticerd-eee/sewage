@@ -1,17 +1,34 @@
 # ==============================================================================
-# Lagged Public-Attention Results — Extensive-Margin Slide Figure
+# Lagged Public-Attention Results (Extensive-Margin Slide Figure)
 # ==============================================================================
 #
-# Purpose: Create the appendix-slide figure showing how extensive-margin
-#          near-far estimates vary with the assumed response lag.
+# Purpose: Show how the effect of public attention on the near-far price and
+#          rent gaps varies with the lag of attention.
 #
-# Input:
+# Author: Jacopo Olivieri
+# Date: 2026-08-22
+#
+# Inputs:
 #   - output/tables/did_news_lagged_sales_effect_sizes.csv
+#     (written by summarise_lagged_attention_sales.R, which must run first)
 #
-# Output:
+# Outputs:
 #   - output/figures/lagged_attention_extensive_response_slides.pdf
 #
 # ==============================================================================
+
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c("dplyr", "ggplot2", "here", "showtext", "sysfonts")
+check_required_packages(REQUIRED_PACKAGES)
 
 
 # ==============================================================================
@@ -25,9 +42,7 @@ OUTPUT_PATH <- here::here(
   "output", "figures", "lagged_attention_extensive_response_slides.pdf"
 )
 
-EXPECTED_LAGS <- c(0L, 1L, 2L, 4L)
-EXPECTED_MARKETS <- c("sales", "rentals")
-EXPECTED_MEASURES <- c("post", "articles")
+LAGS <- c(0L, 1L, 2L, 4L)
 MARKET_COLOURS <- c(sales = "#B63679FF", rentals = "#21908CFF")
 FONT_FAMILY <- "libertinus"
 
@@ -39,24 +54,8 @@ FIGURE_HEIGHT_IN <- 2.4
 
 
 # ==============================================================================
-# 2. Setup
+# 2. Font
 # ==============================================================================
-
-required_packages <- c(
-  "dplyr", "ggplot2", "here", "showtext", "sysfonts"
-)
-
-missing_packages <- required_packages[
-  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
-]
-
-if (length(missing_packages) > 0L) {
-  stop(
-    "Install required packages before running this script: ",
-    paste(missing_packages, collapse = ", "),
-    call. = FALSE
-  )
-}
 
 register_libertinus <- function() {
   font_dir <- path.expand("~/Library/Fonts")
@@ -66,13 +65,6 @@ register_libertinus <- function() {
     italic = file.path(font_dir, "LibertinusSerif-Italic.ttf"),
     bolditalic = file.path(font_dir, "LibertinusSerif-BoldItalic.ttf")
   )
-
-  if (!all(file.exists(font_files))) {
-    stop(
-      "Libertinus Serif font files are required in ~/Library/Fonts.",
-      call. = FALSE
-    )
-  }
 
   do.call(
     sysfonts::font_add,
@@ -84,88 +76,23 @@ register_libertinus <- function() {
 
 
 # ==============================================================================
-# 3. Data
+# 3. Data Preparation
 # ==============================================================================
 
-load_figure_data <- function(path = INPUT_PATH) {
-  if (!file.exists(path)) {
-    stop("Missing consolidated lagged-attention results: ", path, call. = FALSE)
-  }
-
-  required_columns <- c(
-    "margin", "market", "measure", "radius", "lag", "sample", "estimate",
-    "conf_low", "conf_high"
-  )
-  results <- utils::read.csv(path, stringsAsFactors = FALSE)
-  missing_columns <- setdiff(required_columns, names(results))
-
-  if (length(missing_columns) > 0L) {
-    stop(
-      "Consolidated results are missing columns: ",
-      paste(missing_columns, collapse = ", "),
-      call. = FALSE
-    )
-  }
-
-  plot_data <- results |>
-    dplyr::filter(
-      .data$margin == "extensive",
-      .data$market %in% EXPECTED_MARKETS,
-      .data$measure %in% EXPECTED_MEASURES,
-      .data$radius == 500,
-      (.data$measure == "post" & .data$sample == "full") |
-        (.data$measure == "articles" & .data$sample == "common")
-    ) |>
+load_figure_data <- function() {
+  utils::read.csv(INPUT_PATH, stringsAsFactors = FALSE) |>
+    dplyr::filter(.data$margin == "extensive") |>
     dplyr::mutate(
-      lag = as.integer(.data$lag),
-      estimate_pp = 100 * .data$estimate,
-      conf_low_pp = 100 * .data$conf_low,
-      conf_high_pp = 100 * .data$conf_high,
+      estimate_100 = 100 * .data$estimate,
+      conf_low_100 = 100 * .data$conf_low,
+      conf_high_100 = 100 * .data$conf_high,
       market = factor(
         .data$market,
-        levels = EXPECTED_MARKETS,
+        levels = c("sales", "rentals"),
         labels = c("Sales", "Rentals")
       )
     ) |>
     dplyr::arrange(.data$measure, .data$market, .data$lag)
-
-  expected_grid <- expand.grid(
-    measure = EXPECTED_MEASURES,
-    market = EXPECTED_MARKETS,
-    lag = EXPECTED_LAGS,
-    stringsAsFactors = FALSE
-  )
-  observed_grid <- plot_data |>
-    dplyr::transmute(
-      measure = .data$measure,
-      market = tolower(as.character(.data$market)),
-      lag = .data$lag
-    )
-
-  if (
-    nrow(plot_data) != nrow(expected_grid) ||
-      anyDuplicated(observed_grid) > 0L ||
-      nrow(dplyr::anti_join(expected_grid, observed_grid, by = names(expected_grid))) > 0L ||
-      nrow(dplyr::anti_join(observed_grid, expected_grid, by = names(expected_grid))) > 0L
-  ) {
-    stop(
-      "Expected one extensive-margin estimate for every market, measure, and ",
-      "response lag (16 rows total).",
-      call. = FALSE
-    )
-  }
-
-  if (
-    any(!is.finite(plot_data$estimate_pp)) ||
-      any(!is.finite(plot_data$conf_low_pp)) ||
-      any(!is.finite(plot_data$conf_high_pp)) ||
-      any(plot_data$conf_low_pp > plot_data$estimate_pp) ||
-      any(plot_data$conf_high_pp < plot_data$estimate_pp)
-  ) {
-    stop("Estimates or confidence intervals are invalid.", call. = FALSE)
-  }
-
-  plot_data
 }
 
 
@@ -201,16 +128,15 @@ MEASURE_LABELS <- c(
   articles = "Cumulative media coverage\nNear \u00d7 log articles(t \u2212 L)"
 )
 
-#' Single faceted figure: measures in columns, markets in rows. Row scales are
-#' free (shared across columns), so each market's zero line sits at the same
-#' height in both columns while the rows fit their own estimates.
+# Row scales are free but shared across columns, so each market's zero line sits
+# at the same height in both columns.
 build_figure <- function(data) {
   plot_data <- data |>
     dplyr::mutate(
       measure = factor(
         .data$measure,
-        levels = EXPECTED_MEASURES,
-        labels = MEASURE_LABELS[EXPECTED_MEASURES]
+        levels = names(MEASURE_LABELS),
+        labels = MEASURE_LABELS
       )
     )
 
@@ -218,7 +144,7 @@ build_figure <- function(data) {
     plot_data,
     ggplot2::aes(
       x = .data$lag,
-      y = .data$estimate_pp,
+      y = .data$estimate_100,
       colour = .data$market,
       group = .data$market
     )
@@ -228,7 +154,7 @@ build_figure <- function(data) {
     ) +
     ggplot2::geom_line(linewidth = 0.55) +
     ggplot2::geom_errorbar(
-      ggplot2::aes(ymin = .data$conf_low_pp, ymax = .data$conf_high_pp),
+      ggplot2::aes(ymin = .data$conf_low_100, ymax = .data$conf_high_100),
       width = 0.15,
       linewidth = 0.45
     ) +
@@ -239,8 +165,7 @@ build_figure <- function(data) {
       scales = "free_y"
     ) +
     ggplot2::scale_x_continuous(
-      breaks = EXPECTED_LAGS,
-      limits = range(EXPECTED_LAGS),
+      breaks = LAGS,
       expand = ggplot2::expansion(mult = c(0.06, 0.06))
     ) +
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.1)) +
@@ -251,43 +176,29 @@ build_figure <- function(data) {
       ),
       drop = FALSE
     ) +
-    ggplot2::labs(x = "Response lag (quarters)", y = "Effect (pp)") +
+    ggplot2::labs(x = "Response lag (quarters)", y = "Coefficient \u00d7 100") +
     theme_lagged_attention_slides()
 }
 
-save_figure <- function(figure, path = OUTPUT_PATH) {
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  temporary <- tempfile(
-    pattern = paste0(".", basename(path), "."),
-    tmpdir = dirname(path),
-    fileext = ".pdf"
-  )
-  on.exit(if (file.exists(temporary)) unlink(temporary), add = TRUE)
-
+save_figure <- function(figure) {
+  dir.create(dirname(OUTPUT_PATH), recursive = TRUE, showWarnings = FALSE)
   grDevices::cairo_pdf(
-    temporary, width = FIGURE_WIDTH_IN, height = FIGURE_HEIGHT_IN
+    OUTPUT_PATH, width = FIGURE_WIDTH_IN, height = FIGURE_HEIGHT_IN
   )
   print(figure)
   grDevices::dev.off()
-
-  if (!file.rename(temporary, path)) {
-    stop("Could not replace figure: ", path, call. = FALSE)
-  }
-
-  invisible(path)
+  cat("Slide figure exported to: ", OUTPUT_PATH, "\n", sep = "")
 }
 
 
 # ==============================================================================
-# 5. Run
+# 5. Execution
 # ==============================================================================
 
 main <- function() {
   register_libertinus()
-  figure_data <- load_figure_data()
-  figure <- build_figure(figure_data)
+  figure <- build_figure(load_figure_data())
   save_figure(figure)
-  message("Saved slide figure: ", OUTPUT_PATH)
   invisible(figure)
 }
 

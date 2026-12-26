@@ -39,17 +39,17 @@ assert_true(
 )
 assert_identical(
   contract$raw_directory,
-  here::here("data", "raw", "edm_data", "raw_api_responses"),
+  here::here("data", "raw", "edm", "events_and_annual_returns", "raw_api_responses"),
   "The live EDM API raw snapshot path should match the declared contract."
 )
 assert_identical(
   contract$processed_directory,
-  here::here("data", "processed", "edm_api_data"),
+  here::here("data", "processed", "spills", "spill_events_api_by_company"),
   "The processed EDM API path should match the declared contract."
 )
 assert_identical(
   contract$combined_file,
-  here::here("data", "processed", "edm_api_data", "combined_api_data.parquet"),
+  here::here("data", "processed", "spills", "spill_events_api.parquet"),
   "The combined EDM API Parquet path should match the declared contract."
 )
 
@@ -69,12 +69,6 @@ combine_env <- new.env(parent = globalenv())
 source(
   here::here("scripts", "R", "02_data_cleaning", "combine_api_edm_data_2024_onwards.R"),
   local = combine_env
-)
-
-integration_env <- new.env(parent = globalenv())
-source(
-  here::here("scripts", "R", "05_data_integration", "combine_2021-2023_and_api_edm_data.R"),
-  local = integration_env
 )
 
 assert_identical(
@@ -102,15 +96,27 @@ assert_identical(
   contract$combined_file,
   "The combine script output path should match the EDM API contract."
 )
+assert_true(
+  !file.exists(here::here("scripts", "R", "05_data_integration", "combine_2021-2023_and_api_edm_data.R")),
+  "The study pipeline must not append API rows to the company event file."
+)
+manifest <- utils::read.delim(
+  here::here("docs", "dataset_manifest.tsv"), colClasses = "character"
+)
+producer <- function(dataset) manifest$producing_script[manifest$dataset == dataset]
 assert_identical(
-  integration_env$CONFIG$api_data_file,
-  contract$combined_file,
-  "The 2021-2023/API integration script should consume the contracted combined API file."
+  producer("processed/spills/spill_events.parquet"),
+  "scripts/R/02_data_cleaning/combine_individ_edm_data.R",
+  "Only the company archives should supply the study event file."
+)
+assert_identical(
+  producer("processed/spills/spill_events_api.parquet"),
+  "scripts/R/02_data_cleaning/combine_api_edm_data_2024_onwards.R",
+  "The API series should have its own producer and output."
 )
 
 raw_dir <- tempfile("edm-api-raw-")
 dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
-on.exit(unlink(raw_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
 dir.create(file.path(raw_dir, "anglian_water"))
 dir.create(file.path(raw_dir, "thames_water"))
@@ -134,7 +140,6 @@ assert_true(
 
 processed_dir <- tempfile("edm-api-processed-")
 dir.create(processed_dir, recursive = TRUE, showWarnings = FALSE)
-on.exit(unlink(processed_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
 example_company_data <- dplyr::tibble(
   water_company = "anglian_water",
@@ -159,10 +164,14 @@ arrow::write_parquet(
   file.path(processed_dir, "welsh_water.parquet")
 )
 
+arrow::write_parquet(
+  example_company_data,
+  file.path(processed_dir, "spill_events_api.parquet")
+)
+
 resolved_parquets <- combine_env$resolve_input_parquet_files(
   input_dir = processed_dir,
   file_pattern = combine_env$CONFIG$input_file_pattern,
-  exclude_pattern = combine_env$CONFIG$exclude_pattern,
   contract = contract
 )
 
@@ -172,14 +181,13 @@ assert_identical(
   "Parquet resolution should keep only in-scope company files."
 )
 assert_identical(
-  resolved_parquets$status$unexpected_company_ids,
-  "welsh_water",
-  "Parquet resolution should flag Welsh Water as an out-of-scope artifact."
+  sort(resolved_parquets$status$unexpected_company_ids),
+  c("spill_events_api", "welsh_water"),
+  "Parquet resolution should flag misplaced combined files and out-of-scope companies."
 )
 
 schema_test_dir <- tempfile("edm-api-schema-")
 dir.create(schema_test_dir, recursive = TRUE, showWarnings = FALSE)
-on.exit(unlink(schema_test_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
 arrow::write_parquet(
   dplyr::mutate(example_company_data, irrelevant_col = 1),
@@ -197,7 +205,6 @@ arrow::write_parquet(
 schema_combined <- combine_env$read_and_combine_parquet_files(
   input_dir = schema_test_dir,
   file_pattern = combine_env$CONFIG$input_file_pattern,
-  exclude_pattern = combine_env$CONFIG$exclude_pattern,
   contract = contract
 )
 
@@ -336,7 +343,6 @@ existing_output <- dplyr::tibble(
 
 no_input_dir <- tempfile("edm-api-empty-")
 dir.create(no_input_dir, recursive = TRUE, showWarnings = FALSE)
-on.exit(unlink(no_input_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
 existing_output_path <- file.path(tempdir(), "combined_api_existing.parquet")
 arrow::write_parquet(existing_output, existing_output_path)
@@ -370,7 +376,6 @@ assert_identical(
 
 zero_row_dir <- tempfile("edm-api-zero-row-")
 dir.create(zero_row_dir, recursive = TRUE, showWarnings = FALSE)
-on.exit(unlink(zero_row_dir, recursive = TRUE, force = TRUE), add = TRUE)
 
 zero_row_input <- dplyr::tibble(
   water_company = "anglian_water",
@@ -422,7 +427,7 @@ assert_identical(
 
 readme_text <- read_text(here::here("README.md"))
 assert_true(
-  grepl("data/raw/edm_data/raw_api_responses", readme_text, fixed = TRUE),
+  grepl("data/raw/edm/events_and_annual_returns/raw_api_responses", readme_text, fixed = TRUE),
   "README should document the raw API snapshot path."
 )
 assert_true(
@@ -440,7 +445,7 @@ assert_true(
   "The ingestion chapter should describe the live API scope explicitly."
 )
 assert_true(
-  grepl("data/raw/edm_data/raw_api_responses", ingestion_text, fixed = TRUE),
+  grepl("data/raw/edm/events_and_annual_returns/raw_api_responses", ingestion_text, fixed = TRUE),
   "The ingestion chapter should document the raw API snapshot path."
 )
 assert_true(
@@ -475,7 +480,11 @@ integration_notebook_text <- read_text(
 )
 assert_true(
   !grepl("seq(10)", integration_notebook_text, fixed = TRUE),
-  "The exploratory 2021-2023/API integration notebook should not hard-code a ten-company loop."
+  "The coverage notebook should not hard-code a ten-company loop."
+)
+assert_true(
+  !grepl("write_parquet|write_dataset|write_output_data", integration_notebook_text),
+  "The coverage notebook should leave both event files untouched."
 )
 
 cat("All EDM API pipeline contract tests passed.\n")

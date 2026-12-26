@@ -5,9 +5,9 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script aggregates rainfall data at the site-day level into temporal 
-#' periods (yearly, monthly, quarterly) for all spill sites. Creates continuous
-#' rainfall time series independent of spill events for correlation analysis.
+#' Sum daily rainfall for each Site Group by year, month, and quarter.
+#' Use available readings from 2021–2023. Report the centre cell and
+#' the daily maximum across the nine-cell neighbourhood separately.
 
 # Set Up Functions
 ############################################################
@@ -59,23 +59,21 @@ setup_logging <- function() {
 ############################################################
 
 CONFIG <- list(
-  # Input file paths - preprocessed data from earlier pipeline stages
-  site_group_crosswalk_path = here::here("data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"),
+  # Site Group crosswalk, daily rainfall, and grid cell lookup
+  site_group_crosswalk_path = here::here("data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"),
   site_group_years = 2021:2024,
-  rainfall_path = here::here("data", "processed", "rainfall", "rainfall_data_cleaned.parquet"),  # Grid-based daily rainfall data
-  lookup_path = here::here("data", "processed", "rainfall", "spill_site_grid_lookup.parquet"),   # Site-to-grid mapping (9-cell neighbourhoods)
+  rainfall_path = here::here("data", "processed", "rainfall", "grid_rainfall_daily.parquet"),  # Grid-based daily rainfall data
+  lookup_path = here::here("data", "processed", "rainfall", "site_group_rainfall_grid_lookup.parquet"),   # Site-to-grid mapping (9-cell neighbourhoods)
   
   # Output configuration - rainfall time series aggregated by temporal periods
   output_dir = here::here("data", "processed", "rainfall"),
   output_files = list(
-    yearly = "rainfall_agg_yr.parquet",     # Annual rainfall sums by site
-    monthly = "rainfall_agg_mo.parquet",    # Monthly rainfall sums by site
-    quarterly = "rainfall_agg_qtr.parquet"  # Quarterly rainfall sums by site
+    yearly = "site_group_rainfall_yearly.parquet",     # Annual rainfall sums by site
+    monthly = "site_group_rainfall_monthly.parquet",    # Monthly rainfall sums by site
+    quarterly = "site_group_rainfall_quarterly.parquet"  # Quarterly rainfall sums by site
   ),
   compatibility_output_files = list(
-    yearly = "spill_blocks_rainfall_yr.parquet",
-    monthly = "spill_blocks_rainfall_mo.parquet",
-    quarterly = "spill_blocks_rainfall_qt.parquet"
+    yearly = "spill_blocks_rainfall_yr.parquet"
   ),
   
   # Temporal range for aggregation - covers main study period for spill analysis
@@ -95,7 +93,7 @@ CONFIG <- list(
 # Data Loading Functions
 ############################################################
 
-#' Load unique spill sites data
+#' Load the representative location of each Site Group
 #' @return data.table with site_id, water_company, ngr columns
 load_spill_sites <- function() {
   logger::log_info("Loading Site Groups from: {basename(CONFIG$site_group_crosswalk_path)}")
@@ -138,11 +136,11 @@ load_site_grid_lookup <- function() {
 }
 
 #' Load all base datasets required for processing
-#' @return List with sites_dt, rainfall_dt, and lookup_dt
+#' @return A list with sites, rainfall, and lookup tables
 load_base_data <- function() {
   logger::log_info("Loading all base datasets")
   
-  # Load all required datasets in parallel for efficiency
+  # The lookup connects each Site Group to the cells used for both measures.
   list(
     sites = load_spill_sites(),      # Site metadata for creating complete time series
     rainfall = load_rainfall_data(), # Daily rainfall observations (already date-filtered)
@@ -414,8 +412,8 @@ aggregate_by_periods <- function(rainfall_indicators) {
   # Add temporal grouping columns to daily data
   rainfall_with_periods <- add_temporal_periods(rainfall_indicators)
   
-  # Perform aggregation for each temporal scale in parallel
-  # Returns structured list for consistent downstream processing
+  # Aggregate the same daily readings at each frequency so the monthly
+  # and quarterly totals use the same coverage as the yearly totals.
   list(
     yearly = aggregate_yearly(rainfall_with_periods),      # Annual rainfall sums for trend analysis
     monthly = aggregate_monthly(rainfall_with_periods),    # Monthly rainfall sums for seasonal patterns
@@ -435,13 +433,13 @@ export_rainfall_aggregations <- function(aggregated_results) {
   # Ensure output directory exists
   fs::dir_create(CONFIG$output_dir, recurse = TRUE)
   
-  # Export each temporal aggregation
+  # The annual totals also have a second filename for compatibility.
   periods <- c("yearly", "monthly", "quarterly")
   
   for (period in periods) {
     file_paths <- c(
       file.path(CONFIG$output_dir, CONFIG$output_files[[period]]),
-      file.path(CONFIG$output_dir, CONFIG$compatibility_output_files[[period]])
+      if (period == "yearly") file.path(CONFIG$output_dir, CONFIG$compatibility_output_files$yearly)
     )
     
     # Sort data for consistent output

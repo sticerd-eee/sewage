@@ -10,7 +10,7 @@
 # Date: 2026-03-08
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_daily.parquet
+#   - data/processed/spills/site_group_spills_daily_with_rainfall.parquet
 #
 # Outputs:
 #   - output/tables/dry_spill_logit_ame.tex
@@ -265,8 +265,8 @@ cat("Loading daily spill panel...\n")
 daily_path <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_daily.parquet"
+  "spills",
+  "site_group_spills_daily_with_rainfall.parquet"
 )
 
 dat_daily <- arrow::read_parquet(
@@ -303,7 +303,7 @@ if (nrow(date_gaps) > 0L) {
   stop(
     sprintf(
       paste0(
-        "Detected %s non-consecutive site-date rows in agg_spill_daily.parquet. ",
+        "Detected %s non-consecutive site-date rows in site_group_spills_daily_with_rainfall.parquet. ",
         "First example: site_id=%s, prev_date=%s, date=%s, gap=%s."
       ),
       format(nrow(date_gaps), big.mark = ","),

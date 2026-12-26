@@ -1,20 +1,14 @@
 # ==============================================================================
-# Windowed Article Analysis Specification Catalog
+# Windowed Article Analysis Configuration
 # ==============================================================================
-
-windowed_article_salience_cols <- c(
-  Cumulative = "log_cumulative_articles",
-  `3m` = "log_articles_3m",
-  `6m` = "log_articles_6m",
-  `12m` = "log_articles_12m"
-)
-
-windowed_article_measure_slugs <- c(
-  Cumulative = "cumulative",
-  `3m` = "3m",
-  `6m` = "6m",
-  `12m` = "12m"
-)
+#
+# Purpose: Define the article measures, radii, and distance-band comparisons
+#          shared by the windowed article analyses.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-08-21
+#
+# ==============================================================================
 
 windowed_article_quarterly_windows <- c(1L, 2L, 4L)
 
@@ -68,6 +62,14 @@ windowed_article_extensive_comparisons <- list(
     comparison_label = "0-500m vs 1000-2000m",
     near_min = 0L,
     near_max = 500L,
+    far_min = 1000L,
+    far_max = 2000L
+  ),
+  `1000 vs 1000-2000` = list(
+    comparison_id = "1000_vs_1000_2000",
+    comparison_label = "0-1000m vs 1000-2000m",
+    near_min = 0L,
+    near_max = 1000L,
     far_min = 1000L,
     far_max = 2000L
   )

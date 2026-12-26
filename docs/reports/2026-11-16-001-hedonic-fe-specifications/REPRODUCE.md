@@ -21,10 +21,11 @@ included in each property's exposure. The PDF retains the 250 m specification.
   transactions from 2022 onward.
   Brackets give the identifying variation retained
   and each cell has a tooltip with sample size and concentration measures.
-  Blue outlines and numbers mark the six specifications for the presentation
+  Blue outlines and numbers mark the five specifications for the presentation
   slides, in slide order: no controls, property controls, then property
-  controls with MSOA effects alone, with year effects, with district × year
-  effects and with district × year-quarter effects. The HTML is gitignored.
+  controls and MSOA effects with a linear trend, with a linear trend and
+  calendar-quarter effects, and with year effects. Shading marks the last,
+  the headline specification. The HTML is gitignored.
 - `../2026-11-16-001-hedonic-fe-specifications-qtr-fe-tables.pdf` has four
   pages. Page 1 is the February 2026 quarter fixed effects table, compiled
   unchanged from its original file. Pages 2 to 4 are the paper's current

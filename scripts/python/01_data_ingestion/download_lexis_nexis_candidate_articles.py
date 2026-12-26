@@ -89,8 +89,8 @@ ENOUGH = 490  # Stop searching once a range holds this many
 FIT_TRIES = 5  # Date ranges tried per delivery once one fits
 FIRST_SPAN = 60  # Initial lookback window in days
 REFUSED = "exceeded the number of delivery requests"  # Nexis rate-limit banner text
-# Logged runs fit a quota that resets at midnight, not a rolling 24 hours.
-DONE = "Today's deliveries are done. You can run again after midnight."
+# Logged deliveries and refusals fit a daily reset between 10:38 and 11:31 UK time.
+DONE = "Today's deliveries are done. You can run again after 12:00 UK time."
 TRUNCATED = "This document was truncated"
 # Keep placeholders stable because the failure log matches entries by title.
 TRUNCATED_TITLE = "Unknown title (Nexis cut its document list short)"
@@ -588,7 +588,10 @@ def deliver(page, downloads, target):
             raise TimeoutError(f"Nexis did not send {target.name} within {STALL // 60} minutes.")
         page.wait_for_timeout(1000)
     target.parent.mkdir(parents=True, exist_ok=True)
-    downloads[0].save_as(target)
+    try:
+        downloads[0].save_as(target)
+    except PlaywrightError as exc:
+        raise ConnectionError(f"The download of {target.name} was cut off ({exc}).") from exc
     # Re-stamp after saving so the 30-min cooldown starts from completion.
     STAMP.touch()
     return True
@@ -674,12 +677,12 @@ def run(page, downloads, blocks, log, limit, dry_run):
         if accepted and count and not dry_run:
             try:
                 accepted = deliver(page, downloads, ROOT / name)
-            except TimeoutError as exc:
+            except (TimeoutError, ConnectionError) as exc:
                 stalled += 1
                 STAMP.touch()
                 searched = False
                 if stalled > 1:
-                    print(f"{datetime.now():%H:%M} {exc} Two requests in a row never arrived. "
+                    print(f"{datetime.now():%H:%M} {exc} Two requests in a row failed. "
                           "Please run again tomorrow.", flush=True)
                     return
                 print(f"{datetime.now():%H:%M} {exc} Trying again after the usual wait.", flush=True)

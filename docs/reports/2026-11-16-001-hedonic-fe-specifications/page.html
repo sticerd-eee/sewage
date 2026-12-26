@@ -56,6 +56,7 @@ td .c { display: block; }
 td .s { display: block; color: var(--muted); font-size: 12px; }
 td .v { display: block; color: var(--faint); font-size: 11px; margin-top: 1px; white-space: nowrap; }
 td.na { color: var(--faint); }
+td.headline { background: #e6eff8; }
 td.hl, td.hl.head { background: var(--hover); }
 td.head { box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 3px; }
 tbody tr:has(.head) td { padding-top: 16px; }
@@ -111,7 +112,7 @@ td .n { position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(--
         <li>The share of identifying variation in <span data-for-radius="250" hidden>\(\overline{S}^{250}_{it}\)</span><span data-for-radius="500" hidden>\(\overline{S}^{500}_{it}\)</span><span data-for-radius="1000">\(\overline{S}^{1000}_{it}\)</span> retained [in square brackets], relative to the regression without location fixed effects or time controls that has the same property controls, exposure window, radius and market (100%). For the first row this is its own first cell. For every other row it is the first cell of the property controls only row. Identifying variation is measured by the residual sum of squares of weekly spill exposure after partialling out all other regressors and the fixed effects.</li>
       </ol>
     </li>
-    <li>Blue outlines mark the six specifications for the presentation slides, numbered in slide order for sales (1 to 6) and rentals (7 to 12). They are marked at every radius and in both exposure windows.</li>
+    <li>Blue outlines mark the five specifications for the presentation slides, numbered in slide order for sales (1 to 5) and rentals (6 to 10). Shading marks the headline specification, with property controls, MSOA fixed effects and year fixed effects. They are marked at every radius and in both exposure windows.</li>
     <li>Hovering over a cell provides five statistics on the size of the estimation sample and the distribution of identifying variation:
       <ul>
         <li>Number of observations in the estimation sample.</li>
@@ -146,7 +147,7 @@ td .n { position: absolute; top: 2px; right: 4px; font-size: 10px; color: var(--
       <button type="button" data-win="12m" aria-pressed="false">Previous 12 months, 2022 onward</button>
     </span>
   </div>
-  <span class="key"><i></i> Slide specification</span>
+  <span class="key"><i></i> Slide specification (headline shaded)</span>
 </div>
 
 <div class="grids">
@@ -181,14 +182,13 @@ const TIMES = [
   ["MSOA x year-quarter", "MSOA × year-quarter"]
 ];
 const SEP = new Set(["Year", "LAD x year", "MSOA x year-quarter"]);
-// Columns within each market in the presentation slide table.
+// Columns within each market in the presentation slide table. The last is the headline.
 const SLIDE_SPECS = [
   [false, "None", "None"],
   [true, "None", "None"],
-  [true, "MSOA", "None"],
-  [true, "MSOA", "Year"],
-  [true, "MSOA", "LAD x year"],
-  [true, "MSOA", "LAD x year-quarter"]
+  [true, "MSOA", "Linear trend"],
+  [true, "MSOA", "Linear trend + calendar quarter"],
+  [true, "MSOA", "Year"]
 ];
 let radius = "1000", se = "conley", win = "prior";
 const st = p => p < 0.01 ? "***" : p < 0.05 ? "**" : p < 0.1 ? "*" : "";
@@ -225,7 +225,7 @@ function render() {
         const r = find(panel, ctl, l, t);
         if (!r) { h += `<td class="na">—</td>`; continue; }
         const index = SLIDE_SPECS.findIndex(([controls, loc, time]) => controls === ctl && loc === l && time === t);
-        const head = index >= 0 ? " head" : "";
+        const head = index < 0 ? "" : index === SLIDE_SPECS.length - 1 ? " head headline" : " head";
         h += `<td class="k${head}" data-k="${ctl}|${l}|${t}" title="${diagnostics(r)}">` +
           (head ? `<span class="n">(${index + 1 + (panel === "Rentals" ? SLIDE_SPECS.length : 0)})</span>` : "") +
           `<span class="c">${number(r.coef)}${st(r["p_" + se])}</span>` +

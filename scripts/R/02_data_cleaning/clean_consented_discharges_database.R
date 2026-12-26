@@ -2,9 +2,9 @@
 # EA Consented Discharges Database Cleaning
 # ==============================================================================
 #
-# Purpose: Load the tracked Environment Agency consented discharges workbook,
-#          standardise key column names and water company labels, and export a
-#          cleaned database for downstream matching and analysis.
+# Purpose: Standardise the Environment Agency consent fields and retain
+#          records for the configured water companies. Write the same
+#          records to RData and CSV.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-10
@@ -14,8 +14,8 @@
 #   - data/raw/ea_consents/consents_all.xlsx - EA consented discharges workbook
 #
 # Outputs:
-#   - data/processed/consent_discharges_db.RData
-#   - data/processed/consent_discharges_db.csv
+#   - data/processed/sites/consented_discharges.RData
+#   - data/processed/sites/consented_discharges.csv
 #   - output/log/11_clean_consented_discharges_database.log
 #
 # ==============================================================================
@@ -95,10 +95,10 @@ clean_data <- function(df) {
 }
 
 export_data <- function(df) {
-  fs::dir_create(CONFIG$processed_dir)
+  fs::dir_create(fs::path(CONFIG$processed_dir, "sites"))
 
-  rdata_file <- fs::path(CONFIG$processed_dir, "consent_discharges_db.RData")
-  csv_file <- fs::path(CONFIG$processed_dir, "consent_discharges_db.csv")
+  rdata_file <- fs::path(CONFIG$processed_dir, "sites", "consented_discharges.RData")
+  csv_file <- fs::path(CONFIG$processed_dir, "sites", "consented_discharges.csv")
 
   save(df, file = rdata_file)
   rio::export(df, csv_file)

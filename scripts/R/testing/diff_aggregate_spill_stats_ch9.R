@@ -28,7 +28,7 @@ baseline_dir <- path_from_env(
 )
 new_dir <- path_from_env(
   "AGGREGATE_DIFF_NEW_DIR",
-  here::here("data", "processed", "agg_spill_stats")
+  here::here("data", "processed", "spills")
 )
 evidence_dir <- path_from_env(
   "AGGREGATE_DIFF_EVIDENCE_DIR",
@@ -37,10 +37,10 @@ evidence_dir <- path_from_env(
 dir.create(evidence_dir, recursive = TRUE, showWarnings = FALSE)
 
 files <- tibble::tribble(
-  ~period, ~filename, ~period_col, ~count_col, ~hours_col,
-  "yearly", "agg_spill_yr.parquet", "year", "spill_count_yr", "spill_hrs_yr",
-  "monthly", "agg_spill_mo.parquet", "month_id", "spill_count_mo", "spill_hrs_mo",
-  "quarterly", "agg_spill_qtr.parquet", "qtr_id", "spill_count_qt", "spill_hrs_qt"
+  ~period, ~baseline_filename, ~filename, ~period_col, ~count_col, ~hours_col,
+  "yearly", "agg_spill_yr.parquet", "site_group_spills_yearly.parquet", "year", "spill_count_yr", "spill_hrs_yr",
+  "monthly", "agg_spill_mo.parquet", "site_group_spills_monthly.parquet", "month_id", "spill_count_mo", "spill_hrs_mo",
+  "quarterly", "agg_spill_qtr.parquet", "site_group_spills_quarterly.parquet", "qtr_id", "spill_count_qt", "spill_hrs_qt"
 )
 
 read_output <- function(dir, filename) {
@@ -52,7 +52,7 @@ read_output <- function(dir, filename) {
 }
 
 old_outputs <- setNames(
-  lapply(files$filename, read_output, dir = baseline_dir),
+  lapply(files$baseline_filename, read_output, dir = baseline_dir),
   files$period
 )
 new_outputs <- setNames(
@@ -62,14 +62,14 @@ new_outputs <- setNames(
 
 crosswalk <- arrow::read_parquet(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   )
 )
 events <- arrow::read_parquet(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "matched_events_annual_data.parquet"
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"
   ),
   col_select = c(site_id, year, water_company)
 ) %>%

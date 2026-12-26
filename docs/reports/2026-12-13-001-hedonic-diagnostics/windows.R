@@ -26,7 +26,7 @@ markets <- c("Sales", "Rentals")
 input <- function(...) here::here("data", "processed", ...)
 read_250 <- function(market, family, cols) {
   id_col <- if (market == "Sales") "house_id" else "rental_id"
-  z <- open_dataset(input("cross_section", tolower(market), family, "radius=250")) |>
+  z <- open_dataset(input("analysis_datasets", "cross_section", tolower(market), family, "radius=250")) |>
     select(all_of(c(id_col, cols))) |> collect() |> as.data.frame() |> as.data.table()
   setnames(z, id_col, "id")
   z
@@ -35,7 +35,7 @@ read_250 <- function(market, family, cols) {
 # One row per transaction-site pair, even if prior exposure was unknown.
 # Both markets' endpoints are UTC midnight and the prior window starts Jan 1, 2021.
 pairs_for <- function(market) {
-  family <- if (market == "Sales") "prior_to_sale_house_site" else "prior_to_rental_rental_site"
+  family <- if (market == "Sales") "prior_to_sale_site_group_pairs" else "prior_to_rental_site_group_pairs"
   p <- read_250(market, family, c("n_days_in_window", "site_id", "spill_count"))
   stopifnot(!anyDuplicated(p, by = c("id", "site_id")), all(p$n_days_in_window >= 30L))
   p[, market_name := market]
@@ -77,10 +77,10 @@ build_counts <- function() {
   p <- rbindlist(lapply(markets, pairs_for))
   p[, `:=`(yr = years_at(day), finish = fifelse(market_name == "Sales", jan(2025), jan(2024)))]
   stopifnot(all(p$day < p$finish))
-  crosswalk <- read_parquet(input("matched_events_annual_data", "site_group_crosswalk.parquet"),
+  crosswalk <- read_parquet(input("spills", "matched_events", "site_group_crosswalk.parquet"),
                             col_select = c("site_id", "year", "annual_status", "matched_event_count"))
   flags <- fixed_window_site_year_flags(crosswalk, 2021:2024)
-  events <- read_parquet(input("matched_events_annual_data", "matched_events_annual_data.parquet"),
+  events <- read_parquet(input("spills", "matched_events", "spill_events_matched.parquet"),
                           col_select = c("site_id", "start_time", "end_time", "year")) |>
     as.data.frame() |> as.data.table()
   events <- events[year >= 2021L & site_id %in% p$site_id, .(site_id, start_time, end_time)]
@@ -131,7 +131,7 @@ build_counts <- function() {
     stopifnot(!anyDuplicated(d$id))
     suffix <- if (market == "Sales") "sale" else "rental"
     family <- c(prior = paste0("prior_to_", suffix),
-                m12 = paste0("prior_12m_to_", suffix), study = "study_period")
+                m12 = paste0("prior_12_months_to_", suffix), study = "study_period")
     for (key in names(family)) {
       ref <- read_250(market, family[[key]], c("spill_count_weekly_avg", "n_spill_sites"))
       idx <- match(d$id, ref$id)

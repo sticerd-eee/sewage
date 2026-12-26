@@ -19,11 +19,12 @@ TIMES = [
     "LAD x year + LAD x calendar quarter", "LAD x year + LAD x calendar month",
     "MSOA x year-quarter",
 ]
-# The six specifications for the presentation slides, per market.
+# The five specifications for the presentation slides, per market. The last is the headline.
 SLIDES = [
     [False, "None", "None"], [True, "None", "None"],
-    [True, "MSOA", "None"], [True, "MSOA", "Year"],
-    [True, "MSOA", "LAD x year"], [True, "MSOA", "LAD x year-quarter"],
+    [True, "MSOA", "Linear trend"],
+    [True, "MSOA", "Linear trend + calendar quarter"],
+    [True, "MSOA", "Year"],
 ]
 
 

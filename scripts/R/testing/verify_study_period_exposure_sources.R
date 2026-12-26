@@ -25,13 +25,13 @@
 #          this script exists so the choice can be argued from numbers.
 #
 # Inputs:
-#   - data/processed/cross_section/sales/study_period/       (events)
-#   - data/processed/cross_section/sales/study_period_ea/    (Annual Returns)
-#   - data/processed/cross_section/rentals/study_period/      (events)
-#   - data/processed/cross_section/rentals/study_period_ea/   (Annual Returns)
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/       (events)
+#   - data/processed/analysis_datasets/cross_section/sales/study_period_ea/    (Annual Returns)
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/      (events)
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period_ea/   (Annual Returns)
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/log/verify_study_period_exposure_sources.log

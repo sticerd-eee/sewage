@@ -1,0 +1,198 @@
+dataset	role	producing_script	stage	key	access	format	partitioning
+codebook_sewage.xlsx	none	none	none	not applicable (not a table)	open	xlsx	none
+processed/analysis_datasets/cross_section/prior_intensity_cutoffs.parquet	lookup	scripts/R/06_analysis_datasets/build_prior_characteristics.R	06	market, radius, measure	restricted	parquet (single file)	none
+processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_12m_to_rental.R	06	rental_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental_site_group_pairs	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_12m_to_rental.R	06	rental_id, site_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/prior_characteristics	estimation input	scripts/R/06_analysis_datasets/build_prior_characteristics.R	06	rental_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/prior_to_rental	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_to_rental.R	06	rental_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs	estimation input	scripts/R/06_analysis_datasets/rental_spill_prior_to_rental.R	06	rental_id, site_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/study_period	estimation input	scripts/R/06_analysis_datasets/cross_section_rental.R	06	rental_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/rentals/study_period_ea	estimation input	scripts/R/06_analysis_datasets/cross_section_rental_ea.R	06	rental_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_12m_to_sale.R	06	house_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale_site_group_pairs	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_12m_to_sale.R	06	house_id, site_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/prior_characteristics	estimation input	scripts/R/06_analysis_datasets/build_prior_characteristics.R	06	house_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/prior_to_sale	estimation input	scripts/R/06_analysis_datasets/cross_section_prior_to_sale.R	06	house_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs	estimation input	scripts/R/06_analysis_datasets/house_spill_prior_to_sale.R	06	house_id, site_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/study_period	estimation input	scripts/R/06_analysis_datasets/cross_section_sales.R	06	house_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/cross_section/sales/study_period_ea	estimation input	scripts/R/06_analysis_datasets/cross_section_sales_ea.R	06	house_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/house_site_spills	estimation input	scripts/R/06_analysis_datasets/house_site_spills.R	06	house_id, site_id	open	parquet (folder of files)	none
+processed/analysis_datasets/long_difference/rentals_grid_yearly	estimation input	scripts/R/06_analysis_datasets/grid_long_difference_rentals.R	06	grid_cell_id, year, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/long_difference/sales_grid_yearly	estimation input	scripts/R/06_analysis_datasets/grid_long_difference_sales.R	06	grid_cell_id, year, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/panels/rentals_proximity_quarterly	estimation input	scripts/R/06_analysis_datasets/rental_panel_exp.R	06	rental_id, site_id, qtr_id, radius	restricted	parquet (folder of files)	radius
+processed/analysis_datasets/panels/rentals_site_group_within_radius	estimation input	scripts/R/06_analysis_datasets/rental_panel_within_radius.R	06	site_id, rental_id, month_id or qtr_id, radius, period_type	restricted	parquet (folder of files)	radius, period_type
+processed/analysis_datasets/panels/sales_proximity_quarterly	estimation input	scripts/R/06_analysis_datasets/sale_panel_exp.R	06	house_id, site_id, qtr_id, radius	open	parquet (folder of files)	radius
+processed/analysis_datasets/panels/sales_site_group_within_radius	estimation input	scripts/R/06_analysis_datasets/house_panel_within_radius.R	06	site_id, house_id, month_id or qtr_id, radius, period_type	open	parquet (folder of files)	radius, period_type
+processed/analysis_datasets/panels/site_group_rentals_prices	estimation input	scripts/R/06_analysis_datasets/site_panel_rental.R	06	site_id, date, radius, period_type	restricted	parquet (folder of files)	radius, period_type
+processed/analysis_datasets/panels/site_group_sales_prices	estimation input	scripts/R/06_analysis_datasets/site_panel_sales.R	06	site_id, date, radius, period_type	open	parquet (folder of files)	radius, period_type
+processed/analysis_datasets/rental_site_spills	estimation input	scripts/R/06_analysis_datasets/rental_site_spills.R	06	rental_id, site_id	restricted	parquet (folder of files)	none
+processed/analysis_datasets/repeat_transactions/rentals_repeat_large_groups.parquet	lookup	scripts/R/06_analysis_datasets/repeat_rentals.R	06	repeat_id	restricted	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/rentals_repeat_mapping.parquet	lookup	scripts/R/06_analysis_datasets/repeat_rentals.R	06	rental_id	restricted	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/rentals_repeat_price_ratios.parquet	lookup	scripts/R/06_analysis_datasets/repeat_rentals.R	06	rental_id	restricted	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/rentals_repeat_same_day.parquet	lookup	scripts/R/06_analysis_datasets/repeat_rentals.R	06	rental_id	restricted	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/sales_repeat_large_groups.parquet	lookup	scripts/R/06_analysis_datasets/repeat_sales.R	06	repeat_id	open	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/sales_repeat_mapping.parquet	lookup	scripts/R/06_analysis_datasets/repeat_sales.R	06	house_id	open	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/sales_repeat_price_ratios.parquet	lookup	scripts/R/06_analysis_datasets/repeat_sales.R	06	house_id	open	parquet (single file)	none
+processed/analysis_datasets/repeat_transactions/sales_repeat_same_day.parquet	lookup	scripts/R/06_analysis_datasets/repeat_sales.R	06	house_id	open	parquet (single file)	none
+processed/geography/legacy/river_flow_edges.parquet	cleaned source	scripts/python/_archive/River_Clean.py	none	not determined	open	parquet (single file)	none
+processed/geography/legacy/river_flow_lines.parquet	cleaned source	scripts/python/_archive/RiverLines.py; scripts/python/_archive/River_Clean.py	none	not determined	open	parquet (single file, GeoParquet)	none
+processed/lexis_nexis	frozen	none	none	not applicable (frozen folder)	restricted	folder (json, txt, parquet, xlsx, csv)	none
+processed/lexis_nexis/district_month.parquet	frozen	scripts/R/06_analysis_datasets/build_lexis_nexis_district_month.R	06	LAD25CD, month	restricted	parquet (single file)	none
+processed/model_estimation	frozen	none	none	not applicable (frozen folder)	open	folder (csv)	none
+processed/planar distances	frozen	none	none	not applicable (frozen folder)	open	folder (csv, xlsx)	none
+processed/proximity/coordinate_nearest_site_group_long_run.parquet	lookup	scripts/R/04_feature_engineering/site_nearest_long_run_match.R	04	easting, northing	restricted	parquet (single file)	none
+processed/proximity/rentals_site_group_pairs_within_10km.parquet	lookup	scripts/R/04_feature_engineering/site_rental_match.R	04	rental_id, site_id	restricted	parquet (single file)	none
+processed/proximity/sales_site_group_pairs_within_10km.parquet	lookup	scripts/R/04_feature_engineering/site_house_sale_match.R	04	house_id, site_id	open	parquet (single file)	none
+processed/r5r	frozen	none	none	not applicable (frozen folder)	open	folder (zip, pbf)	none
+processed/rainfall/catchment_rainfall_daily.parquet	cleaned source	none	none	not determined	open	parquet (single file)	none
+processed/rainfall/grid_rainfall_daily.parquet	cleaned source	scripts/R/02_data_cleaning/clean_rainfall_data.R	02	x_idx, y_idx, date	open	parquet (single file)	none
+processed/rainfall/site_group_rainfall_grid_lookup.parquet	lookup	scripts/R/02_data_cleaning/clean_rainfall_data.R	02	site_id, x_idx, y_idx	open	parquet (single file)	none
+processed/rainfall/site_group_rainfall_monthly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_rainfall_stats.R	03	site_id, water_company, year, month	open	parquet (single file)	none
+processed/rainfall/site_group_rainfall_quarterly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_rainfall_stats.R	03	site_id, water_company, year, quarter	open	parquet (single file)	none
+processed/rainfall/site_group_rainfall_yearly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_rainfall_stats.R	03	site_id, water_company, year	open	parquet (single file)	none
+processed/rainfall/spill_blocks_rainfall_yr.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_rainfall_stats.R	03	site_id, water_company, year	open	parquet (single file)	none
+processed/sas/rentals_ssrs_location_pairs_within_5km.parquet	lookup	scripts/R/04_feature_engineering/ssrs_property_match.R	04	rental_id, location_key	restricted	parquet (single file)	none
+processed/sas/sales_ssrs_location_pairs_within_5km.parquet	lookup	scripts/R/04_feature_engineering/ssrs_property_match.R	04	house_id, location_key	open	parquet (single file)	none
+processed/sas/sas_location_summary_yearly.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	sas_location_id, year	open	parquet (single file)	none
+processed/sas/sas_locations.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	location_key	open	parquet (single file)	none
+processed/sas/sas_national_monthly.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	month_id, scope	open	parquet (single file)	none
+processed/sas/sas_notifications.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	not determined	open	parquet (single file)	none
+processed/sas/sas_notifications_codebook_rule.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	not determined	open	parquet (single file)	none
+processed/sas/sas_notifications_sent.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	not determined	open	parquet (single file)	none
+processed/sas/sas_spills.parquet	cleaned source	scripts/R/02_data_cleaning/clean_sas_alerts.R	02	not determined	open	parquet (single file)	none
+processed/sas/site_group_bathing_water_status.parquet	lookup	scripts/R/04_feature_engineering/ssrs_site_group_link.R	04	site_id	open	parquet (single file)	none
+processed/sas/site_group_ssrs_link.parquet	lookup	scripts/R/04_feature_engineering/ssrs_site_group_link.R	04	site_id, location_key	open	parquet (single file)	none
+processed/sas/ssrs_bathing_water_crosswalk.csv	lookup	scripts/R/04_feature_engineering/ssrs_site_group_link.R	04	location_key, location_name, company, bw_name, match_type	open	csv	none
+processed/sas/ssrs_location_coverage_yearly.parquet	cleaned source	scripts/R/04_feature_engineering/ssrs_site_group_link.R	04	location_key, year	open	parquet (single file)	none
+processed/site_characteristics/site_hydraulic_constraints.parquet	lookup	none	none	not determined	open	parquet (single file)	none
+processed/site_characteristics/site_rain_sensitivity.parquet	lookup	none	none	not determined	open	parquet (single file)	none
+processed/sites/annual_return_lookup.parquet	lookup	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	site_id (holds the Canonical Spill Site identifier)	open	parquet (single file)	none
+processed/sites/annual_return_lookup.xlsx	lookup	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	site_id (holds the Canonical Spill Site identifier)	open	xlsx	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_conflict_edges.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	not determined	open	parquet (single file)	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_conflict_records.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	not determined	open	parquet (single file)	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_conflict_summary.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R; scripts/R/utils/annual_return_lookup_audit_utils.R	03	component, year	open	parquet (single file)	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_conflicts.xlsx	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R; scripts/R/utils/annual_return_lookup_audit_utils.R	03	not determined	open	xlsx	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_edges.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	not determined	open	parquet (single file)	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_resolution_dropped_edges.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R; scripts/R/utils/annual_return_lookup_audit_utils.R	03	not determined	open	parquet (single file)	none
+processed/sites/annual_return_lookup_audit/annual_return_lookup_resolution_kept_edges.parquet	none	scripts/R/03_data_enrichment/create_annual_return_lookup.R	03	not determined	open	parquet (single file)	none
+processed/sites/consented_discharges.RData	cleaned source	scripts/R/02_data_cleaning/clean_consented_discharges_database.R	02	not determined	open	RData	none
+processed/sites/consented_discharges.csv	cleaned source	scripts/R/02_data_cleaning/clean_consented_discharges_database.R	02	not determined	open	csv	none
+processed/sites/site_group_characteristics.parquet	lookup	scripts/R/03_data_enrichment/build_site_group_characteristics.R	03	site_id	open	parquet (single file)	none
+processed/sites/unique_spill_sites.parquet	lookup	scripts/R/03_data_enrichment/create_unique_spill_sites.R	03	site_id_canonical	open	parquet (single file)	none
+processed/sites/unique_spill_sites.xlsx	lookup	scripts/R/03_data_enrichment/create_unique_spill_sites.R	03	site_id_canonical	open	xlsx	none
+processed/spills/annual_returns.parquet	cleaned source	scripts/R/02_data_cleaning/combine_annual_return_data.R	02	year, site_id_<year> (the row number within the year's return)	open	parquet (single file)	none
+processed/spills/archive/2026_07_05_matched_events_baseline/annual_unmatched.parquet	cleaned source	none	none	not determined	open	parquet (single file)	none
+processed/spills/archive/2026_07_05_matched_events_baseline/ch2_baseline_manifest.md	none	none	none	not applicable (not a table)	open	md	none
+processed/spills/archive/2026_07_05_matched_events_baseline/ch2_baseline_match_methods.csv	none	none	none	not determined	open	csv	none
+processed/spills/archive/2026_07_05_matched_events_baseline/ch2_baseline_row_counts.csv	none	none	none	not determined	open	csv	none
+processed/spills/archive/2026_07_05_matched_events_baseline/ch2_input_fingerprints.csv	none	none	none	not determined	open	csv	none
+processed/spills/archive/2026_07_05_matched_events_baseline/events_unmatched.parquet	cleaned source	none	none	not determined	open	parquet (single file)	none
+processed/spills/archive/2026_07_05_matched_events_baseline/matched_events_annual_data.parquet	cleaned source	none	none	not determined	open	parquet (single file)	none
+processed/spills/archive/2026_07_05_matched_events_baseline/site_metadata.parquet	cleaned source	none	none	not determined	open	parquet (single file)	none
+processed/spills/dry_spill_events.parquet	cleaned source	scripts/R/03_data_enrichment/identify_dry_spills.R	03	site_id, start_time	open	parquet (single file)	none
+processed/spills/matched_events/annual_returns_unmatched.parquet	cleaned source	scripts/R/05_data_integration/merge_individ_annual_location.R; scripts/R/utils/merge_outputs_utils.R	05	site_id, year, water_company	open	parquet (single file)	none
+processed/spills/matched_events/near_miss_report.parquet	none	scripts/R/05_data_integration/merge_individ_annual_location.R; scripts/R/utils/merge_outputs_utils.R	05	not determined	open	parquet (single file)	none
+processed/spills/matched_events/site_group_crosswalk.parquet	lookup	scripts/R/05_data_integration/merge_individ_annual_location.R; scripts/R/utils/merge_outputs_utils.R	05	site_id, year, water_company	open	parquet (single file)	none
+processed/spills/matched_events/spill_events_matched.parquet	cleaned source	scripts/R/05_data_integration/merge_individ_annual_location.R; scripts/R/utils/merge_outputs_utils.R	05	not determined	open	parquet (single file)	none
+processed/spills/matched_events/spill_events_unmatched.parquet	cleaned source	scripts/R/05_data_integration/merge_individ_annual_location.R; scripts/R/utils/merge_outputs_utils.R	05	not determined	open	parquet (single file)	none
+processed/spills/matched_events_manual_overrides.csv	lookup	none	none	not determined	open	csv	none
+processed/spills/site_group_spills_daily_with_rainfall.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_daily_spill_rainfall.R	03	site_id, date	open	parquet (single file)	none
+processed/spills/site_group_spills_monthly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_spill_stats.R	03	site_id, water_company, month_id	open	parquet (single file)	none
+processed/spills/site_group_spills_monthly_with_dry_spills.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_dry_spill_stats.R	03	site_id, water_company, month_id	open	parquet (single file)	none
+processed/spills/site_group_spills_monthly_with_thresholds.parquet	cleaned source	scripts/R/04_feature_engineering/compute_spill_stats.R	04	site_id, month_id	open	parquet (single file)	none
+processed/spills/site_group_spills_quarterly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_spill_stats.R	03	site_id, water_company, qtr_id	open	parquet (single file)	none
+processed/spills/site_group_spills_quarterly_with_dry_spills.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_dry_spill_stats.R	03	site_id, water_company, qtr_id	open	parquet (single file)	none
+processed/spills/site_group_spills_quarterly_with_thresholds.parquet	cleaned source	scripts/R/04_feature_engineering/compute_spill_stats.R	04	site_id, qtr_id	open	parquet (single file)	none
+processed/spills/site_group_spills_yearly.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_spill_stats.R	03	site_id, water_company, year	open	parquet (single file)	none
+processed/spills/site_group_spills_yearly_with_dry_spills.parquet	cleaned source	scripts/R/03_data_enrichment/aggregate_dry_spill_stats.R	03	site_id, water_company, year	open	parquet (single file)	none
+processed/spills/spill_events.parquet	cleaned source	scripts/R/02_data_cleaning/combine_individ_edm_data.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api.parquet	cleaned source	scripts/R/02_data_cleaning/combine_api_edm_data_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/anglian_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/northumbrian_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/severn_trent_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/south_west_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/southern_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/thames_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/united_utilities.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/wessex_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_api_by_company/yorkshire_water.parquet	cleaned source	scripts/R/02_data_cleaning/process_edm_api_json_to_parquet_2024_onwards.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_anglian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_northumbrian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_severn_trent_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_south_west_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_southern_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_thames_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_united_utilities.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_welsh_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_wessex_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2021_yorkshire_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_anglian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_northumbrian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_severn_trent_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_south_west_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_southern_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_thames_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_united_utilities.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_welsh_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_wessex_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2022_yorkshire_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_anglian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_northumbrian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_severn_trent_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_south_west_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_southern_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_thames_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_united_utilities.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_welsh_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_wessex_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2023_yorkshire_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_anglian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_northumbrian_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_severn_trent_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_south_west_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_southern_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_thames_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_united_utilities.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_welsh_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_wessex_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/spills/spill_events_by_company_year/2024_yorkshire_water.parquet	cleaned source	scripts/R/02_data_cleaning/convert_individ_raw_data_to_rdata.R	02	not determined	open	parquet (single file)	none
+processed/transactions/rentals.parquet	cleaned source	scripts/R/02_data_cleaning/clean_zoopla_data.R	02	rental_id	restricted	parquet (single file)	none
+processed/transactions/rentals_long_run.parquet	cleaned source	scripts/R/02_data_cleaning/clean_zoopla_data.R	02	rental_id	restricted	parquet (single file)	none
+processed/transactions/sales.parquet	cleaned source	scripts/R/02_data_cleaning/clean_lr_house_price_data.R	02	house_id	open	parquet (single file)	none
+processed/transactions/sales_long_run.parquet	cleaned source	scripts/R/02_data_cleaning/clean_lr_house_price_data.R	02	house_id	open	parquet (single file)	none
+processed/travel times	frozen	none	none	not applicable (frozen folder)	open	folder (csv, xml, ini)	none
+processed/upstream_downstream	frozen	none	none	not applicable (frozen folder)	restricted	folder (csv)	none
+processed/wastewater_catchments/catchments.gpkg	cleaned source	none	none	not determined	open	gpkg	none
+processed/wastewater_catchments/site_catchment_lookup.parquet	lookup	none	none	not determined	open	parquet (single file)	none
+raw/airroi	raw source	none	none	not applicable (folder of source files)	open	folder (html, webloc)	none
+raw/beta_estimation	frozen	none	none	not applicable (frozen folder)	open	folder (xlsx, xls)	none
+raw/census/accommodation_type_2011	raw source	none	none	not applicable (folder of source files)	open	folder (csv)	none
+raw/census/population_grid_2021	raw source	none	none	not applicable (folder of source files)	open	folder (tif, json, html, docx)	none
+raw/census/postcode_estimates_2021	raw source	none	none	not applicable (folder of source files)	open	folder (csv)	none
+raw/ea_consents	raw source	none	none	not applicable (folder of source files)	open	folder (xlsx, accdb, zip)	none
+raw/edm/detailed_edm_2021_2023	raw source	none	none	not applicable (folder of source files)	open	folder (csv, xlsx, xlsb)	none
+raw/edm/events_and_annual_returns	raw source	scripts/R/01_data_ingestion/edm_individ_data_standardisation.R; scripts/R/01_data_ingestion/fetch_edm_api_data_2024_onwards.R	01	not applicable (folder of source files)	open	folder (xlsx, csv, xlsb, zip, json.gz)	none
+raw/geography/geolocation_references	raw source	none	none	not applicable (folder of source files)	open	folder (shapefiles, gpkg, zip, json, txt)	none
+raw/geography/historical_os_maps	raw source	none	none	not applicable (folder of source files)	open	folder (pdf, docx)	none
+raw/geography/index_of_place_names_2024	raw source	none	none	not applicable (folder of source files)	open	folder (csv, pdf, odt)	none
+raw/geography/uk_postcodes	raw source	none	none	not applicable (folder of source files)	open	folder (csv, xlsx, pdf)	none
+raw/google_trends	raw source	none	none	not applicable (folder of source files)	open	folder (csv, xlsx)	none
+raw/haduk_rainfall/haduk_rainfall_data	raw source	none	none	not applicable (folder of source files)	open	folder (NetCDF)	none
+raw/haduk_rainfall/haduk_rainfall_data_v1_3_2	raw source	none	none	not applicable (folder of source files)	open	folder (NetCDF)	none
+raw/land_registry	raw source	none	none	not applicable (folder of source files)	open	folder (csv)	none
+raw/lexis_nexis	frozen	none	none	not applicable (frozen folder)	restricted	folder (zip, csv, pdf)	none
+raw/model_estimation	frozen	none	none	not applicable (frozen folder)	open	folder (csv, txt)	none
+raw/rivers	raw source	none	none	not applicable (folder of source files)	open	folder (shapefiles, asc, zip, xml)	none
+raw/sas	raw source	none	none	not applicable (folder of source files)	open	folder (csv, xlsx, txt)	none
+raw/shapefiles	raw source	none	none	not applicable (folder of source files)	open	folder (shapefiles, zip, rds, xlsx)	none
+raw/trade_elasticity_estimation	frozen	none	none	not applicable (frozen folder)	open	folder (xlsb, xlsx, shapefile)	none
+raw/travel_time_computation	frozen	none	none	not applicable (frozen folder)	open	folder (csv, txt, gpkg, pdf)	none
+raw/wastewater_catchments/catchment_areas_code	raw source	none	none	not applicable (folder of source files)	open	folder (py, md, png)	none
+raw/wastewater_catchments/catchment_areas_release	raw source	none	none	not applicable (folder of source files)	open	folder (csv, zip)	none
+raw/wastewater_catchments/catchments_consolidated_shapefile	raw source	none	none	not applicable (folder of source files)	open	folder (shapefile)	none
+raw/wastewater_catchments/sewerage_service_areas	raw source	none	none	not applicable (folder of source files)	open	folder (shapefile)	none
+raw/wastewater_catchments/uwwtr_article_15_return	raw source	none	none	not applicable (folder of source files)	open	folder (ods)	none
+raw/wastewater_catchments/wastewater-catchment-areas-main.zip	raw source	none	none	not applicable (folder of source files)	open	zip	none
+raw/zoopla	raw source	none	none	not applicable (folder of source files)	restricted	folder (csv, zip, pdf)	none
+scratch/duckdb.duckdb	none	scripts/R/04_feature_engineering/compute_spill_stats.R; scripts/R/06_analysis_datasets/house_panel_within_radius.R; scripts/R/06_analysis_datasets/rental_panel_within_radius.R; scripts/R/06_analysis_datasets/sale_panel_exp.R; scripts/R/06_analysis_datasets/rental_panel_exp.R; scripts/R/06_analysis_datasets/site_panel_sales.R; scripts/R/06_analysis_datasets/site_panel_rental.R	none	not applicable (not a table)	check	DuckDB database file	none
+scratch/duckdb_temp	none	none	none	not applicable (scratch folder)	check	folder (empty in the inventory)	none
+temp	frozen	none	none	not applicable (frozen folder)	open	folder (ArcGIS geodatabases and GeoPackages)	none

@@ -5,11 +5,15 @@
 # Author: Jacopo Olivieri
 ############################################################
 
-#' This script reads house price data and the site-house lookup from
-#' DuckDB, aggregates house price statistics (median, mean, weighted, counts)
-#' for each site at monthly and quarterly intervals, iterating through
-#' specified distance radii. Results are exported to a partitioned
-#' parquet dataset.
+#' Summarise sale prices by Site Group, radius, and month or quarter.
+#' Report counts, means, and medians, including means and medians weighted
+#' by inverse distance. For each radius, fill the calendar from the first
+#' to the last matched period. Periods without sales have zero transactions
+#' and missing sale prices.
+
+source(here::here(
+  "scripts", "R", "utils", "duckdb_refresh_utils.R"
+))
 
 # Setup Functions
 ############################################################
@@ -44,10 +48,10 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
   base_year = 2021,
-  output_dir = here::here("data", "processed", "dat_panel_site", "sales")
+  output_dir = here::here("data", "processed", "analysis_datasets", "panels", "site_group_sales_prices")
 )
 
 # Database Functions
@@ -59,6 +63,7 @@ connect_to_db <- function() {
   log_info("Connecting to DuckDB at {CONFIG$db_path}")
   tryCatch(
     {
+      dir.create(dirname(CONFIG$db_path), recursive = TRUE, showWarnings = FALSE)
       con <- dbConnect(duckdb::duckdb(), dbdir = CONFIG$db_path)
       dbExecute(con, "PRAGMA memory_limit='14GB'")
       dbExecute(con, "PRAGMA max_memory='14GB'")
@@ -73,36 +78,46 @@ connect_to_db <- function() {
   )
 }
 
-#' Load house datasets into DuckDB if not already present
+#' Refresh parquet views and load missing house datasets
 #' @param con DuckDB connection
+#' @param refresh_db Reload cached base tables
 #' @return NULL
-load_data_to_db <- function(con) {
-  # Check if tables already exist
-  existing_tables <- DBI::dbListTables(con)
+load_data_to_db <- function(con, refresh_db = FALSE) {
+  load_relation <- function(name, path) {
+    kind <- DBI::dbGetQuery(
+      con,
+      paste(
+        "SELECT table_type FROM information_schema.tables",
+        "WHERE table_schema = 'main' AND table_name = ?"
+      ),
+      params = list(name)
+    )$table_type
 
-  # House prices
-  if (!"house_price_data" %in% existing_tables) {
-    logger::log_info("Loading house price data")
-    house_price_data <- import(
-      file.path(CONFIG$processed_dir, "house_price.parquet"),
-      trust = TRUE
-    )
-    copy_to(con, house_price_data, "house_price_data", temporary = FALSE)
-    rm(house_price_data)
-    logger::log_info("House price data loaded")
+    if (identical(kind, "VIEW")) {
+      refresh_duckdb_parquet_view(con, name, path)
+      return(invisible(NULL))
+    }
+    if (length(kind)) {
+      if (!identical(kind, "BASE TABLE")) {
+        stop("Unexpected DuckDB relation: ", name, call. = FALSE)
+      }
+      if (!refresh_db) return(invisible(NULL))
+    }
+
+    logger::log_info("Loading {name} from {path}")
+    data <- import(path, trust = TRUE)
+    copy_to(con, data, name, temporary = FALSE, overwrite = refresh_db)
+    invisible(NULL)
   }
 
-  # Spill lookup
-  if (!"spill_lookup" %in% existing_tables) {
-    logger::log_info("Loading spill lookup data")
-    spill_lookup <- import(
-      file.path(CONFIG$processed_dir, "spill_house_lookup.parquet"),
-      trust = TRUE
-    )
-    copy_to(con, spill_lookup, "spill_lookup", temporary = FALSE)
-    rm(spill_lookup)
-    logger::log_info("Spill lookup data loaded")
-  }
+  load_relation(
+    "house_price_data",
+    file.path(CONFIG$processed_dir, "transactions", "sales.parquet")
+  )
+  load_relation(
+    "spill_lookup",
+    file.path(CONFIG$processed_dir, "proximity", "sales_site_group_pairs_within_10km.parquet")
+  )
 }
 
 #' Prepare base house price and lookup tables
@@ -135,7 +150,7 @@ prepare_tables <- function(con) {
 #' @param date_col Character name of the date column to group by.
 #' @return data.table with site_id, date_col, price_median_w, price_mean_w.
 calculate_weighted_stats <- function(dt, date_col) {
-  # Filter data for valid weights and prices
+  # The weighted summaries require both a price and a distance.
   dt_filtered <- dt[!is.na(price) & !is.na(distance_m)]
   if (nrow(dt_filtered) == 0) {
     empty_dt <- data.table(
@@ -262,7 +277,7 @@ create_site_panel_for_radius <- function(prepared_tables, radius_m, con = NULL) 
   gc(full = TRUE)
 
 
-  # 6. Data completion
+  # 6. Fill the monthly and quarterly calendars for this radius.
 
   # Monthly
   # Create monthly template
@@ -334,14 +349,14 @@ create_site_panel_for_radius <- function(prepared_tables, radius_m, con = NULL) 
   if (!"month" %in% names(quarterly_panel)) quarterly_panel[, month := NA_integer_]
   if (!"month_id" %in% names(quarterly_panel)) quarterly_panel[, month_id := NA_integer_]
 
-  # 6. Combine monthly and quarterly data for this radius
+  # 7. Combine monthly and quarterly records.
   radius_data <- rbindlist(
     list(monthly_panel, quarterly_panel),
     use.names = TRUE,
     fill = TRUE
   )
 
-  # 7. Select and order final columns for consistency
+  # 8. Select and order the columns shared by both frequencies.
   final_cols <- c(
     # Identifiers
     "site_id", "date", "period_type", "radius",
@@ -359,7 +374,7 @@ create_site_panel_for_radius <- function(prepared_tables, radius_m, con = NULL) 
 
   log_info("Completed processing for radius {radius_m}m")
 
-  # 8. Return the combined data for this radius
+  # 9. Return the panel for this radius.
   return(radius_data)
 }
 
@@ -410,17 +425,7 @@ main <- function(refresh_db = FALSE) {
     })
 
     # Load data
-    if (refresh_db) {
-      log_info("Refresh requested – reloading data")
-      tables <- DBI::dbListTables(con)
-      for (table in c("house_price_data", "spill_lookup")) {
-        if (table %in% tables) {
-          logger::log_info("Dropping table: {table}")
-          DBI::dbRemoveTable(con, table)
-        }
-      }
-    }
-    load_data_to_db(con)
+    load_data_to_db(con, refresh_db = refresh_db)
 
     # Prepare data
     prepared_tables <- prepare_tables(con)

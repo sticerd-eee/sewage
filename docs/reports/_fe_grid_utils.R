@@ -10,7 +10,7 @@
 # Date: 2026-12-22
 #
 # Inputs:
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #     (read on demand via fe_grid_property_ids)
 #
 # Used by:
@@ -84,6 +84,9 @@ FE_GRID_TIME_TERMS_ATTENTION <- c(
   "LSOA x year + calendar quarter" = "lsoa^year + cq",
   "LSOA x year + year-quarter" = "lsoa^year + yq"
 )
+
+# Time rows whose effects do not absorb a linear trend that moves by quarter.
+YEAR_ONLY_TIME <- c("Year", "District x year")
 
 
 # ==============================================================================
@@ -160,8 +163,8 @@ fe_grid_fe_str <- function(location, time, loc_terms, time_terms,
 #'   prevent collisions between unmapped transaction IDs and `repeat_id` values).
 fe_grid_property_ids <- function(ids, id_col, market) {
   path <- here::here(
-    "data", "processed", "repeated_transactions",
-    paste0("repeated_", market, ".parquet")
+    "data", "processed", "analysis_datasets", "repeat_transactions",
+    paste0(market, "_repeat_mapping.parquet")
   )
   mapping <- arrow::open_dataset(path) |>
     dplyr::select(dplyr::all_of(c(id_col, "repeat_id"))) |>

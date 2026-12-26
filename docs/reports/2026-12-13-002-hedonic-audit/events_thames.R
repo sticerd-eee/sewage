@@ -1,7 +1,7 @@
 # Called by events.R, after loading the independently computed block counter.
 # Screen entire 2021 Thames source and simulate two calendar conventions.
 thames_check <- function() {
- raw <- as.data.table(readxl::read_xlsx(here("data","raw","edm_data","2021_thames_water_edm.xlsx")))
+ raw <- as.data.table(readxl::read_xlsx(here("data","raw","edm","events_and_annual_returns","2021_thames_water_edm.xlsx")))
  setnames(raw,c("site","t0","t1"))
  decode <- function(t,fmt) {
    v <- as.numeric(as.POSIXct(strptime(t,fmt,tz="UTC")))
@@ -17,7 +17,7 @@ thames_check <- function() {
  stopifnot(all(is.finite(raw$t0d)),all(is.finite(raw$t1d)))
  output(z[,.(labels=.N,intervals=sum(raw_rows),reversed=sum(rev_d),disordered=sum(inv_d>0)),
           by=.(dual,mixed)],"events_thames_screen")
- direct <- open_dataset(input("matched_events_annual_data","matched_events_annual_data.parquet")) |>
+ direct <- open_dataset(input("spills","matched_events","spill_events_matched.parquet")) |>
     dplyr::filter(year==2021L, water_company=="Thames Water") |>
     dplyr::select(site_id,site_name_ea) |> dplyr::collect() |> as.data.frame() |> as.data.table()
  key <- direct[site_name_ea%in%z[dual==TRUE,site],.(site=site_name_ea[1]),by=site_id]

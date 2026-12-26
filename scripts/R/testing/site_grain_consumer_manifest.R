@@ -30,7 +30,6 @@ scripts/R/09_analysis/01_descriptive/edm_commission_cumulative.R,active_canonica
 scripts/R/09_analysis/01_descriptive/edm_commission_timeline.R,active_canonical,U6,Commission figure counts Canonical Spill Sites
 scripts/R/09_analysis/01_descriptive/population_exposure.R,active_site_group,U5,Exposure buffers use one point per Site Group
 scripts/R/09_analysis/01_descriptive/spill_map_support_stats.R,active_site_group,U5,Map support uses one point per Site Group
-scripts/R/09_analysis/01_descriptive/spill_maps.R,active_site_group,U5,Map joins group aggregates to Site Group points
 scripts/R/09_analysis/01_descriptive/spill_maps_inset.R,active_site_group,U5,Inset map joins group aggregates to Site Group points
 scripts/R/09_analysis/07_dry_spills/dry_spill_method_figure.R,active_site_group,U5,Target Site Group resolves to one representative point
 scripts/R/testing/annual_return_treatment_asset_by_site_year.qmd,active_canonical,U5,Notebook reports Canonical Spill Site counts
@@ -39,18 +38,14 @@ scripts/R/testing/investigate_partial_availability_missingness.qmd,active_canoni
 scripts/R/testing/london_total_shares_houses_spills.qmd,active_site_group,U5,London notebook uses Site Group coordinates
 scripts/R/testing/missing_observation_patterns_2021_2023.qmd,active_canonical,U5,Notebook studies canonical availability histories
 scripts/R/testing/reconcile_merge_rebuild.R,historical_only,U1,Historical pre-rename merge rebuild comparison
-scripts/R/testing/reconcile_site_grain_migration.R,non_reader,U7,End-to-end migration audit reads artifacts only when run as the retained validator
 scripts/R/testing/reconcile_site_group_consumers.R,non_reader,U5,Audits reader classifications and fixture reconciliation only
 scripts/R/testing/reconcile_unique_spill_sites_grain.R,active_canonical,U3,Canonical inventory reconciliation
 scripts/R/testing/site_grain_consumer_manifest.R,non_reader,U5,Declares grain-token ownership and reader classification
 scripts/R/testing/test_create_unique_spill_sites_contracts.R,active_canonical,U3,Canonical inventory contract fixture and output checks
 scripts/R/testing/test_edm_commission_contracts.R,non_reader,U2,Sources the canonical builder but does not read either artifact
-scripts/R/testing/test_house_price_sewage_merge.Rmd,active_site_group,U5,Spatial test uses Site Group points
 scripts/R/testing/test_merge_individ_annual_contracts.R,non_reader,U1,Exercises in-memory Site Group output objects
 scripts/R/testing/test_merge_outputs_contracts.R,non_reader,U1,Exercises in-memory and temporary Site Group outputs
-scripts/R/testing/test_regressions.Rmd,active_site_group,U5,Regression map setup uses Site Group points
 scripts/R/testing/test_site_group_consumer_contracts.R,active_site_group,U4,Reads the production crosswalk for a projection integration check
-scripts/R/testing/test_unmatched.Rmd,historical_only,U5,Historical embedded canonical-site producer does not read the artifacts
 scripts/R/utils/merge_outputs_utils.R,non_reader,U1,Defines the crosswalk output builder
 scripts/R/utils/site_group_utils.R,active_site_group,U4,Defines the authoritative Site Group artifact readers"
   ), show_col_types = FALSE)

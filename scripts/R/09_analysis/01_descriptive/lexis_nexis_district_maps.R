@@ -13,8 +13,8 @@
 # Inputs:
 #   - data/processed/lexis_nexis/article_districts.parquet
 #   - data/processed/lexis_nexis/article_coverage_labels.parquet
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #   - data/raw/shapefiles/local_authorities_uk_bgc/LAD_MAY_2025_UK_BGC_V2.shp
 #
 # Outputs:
@@ -134,12 +134,12 @@ nearest_district <- function(sites, uk) {
 # yearly counts are winsorised at the pooled 99th percentile before averaging.
 read_district_spills <- function(uk, data_dir) {
   dat_yr <- arrow::read_parquet(
-    file.path(data_dir, "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
+    file.path(data_dir, "processed", "spills", "site_group_spills_yearly.parquet"),
     col_select = c("site_id", "year", "annual_status", "spill_count_yr")
   ) |>
     filter(year %in% SPILL_YEARS)
   spill_sites <- read_site_group_projection(
-    file.path(data_dir, "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"),
+    file.path(data_dir, "processed", "spills", "matched_events", "site_group_crosswalk.parquet"),
     years = SPILL_YEARS
   )
 

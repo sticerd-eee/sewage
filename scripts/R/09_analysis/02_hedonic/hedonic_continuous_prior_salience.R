@@ -2,24 +2,26 @@
 # Baseline Hedonic by Salience Group
 # ==============================================================================
 #
-# Purpose: Estimate the selected paper specification for All Bathing, All Coastal
-#          and All Inland, separately for sales and rentals. These groups overlap.
+# Purpose: Estimate the effect of sewage spills on property values near bathing,
+#          coastal, and inland overflows.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-09-03
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}/
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
-#   - data/processed/spill_house_lookup.parquet
-#   - data/processed/zoopla/spill_rental_lookup.parquet
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/sites/site_group_characteristics.parquet
+#   - data/processed/proximity/sales_site_group_pairs_within_10km.parquet
+#   - data/processed/proximity/rentals_site_group_pairs_within_10km.parquet
 #
 # Outputs:
 #   - output/tables/hedonic_count_continuous_prior_salience_groups.tex
 #   - output/regs/hedonic_count_continuous_prior_salience_groups.rds
 #   - output/logs/hedonic_count_continuous_prior_salience_groups_{results,cell_counts}.csv
 #
-# Run from the repository root with Rscript in the rv environment (R 4.6.0).
-# Full exploration: docs/reports/2026-09-03-003-heterogeneity-by-salience-report.qmd
 # ==============================================================================
 
 if (!requireNamespace("here", quietly = TRUE)) {
@@ -27,10 +29,11 @@ if (!requireNamespace("here", quietly = TRUE)) {
        call. = FALSE)
 }
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
-REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
+REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -38,6 +41,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), lo
 # ==============================================================================
 
 CONFIG <- list(
+  radius = 1000L,
   coast_rule_m = 2000L,
   output_prefix = "hedonic_count_continuous_prior_salience_groups",
   title = "Baseline Hedonic by Salience Group",
@@ -47,15 +51,15 @@ CONFIG <- list(
 MARKETS <- list(
   sales = list(
     id = "house_id",
-    transactions = here::here("data", "processed", "house_price.parquet"),
-    lookup = here::here("data", "processed", "spill_house_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "sales", "prior_to_sale")
+    transactions = here::here("data", "processed", "transactions", "sales.parquet"),
+    lookup = here::here("data", "processed", "proximity", "sales_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale")
   ),
   rentals = list(
     id = "rental_id",
-    transactions = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
-    lookup = here::here("data", "processed", "zoopla", "spill_rental_lookup.parquet"),
-    exposure = here::here("data", "processed", "cross_section", "rentals", "prior_to_rental")
+    transactions = here::here("data", "processed", "transactions", "rentals.parquet"),
+    lookup = here::here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet"),
+    exposure = here::here("data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental")
   )
 )
 
@@ -64,46 +68,34 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-prepare_salience_hedonic <- function(transactions, exposure, market = c("sales", "rentals")) {
-  market <- match.arg(market)
-  id_col <- if (market == "sales") "house_id" else "rental_id"
-  price_col <- if (market == "sales") "price" else "listing_price"
-  controls <- if (market == "sales") c("property_type", "old_new", "duration") else
-    c("property_type", "bedrooms", "bathrooms")
-  factors <- if (market == "sales") controls else "property_type"
-  transactions <- transactions |>
-    dplyr::select(dplyr::all_of(c(id_col, price_col, "region", "lsoa", "latitude", "longitude", controls))) |>
-    dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
-  exposure |>
-    dplyr::filter(.data$radius == 250L, .data$n_spill_sites > 0L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg", "spill_hrs_weekly_avg"))) |>
-    dplyr::collect() |>
-    dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::mutate(log_price = log(.data[[price_col]])) |>
-    # Preserve the parent's joint count/hours availability restriction. Its
-    # published inputs already cover sales 2021--2024 and rentals 2021--2023;
-    # the baseline does not impose the attention models' coordinate/month filters.
-    dplyr::filter(dplyr::if_all(
-      dplyr::all_of(c("spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", controls)),
-      ~ !is.na(.x)
-    )) |>
-    dplyr::mutate(
-      lsoa = forcats::fct_drop(forcats::as_factor(.data$lsoa)),
-      dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
-    )
+prepare_salience_hedonic <- function(transactions, exposure_path, market) {
+  build_radius_sample(
+    market = market,
+    radius_m = CONFIG$radius,
+    window = "prior",
+    exposure_path = exposure_path,
+    transactions = transactions,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month"
+  )
 }
 
 prepare_analysis_data <- function(market, characteristics) {
   spec <- MARKETS[[market]]
+  columns <- radius_transaction_columns(market, "region")
   data <- prepare_salience_hedonic(
-    arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure), market
+    arrow::read_parquet(spec$transactions, col_select = dplyr::all_of(columns)),
+    spec$exposure, market
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id
   )
   data |>
     dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
-                     relationship = "many-to-one") |>
+                     relationship = "one-to-one") |>
     classify_salience_groups(CONFIG$coast_rule_m)
 }
 
@@ -112,23 +104,19 @@ prepare_analysis_data <- function(market, characteristics) {
 # 3. Estimation
 # ==============================================================================
 
-fit_salience_hedonic <- function(data, market = c("sales", "rentals")) {
-  market <- match.arg(market)
-  formula <- if (market == "sales") {
-    log_price ~ spill_count_weekly_avg + property_type + old_new + duration | lsoa
-  } else log_price ~ spill_count_weekly_avg + property_type + bedrooms + bathrooms | lsoa
-  model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
-  term <- "spill_count_weekly_avg"
-  if (!is.finite(stats::coef(model)[term]) || !is.finite(fixest::se(model)[term])) {
-    stop("Unidentified spill effect: ", market, call. = FALSE)
-  }
-  model
+fit_salience_hedonic <- function(data, market) {
+  controls <- if (market == "sales") "property_type + old_new + duration" else
+    "property_type + bedrooms + bathrooms"
+  formula <- spec_formulas("log_price", "spill_count_weekly_avg", controls)[[HEADLINE_COLUMN]]
+  fixest::feols(formula, data = data, vcov = spatial_vcov(), lean = TRUE)
 }
 
 estimate_groups <- function(data, market) {
   counts <- audit_salience_groups(data, market)
   masks <- salience_group_masks(data)
   models <- lapply(CONFIG$groups, function(group) {
+    # Greater London is excluded because the coast distance follows the tidal
+    # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
     cat(sprintf("  %s / %s: %s observations before estimator removals\n",
                 market, group, format(nrow(sample), big.mark = ",")))
@@ -147,7 +135,7 @@ estimate_groups <- function(data, market) {
 
 
 # ==============================================================================
-# 4. Table and Model Export
+# 4. Table Export
 # ==============================================================================
 
 export_table <- function(result) {
@@ -155,16 +143,16 @@ export_table <- function(result) {
   notes <- paste0(
     "This table presents hedonic estimates of the relationship between sewage spill exposure ",
     "and property values, estimated separately within each salience group. The sample ",
-    "includes all properties within 250m of a storm overflow in England, excluding Greater ",
+    "includes all properties within ", CONFIG$radius, "m of a storm overflow in England, excluding Greater ",
     "London, 2021--2024 for sales and 2021--2023 for rentals (no 2024 rental data are ",
     "available). Properties are excluded where any overflow within the radius has an ",
     "incomplete spill record over the exposure window, since measured spill exposure would ",
     "otherwise be understated. ",
-    salience_group_notes("nearest", CONFIG$coast_rule_m),
+    salience_group_notes(CONFIG$coast_rule_m),
     "The dependent variable is the log transaction price for sales or the log weekly ",
     "asking rent for rentals. ",
     "Spill exposure is measured as the average number of spill events per week (12/24 count) ",
-    "recorded across all overflows within 250m from January 2021 to the transaction date. ",
+    "recorded across all overflows within ", CONFIG$radius, "m from January 2021 to the transaction date. ",
     "Property controls include type (flat, semi-detached, terraced, other), new build status, ",
     "and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, ",
     "and bathrooms for rentals. ",
@@ -178,21 +166,6 @@ export_table <- function(result) {
   )
 }
 
-export_results <- function(result) {
-  export_table(result)
-  for (folder in c("regs", "logs")) {
-    dir.create(here::here("output", folder), recursive = TRUE, showWarnings = FALSE)
-  }
-  saveRDS(result, here::here("output", "regs", paste0(CONFIG$output_prefix, ".rds")))
-  utils::write.csv(result$counts, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_cell_counts.csv")
-  ), row.names = FALSE)
-  utils::write.csv(result$results, here::here(
-    "output", "logs", paste0(CONFIG$output_prefix, "_results.csv")
-  ), row.names = FALSE)
-  invisible(result)
-}
-
 
 # ==============================================================================
 # 5. Execution
@@ -200,7 +173,7 @@ export_results <- function(result) {
 
 main <- function() {
   characteristics <- arrow::read_parquet(here::here(
-    "data", "processed", "site_characteristics", "site_group_characteristics.parquet"
+    "data", "processed", "sites", "site_group_characteristics.parquet"
   ))
   output <- lapply(names(MARKETS), function(market) {
     data <- prepare_analysis_data(market, characteristics)
@@ -214,13 +187,10 @@ main <- function() {
     settings = list(config = CONFIG, london = "excluded", groups_overlap = TRUE,
                     created_at = Sys.time(), r_version = R.version.string)
   )
-  export_results(result)
+  export_table(result)
+  export_results(result, CONFIG$output_prefix)
 }
 
 if (sys.nframe() == 0L) {
-  if (length(commandArgs(trailingOnly = TRUE))) {
-    stop("This paper script accepts no arguments. Run the QMD for exploratory/reproduction analyses.",
-         call. = FALSE)
-  }
   main()
 }

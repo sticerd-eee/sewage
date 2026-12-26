@@ -99,12 +99,12 @@ setup_logging <- function() {
 
 CONFIG <- list(
   merged_data_path = here::here(
-    "data", "processed", "matched_events_annual_data", 
-    "matched_events_annual_data.parquet"),
+    "data", "processed", "spills",
+    "matched_events", "spill_events_matched.parquet"),
   data_path_annual = here::here(
-    "data", "processed", "annual_return_edm.parquet"
+    "data", "processed", "spills", "annual_returns.parquet"
   ),
-  output_dir = here::here("data", "processed", "agg_spill_stats"),
+  output_dir = here::here("data", "processed", "spills"),
   years = 2021:2023
 )
 
@@ -511,9 +511,9 @@ export_results <- function(final_results) {
     logger::log_info("Created output directory: {output_dir}")
   }
 
-  yr_path <- file.path(output_dir, "agg_spill_yr.parquet")
-  mo_path <- file.path(output_dir, "agg_spill_mo.parquet")
-  qt_path  <- file.path(output_dir, "agg_spill_qtr.parquet")
+  yr_path <- file.path(output_dir, "site_group_spills_yearly.parquet")
+  mo_path <- file.path(output_dir, "site_group_spills_monthly.parquet")
+  qt_path  <- file.path(output_dir, "site_group_spills_quarterly.parquet")
 
   # Yearly data
   logger::log_info("Saving yearly data to {yr_path}")

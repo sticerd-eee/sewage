@@ -27,7 +27,7 @@ local_articles <- function() {
 
 read_market <- function(market, family, fields) {
   key <- if (market == "Sales") "house_id" else "rental_id"
-  open_dataset(input("cross_section", tolower(market), family)) |>
+  open_dataset(input("analysis_datasets", "cross_section", tolower(market), family)) |>
     filter(radius == 250L) |>
     select(id = all_of(key), all_of(fields)) |>
     collect() |> as.data.frame()
@@ -36,7 +36,7 @@ read_market <- function(market, family, fields) {
 # Site IDs are shared across the paired exposure data, signed paths and the
 # daily panel. Check that the selected pairs reconstruct the pooled measure.
 market_pairs <- function(market, d) {
-  family <- if (market == "Sales") "prior_to_sale_house_site" else "prior_to_rental_rental_site"
+  family <- if (market == "Sales") "prior_to_sale_site_group_pairs" else "prior_to_rental_site_group_pairs"
   p <- read_market(market, family, c("site_id", "distance_m", "spill_hrs",
                                     "spill_count_weekly_avg", "n_days_in_window")) |>
     inner_join(select(d, id, n_spill_sites, easting, northing, date, year),
@@ -67,7 +67,7 @@ direction_data <- function(p, d) {
 # Baseline recurrence is measured before the analysed transactions. Require
 # evidence for all four quarters at every site and at least one active quarter.
 recurrence_data <- function(p, d) {
-  q <- open_dataset(input("agg_spill_stats", "agg_spill_qtr.parquet")) |>
+  q <- open_dataset(input("spills", "site_group_spills_quarterly.parquet")) |>
     filter(year == 2021L) |>
     select(site_id, quarter, annual_status, spill_hrs_qt) |> collect()
   stopifnot(!anyDuplicated(q[c("site_id", "quarter")]))
@@ -89,8 +89,8 @@ recurrence_data <- function(p, d) {
 daily_hours <- function(sites) {
   origin <- as.numeric(as.POSIXct("2021-01-01", tz = "UTC"))
   cutoff <- as.numeric(as.POSIXct("2024-01-01", tz = "UTC"))
-  events <- open_dataset(input("matched_events_annual_data",
-                              "matched_events_annual_data.parquet")) |>
+  events <- open_dataset(input("spills", "matched_events",
+                              "spill_events_matched.parquet")) |>
     filter(year >= 2021L, site_id %in% sites) |>
     select(site_id, start_time, end_time) |> collect() |> as.data.frame() |> as.data.table()
   events[, start := pmax(as.numeric(start_time), origin)]
@@ -113,7 +113,7 @@ daily_hours <- function(sites) {
 rain_data <- function(p, d) {
   p <- as.data.table(p)[year <= 2023L]
   sites <- unique(p$site_id)
-  daily <- open_dataset(input("agg_spill_stats", "agg_spill_daily.parquet")) |>
+  daily <- open_dataset(input("spills", "site_group_spills_daily_with_rainfall.parquet")) |>
     filter(site_id %in% sites, year <= 2023L) |>
     select(site_id, date, site_missing, rain = rainfall_max_9cell_d01_strict) |>
     collect() |> as.data.frame() |> as.data.table()

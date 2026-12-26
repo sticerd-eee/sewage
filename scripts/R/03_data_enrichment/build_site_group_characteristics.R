@@ -1,16 +1,16 @@
 # ==============================================================================
-# Site Group Environmental Characteristics Builder
+# Coast Distance and Water Designations by Site Group
 # ==============================================================================
-#
+# Purpose: Summarise coast distance and annual water designations for each Site Group.
 # Inputs:
-#   - data/processed/annual_return_edm.parquet
-#   - data/processed/annual_return_lookup.parquet
-#   - data/processed/unique_spill_sites.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/spills/annual_returns.parquet
+#   - data/processed/sites/annual_return_lookup.parquet
+#   - data/processed/sites/unique_spill_sites.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #   - data/raw/shapefiles/UK_Nations/CTRY_DEC_2024_UK_BGC.shp
 #
 # Output:
-#   - data/processed/site_characteristics/site_group_characteristics.parquet
+#   - data/processed/sites/site_group_characteristics.parquet
 #
 # Site Coast Distance is distance to the nearest Mean High Water tidal line.
 # It is a near-coast location measure, not a receiving-water classification or
@@ -40,19 +40,19 @@ YEARS <- 2021:2024
 LOG_FILE <- here::here("output", "log", "build_site_group_characteristics.log")
 
 CONFIG <- list(
-  annual_path = here::here("data", "processed", "annual_return_edm.parquet"),
-  lookup_path = here::here("data", "processed", "annual_return_lookup.parquet"),
-  membership_path = here::here("data", "processed", "unique_spill_sites.parquet"),
+  annual_path = here::here("data", "processed", "spills", "annual_returns.parquet"),
+  lookup_path = here::here("data", "processed", "sites", "annual_return_lookup.parquet"),
+  membership_path = here::here("data", "processed", "sites", "unique_spill_sites.parquet"),
   crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   boundary_path = here::here(
     "data", "raw", "shapefiles", "UK_Nations",
     "CTRY_DEC_2024_UK_BGC.shp"
   ),
   output_path = here::here(
-    "data", "processed", "site_characteristics",
+    "data", "processed", "sites",
     "site_group_characteristics.parquet"
   )
 )

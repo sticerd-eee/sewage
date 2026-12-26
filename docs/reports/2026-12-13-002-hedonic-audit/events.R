@@ -1,7 +1,7 @@
 # Independent occupancy counter, using UTC seconds and half-open intervals.
 source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 annual_source <- function(y) {
- f <- here("data","raw","edm_data",sprintf("%d_annual_return_edm.xlsx",y))
+ f <- here("data","raw","edm","events_and_annual_returns",sprintf("%d_annual_return_edm.xlsx",y))
  sheets <- readxl::excel_sheets(f)
  stopifnot(length(sheets)==10L)
  rows <- many(lapply(sheets,function(sheet){
@@ -33,8 +33,8 @@ annual_source <- function(y) {
 }
 different <- function(a,b,epsilon=1e-6) xor(is.na(a),is.na(b))|(!is.na(a)&!is.na(b)&abs(a-b)>epsilon)
 a <- many(lapply(2021:2024,annual_source))
-published <- as.data.table(read_parquet(input("annual_return_edm.parquet")))
-lookup <- as.data.table(read_parquet(input("annual_return_lookup.parquet")))
+published <- as.data.table(read_parquet(input("spills","annual_returns.parquet")))
+lookup <- as.data.table(read_parquet(input("sites","annual_return_lookup.parquet")))
 published[,annual_row:=as.integer(get(paste0("site_id_",year[1]))),by=year]
 a <- published[a,on=c("year","annual_row")]
 stopifnot(nrow(a)==nrow(published),!anyNA(a$water_company),all(a$owner==a$water_company))
@@ -43,7 +43,7 @@ output(a[,.(rows=.N,raw_count_missing=sum(is.na(raw_count)),raw_hours_missing=su
             count_mismatch=sum(different(raw_count,spill_count_ea)),
             hours_mismatch=sum(different(raw_hours,spill_hrs_ea))),
          by=.(year,water_company)],"events_workbooks")
-cw <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+cw <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
 stopifnot(!anyDuplicated(cw,by=c("site_id","year")))
 members <- cw[year==2021,.(canonical=as.integer(strsplit(site_id_canonical_members,";",fixed=TRUE)[[1]])),by=site_id]
 stopifnot(!anyDuplicated(members$canonical),setequal(members$canonical,lookup$site_id))
@@ -58,11 +58,11 @@ stopifnot(nrow(a)==nrow(published),!anyNA(a$site_id))
 # before relying on any fuzzy names. Only 2023–24 have IDs in these returns.
 id <- a[year>=2023 & !is.na(unique_id),.(water_company,year,unique_id,direct=site_id)]
 stopifnot(!anyDuplicated(id,by=c("water_company","year","unique_id")))
-matched_id <- open_dataset(input("matched_events_annual_data","matched_events_annual_data.parquet")) |>
+matched_id <- open_dataset(input("spills","matched_events","spill_events_matched.parquet")) |>
   dplyr::filter(year>=2023L) |>
   dplyr::select(water_company,year,unique_id,site_id) |>
   dplyr::collect() |> as.data.frame() |> as.data.table()
-unmatched_id <- open_dataset(input("matched_events_annual_data","events_unmatched.parquet")) |>
+unmatched_id <- open_dataset(input("spills","matched_events","spill_events_unmatched.parquet")) |>
   dplyr::filter(year>=2023L) |>
   dplyr::select(water_company,year,unique_id) |>
   dplyr::collect() |> as.data.frame() |> as.data.table()
@@ -122,7 +122,7 @@ for(k in checks) {
   stopifnot(blocks(h[1,],h[2,])==tail(k,1))
 }
 stopifnot(blocks(numeric(),numeric())==0)
-ev <- as.data.table(read_parquet(input("matched_events_annual_data","matched_events_annual_data.parquet"),
+ev <- as.data.table(read_parquet(input("spills","matched_events","spill_events_matched.parquet"),
                                  col_select=c("site_id","year","start_time","end_time")))
 jan <- as.numeric(as.POSIXct(paste0(2021:2025,"-01-01"),tz="UTC"))
 ev[,':='(s=pmax(as.numeric(start_time),jan[year-2020L]),e=pmin(as.numeric(end_time),jan[year-2019L]))]
@@ -137,7 +137,7 @@ t <- ev[,{
 cw <- t[cw,on=c("site_id","year")]
 stopifnot(all(is.na(cw$intervals)==(cw$matched_event_count==0)))
 cw[is.na(intervals)&annual_status=="reported_zero",':='(n=0L,n_min=0L,n_round=0L,hours=0)]
-agg <- as.data.table(read_parquet(input("agg_spill_stats","agg_spill_yr.parquet")))
+agg <- as.data.table(read_parquet(input("spills","site_group_spills_yearly.parquet")))
 cw <- agg[,.(site_id,year,spill_count_yr,spill_hrs_yr)][cw,on=c("site_id","year")]
 cw[,usable:=annual_status=="reported_zero"|(annual_status=="reported_positive" & matched_event_count>0)]
 cw[,clean:=usable & n_outlets==1 & !is.na(raw_count) & !is.na(raw_hours)]
@@ -156,7 +156,7 @@ summarise_feed <- function(v) v[,.(groups=.N,intervals=sum(intervals,na.rm=TRUE)
     usable_total=sum(n[usable]),return_total=sum(raw_count[usable],na.rm=TRUE)),
     by=.(year,water_company)]
 out <- summarise_feed(cw)
-un <- as.data.table(read_parquet(input("matched_events_annual_data","events_unmatched.parquet"),
+un <- as.data.table(read_parquet(input("spills","matched_events","spill_events_unmatched.parquet"),
                                 col_select=c("year","water_company","reason")))
 un <- un[,.(unmatched=.N),by=.(year,water_company)]
 out <- un[out,on=c("year","water_company")]

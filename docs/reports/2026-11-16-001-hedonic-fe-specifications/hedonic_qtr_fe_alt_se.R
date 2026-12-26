@@ -3,15 +3,15 @@
 
 suppressPackageStartupMessages({library(arrow); library(rio); library(dplyr); library(fixest); library(here)})
 RAD <- 250L
-sales <- import(here("data","processed","house_price.parquet"), trust=TRUE) |>
+sales <- import(here("data","processed","transactions","sales.parquet"), trust=TRUE) |>
   select(house_id, price, qtr_id, lsoa, msoa, property_type, old_new, duration) |>
   mutate(across(c(property_type, old_new, duration), forcats::as_factor))
-rentals <- import(here("data","processed","zoopla","zoopla_rentals.parquet"), trust=TRUE) |>
+rentals <- import(here("data","processed","transactions","rentals.parquet"), trust=TRUE) |>
   select(rental_id, listing_price, qtr_id, lsoa, msoa, property_type, bedrooms, bathrooms) |>
   mutate(property_type = forcats::as_factor(property_type))
-ps <- open_dataset(here("data","processed","cross_section","sales","prior_to_sale")) |>
+ps <- open_dataset(here("data","processed","analysis_datasets","cross_section","sales","prior_to_sale")) |>
   filter(radius == RAD, n_spill_sites > 0) |> select(house_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |> collect() |> as.data.frame()
-pr <- open_dataset(here("data","processed","cross_section","rentals","prior_to_rental")) |>
+pr <- open_dataset(here("data","processed","analysis_datasets","cross_section","rentals","prior_to_rental")) |>
   filter(radius == RAD, n_spill_sites > 0) |> select(rental_id, spill_count_weekly_avg, spill_hrs_weekly_avg) |> collect() |> as.data.frame()
 ds <- ps |> inner_join(sales, by="house_id") |>
   filter(!is.na(spill_count_weekly_avg), !is.na(spill_hrs_weekly_avg), !is.na(lsoa), !is.na(property_type), !is.na(old_new), !is.na(duration), !is.na(qtr_id)) |>

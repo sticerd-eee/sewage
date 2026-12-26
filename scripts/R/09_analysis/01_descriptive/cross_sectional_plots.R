@@ -10,8 +10,8 @@
 # Date: 2025-11-22
 #
 # Inputs:
-#   - data/processed/cross_section/sales/study_period/ - Cross-sectional sales
-#   - data/processed/cross_section/rentals/study_period/ - Cross-sectional rentals
+#   - data/processed/analysis_datasets/cross_section/sales/study_period/ - Cross-sectional sales
+#   - data/processed/analysis_datasets/cross_section/rentals/study_period/ - Cross-sectional rentals
 #
 # Outputs:
 #   - output/figures/sales_{variable}_{method}.pdf - Sales bivariate plots
@@ -511,14 +511,14 @@ main <- function() {
 
   cat("Processing sales data...\n")
   plot_data_sales <- arrow::open_dataset(here::here(
-    "data", "processed", "cross_section", "sales", "study_period"
+    "data", "processed", "analysis_datasets", "cross_section", "sales", "study_period"
   )) |>
     dplyr::collect() |>
     prepare_cross_section_sales()
 
   cat("Processing rentals data...\n")
   plot_data_rentals <- arrow::open_dataset(here::here(
-    "data", "processed", "cross_section", "rentals", "study_period"
+    "data", "processed", "analysis_datasets", "cross_section", "rentals", "study_period"
   )) |>
     dplyr::collect() |>
     prepare_cross_section_rentals()

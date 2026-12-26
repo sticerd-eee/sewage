@@ -11,12 +11,12 @@
 # Date: 2026-12-15
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - upstream_downstream/output/spill_{house,rental}_signed.csv
-#   - data/processed/cross_section/{sales,rentals}/prior_to_{sale,rental}_{house,rental}_site
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/upstream_downstream/spill_{house,rental}_signed.csv
+#   - data/processed/analysis_datasets/cross_section/{sales,rentals}/prior_to_{sale,rental}_site_group_pairs
 #     (or docs/reports/2026-11-16-001-hedonic-fe-specifications/cache/prior_12m_to_{sale,rental}_site.parquet)
-#   - data/processed/repeated_transactions/repeated_{sales,rentals}.parquet
+#   - data/processed/analysis_datasets/repeat_transactions/{sales,rentals}_repeat_mapping.parquet
 #
 # Used by:
 #   - docs/reports/2026-12-15-001-upstream-downstream-fe-specifications/estimate.R
@@ -51,22 +51,6 @@ prep_updown <- function(d) {
       cq = .data$quarter,
       cm = (.data$month_id - 1L) %% 12L + 1L
     )
-}
-
-#' Locate signed river-distance CSV, preferring repo root with Dropbox-sibling fallback.
-resolve_river_path <- function(unit) {
-  filename <- paste0("spill_", unit, "_signed.csv")
-  candidates <- unique(c(
-    here::here("upstream_downstream", "output", filename),
-    file.path(dirname(normalizePath(here::here("data"), mustWork = FALSE)),
-              "upstream_downstream", "output", filename)
-  ))
-  found <- candidates[file.exists(candidates)]
-  if (!length(found)) {
-    stop("Could not find ", filename, ". Checked: ",
-         paste(candidates, collapse = ", "), call. = FALSE)
-  }
-  found[1]
 }
 
 #' Select paired nearest upstream and downstream overflows per transaction.
@@ -124,7 +108,7 @@ samples <- function(panel, window = "prior") {
   unit <- if (sale) "house" else "rental"
   id_col <- paste0(unit, "_id")
   market <- tolower(panel)
-  file <- if (sale) "house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+  file <- if (sale) "transactions/sales.parquet" else "transactions/rentals.parquet"
   price <- if (sale) "price" else "listing_price"
   fields <- c(
     id_col, price, "lsoa", "msoa", "latitude", "longitude",
@@ -144,7 +128,9 @@ samples <- function(panel, window = "prior") {
     ) |>
     dplyr::rename(id = dplyr::all_of(id_col))
 
-  river <- rio::import(resolve_river_path(unit)) |>
+  river <- rio::import(here::here(
+    "data", "processed", "upstream_downstream", paste0("spill_", unit, "_signed.csv")
+  )) |>
     dplyr::filter(
       .data$spill_lateral_m <= UPDOWN_LATERAL_MAX_M,
       .data[[paste0(unit, "_lateral_m")]] <= UPDOWN_LATERAL_MAX_M,
@@ -166,8 +152,8 @@ samples <- function(panel, window = "prior") {
     ))
   } else {
     arrow::open_dataset(here::here(
-      "data", "processed", "cross_section", market,
-      if (sale) "prior_to_sale_house_site" else "prior_to_rental_rental_site"
+      "data", "processed", "analysis_datasets", "cross_section", market,
+      if (sale) "prior_to_sale_site_group_pairs" else "prior_to_rental_site_group_pairs"
     ))
   }
 

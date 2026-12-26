@@ -2,12 +2,11 @@
 # Extensive-Margin News Analysis Utilities
 # ==============================================================================
 #
-# Purpose: Provide shared helpers for configurable extensive-margin sewage-news
-#          analyses built from nearest-overflow distance bands.
+# Purpose: Provide shared helpers for the public-attention analyses: article
+#          series, the Google Trends peak, and near-far samples.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-04-07
-# Date Modified: 2026-12-02
 #
 # ==============================================================================
 
@@ -94,7 +93,7 @@ ensure_output_dir <- function(output_path) {
   invisible(output_path)
 }
 
-#' Load cumulative LexisNexis article counts
+#' Load monthly LexisNexis article counts cumulated from `start_month_id`
 #'
 #' @param path Character path to the monthly article parquet.
 #' @param start_month_id Integer first month to retain.
@@ -151,19 +150,19 @@ date_year_quarter <- function(date) {
 #'
 #' Months absent from the source count as zero. A transaction in year-quarter
 #' `q` is assigned the count cumulated from `origin` through the end of
-#' `q - 1`, and the counts over the 1, 2 and 4 quarters ending there. Rows run
+#' `q - 1`, and the counts over each trailing window ending there. Rows run
 #' from the first quarter with a positive stock through the quarter of `end`.
 #' Trailing counts use the whole series regardless of `origin`. Zero trailing
 #' counts give `-Inf` logs.
 #'
-#' @param articles Monthly article counts with `year`, `month` and
+#' @param articles Monthly article counts with `year`, `month`, and
 #'   `article_count`.
 #' @param origin First month of the cumulative count.
 #' @param end Last month of the series.
 #' @param windows Integer trailing window lengths in quarters.
 #' @return Tibble keyed by transaction `year_quarter` and `qtr_id` (2021 Q1 =
 #'   1) with `cumulative_articles`, `log_cumulative_articles`,
-#'   `articles_<k>q` and `log_articles_<k>q`.
+#'   `articles_<k>q`, and `log_articles_<k>q`.
 build_quarterly_article_series <- function(
   articles,
   origin,
@@ -188,7 +187,7 @@ build_quarterly_article_series <- function(
     month = as.integer(format(calendar, "%m")),
     in_stock = calendar >= as.Date(origin)
   ) |>
-    dplyr::left_join(monthly, by = c("year", "month")) |>
+    dplyr::left_join(monthly, by = c("year", "month"), relationship = "one-to-one") |>
     dplyr::mutate(
       article_count = dplyr::coalesce(.data$article_count, 0),
       year_quarter = year_quarter_index(.data$year, (.data$month - 1L) %/% 3L + 1L)
@@ -205,6 +204,8 @@ build_quarterly_article_series <- function(
 
   cumulative_all <- cumsum(quarterly$articles)
   out <- tibble::tibble(
+    # Dated one quarter later, so a transaction carries coverage through the end
+    # of the quarter before its own.
     year_quarter = quarterly$year_quarter + 1L,
     qtr_id = year_quarter - year_quarter_index(2021L, 1L) + 1L,
     cumulative_articles = dplyr::if_else(
@@ -235,7 +236,7 @@ build_quarterly_article_series <- function(
 #' @return Tibble returned by `build_quarterly_article_series()`.
 load_quarterly_articles_data <- function(
   path,
-  origin = as.Date("2021-01-01"),
+  origin = as.Date("1989-03-01"),
   end = as.Date("2024-12-01"),
   windows = c(1L, 2L, 4L)
 ) {
@@ -247,7 +248,7 @@ load_quarterly_articles_data <- function(
   )
 }
 
-#' Load the Google Trends peak period
+#' Locate the Google Trends peak within the four years from `base_year`
 #'
 #' @param path Character path to the Google Trends workbook.
 #' @param sheet Sheet name to read.
@@ -281,6 +282,28 @@ load_google_trends_peak <- function(
   )
 }
 
+#' Post begins in the quarter of the August 2022 Google Trends peak
+#'
+#' @return Peak date and month and quarter IDs relative to the study origin.
+load_radius_post_boundary <- function() {
+  boundary <- as.Date("2022-08-01")
+  month_id <- (as.integer(format(boundary, "%Y")) - RADIUS_BASE_YEAR) * 12L +
+    as.integer(format(boundary, "%m"))
+  peak <- load_google_trends_peak(
+    here::here("data", "raw", "google_trends", "google_trends_uk.xlsx"),
+    base_year = RADIUS_BASE_YEAR
+  )
+  if (!isTRUE(peak$peak_month_id == month_id) ||
+      !isTRUE(substr(peak$peak_date, 1L, 7L) == format(boundary, "%Y-%m"))) {
+    stop("The 2021-2024 Google Trends peak must be August 2022.", call. = FALSE)
+  }
+  list(
+    peak_date = peak$peak_date,
+    peak_month_id = month_id,
+    peak_qtr_id = (month_id - 1L) %/% 3L + 1L
+  )
+}
+
 #' Load the nearest-overflow distance for each property
 #'
 #' @param path Character path to the lookup parquet.
@@ -303,13 +326,21 @@ load_nearest_distance_lookup <- function(path, id_col, max_distance) {
     tibble::as_tibble()
 }
 
+#' Load sales or rental transactions with raw controls
+#'
+#' @param path Character path to the sales or rental transactions.
+#' @return Tibble of all property transactions.
+load_news_transactions <- function(path) {
+  rio::import(path, trust = TRUE) |>
+    tibble::as_tibble()
+}
+
 #' Load house sales transactions for the news analyses
 #'
-#' @param path Character path to `house_price.parquet`.
+#' @param path Character path to `sales.parquet`.
 #' @return Tibble with property-type fields coerced to factors.
 load_sales_transactions <- function(path) {
-  rio::import(path, trust = TRUE) |>
-    tibble::as_tibble() |>
+  load_news_transactions(path) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -319,17 +350,19 @@ load_sales_transactions <- function(path) {
 
 #' Load rental transactions for the news analyses
 #'
-#' @param path Character path to `zoopla_rentals.parquet`.
-#' @return Tibble with property-type fields coerced to factors.
+#' @param path Character path to `rentals.parquet`.
+#' @return Tibble with `property_type` coerced to a factor.
 load_rental_transactions <- function(path) {
-  rio::import(path, trust = TRUE) |>
-    tibble::as_tibble() |>
+  load_news_transactions(path) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type)
     )
 }
 
 #' Restrict properties to the configured near and far bands
+#'
+#' The near band includes both edges and the far band excludes its inner edge,
+#' so a property on a shared edge is near only.
 #'
 #' @param transactions Tibble of property transactions.
 #' @param lookup Tibble returned by `load_nearest_distance_lookup()`.
@@ -447,6 +480,8 @@ comparison_note_text <- function(comparison) {
 #' @param label Table label without surrounding braces.
 #' @param notes Preformatted tabularray note string.
 #' @param width Optional width string, e.g. `0.9\\\\linewidth`.
+#' @param colsep Optional column separation, e.g. `2pt`.
+#' @param cell_font Optional LaTeX font command applied to the cells.
 #' @return Patched LaTeX table.
 patch_modelsummary_latex <- function(table_latex,
                                      label,

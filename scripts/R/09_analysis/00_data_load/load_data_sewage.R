@@ -10,14 +10,14 @@
 # Date: 2025-10-02
 #
 # Inputs:
-#   - data/processed/house_price.parquet - House sales transactions
-#   - data/processed/zoopla/zoopla_rentals.parquet - Rental transactions
-#   - data/processed/agg_spill_stats/agg_spill_dry_qtr.parquet - Quarterly spills
-#   - data/processed/agg_spill_stats/agg_spill_dry_mo.parquet - Monthly spills
-#   - data/processed/general_panel/sales/ - General panel (Arrow dataset)
-#   - data/processed/general_panel/rentals/ - General panel (Arrow dataset)
-#   - data/processed/within_radius_panel/sales/ - Within panel (Arrow dataset)
-#   - data/processed/within_radius_panel/rentals/ - Within panel (Arrow dataset)
+#   - data/processed/transactions/sales.parquet - House sales transactions
+#   - data/processed/transactions/rentals.parquet - Rental transactions
+#   - data/processed/spills/site_group_spills_quarterly_with_dry_spills.parquet - Quarterly spills
+#   - data/processed/spills/site_group_spills_monthly_with_dry_spills.parquet - Monthly spills
+#   - data/processed/analysis_datasets/panels/sales_proximity_quarterly/ - General panel (Arrow dataset)
+#   - data/processed/analysis_datasets/panels/rentals_proximity_quarterly/ - General panel (Arrow dataset)
+#   - data/processed/analysis_datasets/panels/sales_site_group_within_radius/ - Within panel (Arrow dataset)
+#   - data/processed/analysis_datasets/panels/rentals_site_group_within_radius/ - Within panel (Arrow dataset)
 #
 # Outputs:
 #   - dat_sales: General panel sales data (in memory)
@@ -32,17 +32,9 @@
 # 1. Package Management
 # ==============================================================================
 
-required_packages <- c("arrow", "here", "rio", "dplyr")
-
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
-}
-install_if_missing(required_packages)
-
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+check_required_packages(c("arrow", "dplyr", "here", "rio"))
+library(dplyr)
 
 
 # ==============================================================================
@@ -50,8 +42,8 @@ install_if_missing(required_packages)
 # ==============================================================================
 
 ## House Prices
-path_sales <- here::here("data", "processed", "house_price.parquet")
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 
 ## Sewage Spills
 
@@ -59,28 +51,28 @@ path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
 path_spill_qtr <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_dry_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_dry_spills.parquet"
 )
 path_spill_mo <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_dry_mo.parquet"
+  "spills",
+  "site_group_spills_monthly_with_dry_spills.parquet"
 )
 
 ### Aggregated Sewage Spill Statistics
 path_spill_stats_qtr <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_qtr.parquet"
+  "spills",
+  "site_group_spills_quarterly_with_thresholds.parquet"
 )
 path_spill_stats_mo <- here::here(
   "data",
   "processed",
-  "agg_spill_stats",
-  "agg_spill_stats_mo.parquet"
+  "spills",
+  "site_group_spills_monthly_with_thresholds.parquet"
 )
 
 ## Panel Data
@@ -89,30 +81,29 @@ path_spill_stats_mo <- here::here(
 path_general_panel_rental <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "rentals"
+  "analysis_datasets",
+  "panels", "rentals_proximity_quarterly"
 )
 path_general_panel_sales <- here::here(
   "data",
   "processed",
-  "general_panel",
-  "sales"
+  "analysis_datasets",
+  "panels", "sales_proximity_quarterly"
 )
 
 ### Within Radius
 path_within_panel_rental <- here::here(
   "data",
   "processed",
-  "within_radius_panel",
-  "rentals"
+  "analysis_datasets",
+  "panels", "rentals_site_group_within_radius"
 )
 path_within_panel_sales <- here::here(
   "data",
   "processed",
-  "within_radius_panel",
-  "sales"
+  "analysis_datasets",
+  "panels", "sales_site_group_within_radius"
 )
-
 
 
 # ==============================================================================
@@ -129,10 +120,10 @@ rad <- 250L # 500, 1000
 gen_panel_sales <- arrow::open_dataset(path_general_panel_sales) |>
   filter(radius == rad) |>
   collect()
-sales <- import(path_sales, trust = TRUE)
+sales <- rio::import(path_sales, trust = TRUE)
 
 ## Load sewage spills
-spills <- import(path_spill_qtr, trust = TRUE)
+spills <- rio::import(path_spill_qtr, trust = TRUE)
 
 ## Assemble sales data
 dat_sales <- gen_panel_sales |>
@@ -140,26 +131,18 @@ dat_sales <- gen_panel_sales |>
   left_join(spills, by = join_by(site_id, qtr_id))
 
 
-
 # 3.2 General Panel - Rental -----------------------------------------------
-
-## Define radius
-rad <- 250L # 500, 1000
 
 ## Load rent data
 gen_panel_rent <- arrow::open_dataset(path_general_panel_rental) |>
   filter(radius == rad) |>
   collect()
-rent <- import(path_rent, trust = TRUE)
-
-## Load sewage spills
-spills <- import(path_spill_qtr, trust = TRUE)
+rent <- rio::import(path_rent, trust = TRUE)
 
 ## Assemble rent data
 dat_rent <- gen_panel_rent |>
   left_join(rent, by = join_by(rental_id, qtr_id)) |>
   left_join(spills, by = join_by(site_id, qtr_id))
-
 
 
 # ==============================================================================
@@ -169,19 +152,14 @@ dat_rent <- gen_panel_rent |>
 
 # 4.1 Within Panel - Sales -------------------------------------------------
 
-## Define radius and time-period
-rad <- 250L # 500, 1000
+## Define time period
 period <- "quarterly" #monthly
 
 ## Load sales data
 within_panel_sales <- arrow::open_dataset(path_within_panel_sales) |>
   filter(radius == rad, period_type == period) |>
-  select(-month_id) |> 
+  select(-month_id) |>
   collect()
-sales <- import(path_sales, trust = TRUE)
-
-## Load sewage spills
-spills <- import(path_spill_qtr, trust = TRUE)
 
 ## Assemble sales data
 dat_sales_within <- within_panel_sales |>
@@ -191,19 +169,11 @@ dat_sales_within <- within_panel_sales |>
 
 # 4.2 Within Panel - Rental ------------------------------------------------
 
-## Define radius and time-period
-rad <- 250L # 500, 1000
-period <- "quarterly" #monthly
-
 ## Load rent data
 within_panel_rent <- arrow::open_dataset(path_within_panel_rental) |>
   filter(radius == rad, period_type == period) |>
-  select(-month_id) |> 
+  select(-month_id) |>
   collect()
-rent <- import(path_rent, trust = TRUE)
-
-## Load sewage spills
-spills <- import(path_spill_qtr, trust = TRUE)
 
 ## Assemble rent data
 dat_rent_within <- within_panel_rent |>

@@ -276,8 +276,8 @@ for (name in c("membership", "resolver", "edges", "near_misses")) {
 # Real-input smoke: edge counts by justification on regenerated lookup inputs
 # ------------------------------------------------------------------------------
 
-annual_path <- here::here("data", "processed", "annual_return_edm.parquet")
-lookup_path <- here::here("data", "processed", "annual_return_lookup.parquet")
+annual_path <- here::here("data", "processed", "spills", "annual_returns.parquet")
+lookup_path <- here::here("data", "processed", "sites", "annual_return_lookup.parquet")
 
 if (file.exists(annual_path) && file.exists(lookup_path)) {
   real_register <- build_site_group_register(

@@ -21,7 +21,7 @@ initialise_environment()
 ## Load Data
 
 ```{r}
-path_rent <- here::here("data", "processed", "zoopla", "zoopla_rentals.parquet")
+path_rent <- here::here("data", "processed", "transactions", "rentals.parquet")
 rent_og <- import(path_rent)
 ```
 
@@ -136,7 +136,7 @@ repeat_summary_exact
 # after joining to this notebook's 2021-2023 study-window data.
 all_rentals_output <- import(
   here::here(
-    "data", "processed", "repeated_transactions", "repeated_rentals.parquet"
+    "data", "processed", "analysis_datasets", "repeat_transactions", "rentals_repeat_mapping.parquet"
   ),
   trust = TRUE
 ) %>%
@@ -155,7 +155,7 @@ gc(full = TRUE)
 
 ## House - site lookup
 spill_lookup <- open_dataset(
-  here("data", "processed", "zoopla", "spill_rental_lookup.parquet")
+  here("data", "processed", "proximity", "rentals_site_group_pairs_within_10km.parquet")
 ) |>
   group_by(rental_id) |>
   summarise(distance_m = min(distance_m, na.rm = TRUE)) |>
@@ -167,8 +167,8 @@ rentals_dt <- import(
   here(
     "data",
     "processed",
-    "repeated_transactions",
-    "repeated_rentals.parquet"
+    "analysis_datasets",
+    "repeat_transactions", "rentals_repeat_mapping.parquet"
   ),
   trust = TRUE
 ) |>

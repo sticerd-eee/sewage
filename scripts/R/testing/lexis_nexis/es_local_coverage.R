@@ -3,7 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Explore how the near-far price gap of repeat-observed properties
-#          (0-500m vs 1000-2000m) evolves in the years around a district's
+#          (0-1000m vs 1000-2000m) evolves in the years around a district's
 #          first local newspaper article on a sewage incident.
 #
 # Author: Jacopo Olivieri

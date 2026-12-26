@@ -65,8 +65,8 @@ process <- function(m){
   y <- z[,lapply(.SD,sum),by=id,.SDcols=ys]
   d <- merge(d,y,by="id")
   d[,previous:=fifelse(year==2022,rate_2021,fifelse(year==2023,rate_2022,NA_real_))]
-  folder <- if(m=="Sales")"prior_12m_to_sale" else "prior_12m_to_rental"
-  wk <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("cross_section",tolower(m),folder)))))[radius==250]
+  folder <- if(m=="Sales")"prior_12_months_to_sale" else "prior_12_months_to_rental"
+  wk <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("analysis_datasets","cross_section",tolower(m),folder)))))[radius==250]
   setnames(wk,if(m=="Sales")"house_id" else "rental_id","id")
   setkeyv(wk,NULL)
   stopifnot(!anyDuplicated(wk$id))

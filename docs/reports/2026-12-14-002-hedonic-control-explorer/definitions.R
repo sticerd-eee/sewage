@@ -28,8 +28,8 @@ v <- "spill_count_weekly_avg"
 # as a separate property, with IDs in a different namespace.
 property_ids <- function(d, id, market) {
   ids <- d[[id]]
-  mapping <- open_dataset(here("data", "processed", "repeated_transactions",
-                               paste0("repeated_", market, ".parquet"))) |>
+  mapping <- open_dataset(here("data", "processed", "analysis_datasets", "repeat_transactions",
+                               paste0(market, "_repeat_mapping.parquet"))) |>
     select(all_of(c(id, "repeat_id"))) |>
     filter(.data[[id]] %in% ids) |>
     collect()

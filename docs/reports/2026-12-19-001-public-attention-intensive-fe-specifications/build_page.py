@@ -24,12 +24,12 @@ TIMES = [
     "LSOA x year + calendar quarter", "LSOA x year + year-quarter",
 ]
 BENCHMARKS = {
-    # Column order in did_articles_prior_<radius>m.tex, without the spill trend.
+    # Column order in did_articles_prior_<radius>m.tex. The last is the headline.
     "cross": [
         [False, "None", "None"], [True, "None", "None"],
-        [True, "MSOA", "Year + calendar quarter"],
-        [True, "LSOA", "Year + calendar quarter"],
-        [True, "LSOA", "District x year + calendar quarter"],
+        [True, "MSOA", "Linear trend"],
+        [True, "MSOA", "Linear trend + calendar quarter"],
+        [True, "MSOA", "Year"],
     ],
     "repeat": [],
 }

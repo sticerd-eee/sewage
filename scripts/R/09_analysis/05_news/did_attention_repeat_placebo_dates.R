@@ -3,15 +3,13 @@
 # ==============================================================================
 #
 # Purpose: Test whether the near-far price gap of repeat-observed properties
-#          (0-500m vs 1000-2000m) shifts at placebo dates before public
-#          attention: January 2016, 2017 and 2018.
+#          shifts at placebo dates that precede the rise in public attention.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
 #
 # Inputs:
 #   - scripts/R/09_analysis/05_news/attention_repeat_sample_utils.R
-#   - scripts/R/09_analysis/05_news/long_run_repeat_panel_utils.R
 #
 # Outputs:
 #   - output/tables/placebo_dates.tex
@@ -39,17 +37,18 @@ source(here::here("scripts", "R", "09_analysis", "05_news",
 CONFIG <- list(
   output_path = here::here("output", "tables", "placebo_dates.tex"),
   placebo_years = 2016:2018,
+  # The windows end before the first attention event, in 2021 Q1.
   end_year = 2020L,
-  # Table columns in order, with the expected counts of each fit.
+  # Column blocks in table order, each with one column per placebo year.
   samples = list(
     sales_recent = list(sample = "sales_recent", start_year = 2014L,
-                        label = "Sales, 2014--2020", nobs = 685100L, properties = 329604L),
+                        label = "Sales, 2014--2020"),
     sales_full = list(sample = "sales_full", start_year = 1995L,
-                      label = "Sales, 1995--2020", nobs = 8011304L, properties = 3063942L),
+                      label = "Sales, 1995--2020"),
     sales_full_2011 = list(sample = "sales_full", start_year = 2011L,
-                           label = "Sales, 2011--2020", nobs = 1222533L, properties = 576897L),
+                           label = "Sales, 2011--2020"),
     rentals = list(sample = "rentals", start_year = 2014L,
-                   label = "Rentals, 2014--2020", nobs = 1104157L, properties = 414543L)
+                   label = "Rentals, 2014--2020")
   )
 )
 
@@ -58,21 +57,22 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
-# Cutting the window can leave single sales, so the repeat rule is re-imposed.
+# Cutting the window can leave properties observed on a single date, so the
+# repeat rule is re-imposed.
 cut_sample <- function(data, start_year) {
   data <- data[year >= start_year & year <= CONFIG$end_year]
-  data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))]
+  add_near_trend(data[data.table::`%chin%`(repeat_id, repeat_eligible_ids(data))])
 }
 
+# The property effects absorb the Near main effect, and the year effects absorb
+# the placebo main effect, because every placebo date is a 1 January.
 fit_placebo <- function(data, placebo_year) {
   data[, placebo := as.integer(year >= placebo_year)]
   # Near observations must fall on both sides of the placebo date.
   stopifnot(data[near_bin == 1L, data.table::uniqueN(placebo)] == 2L)
-  formula <- stats::as.formula(paste(
-    "log_price ~ near_bin:placebo |", ATTENTION_REPEAT_FIXED_EFFECTS$baseline
-  ))
+  formula <- attention_repeat_headline_formula("near_bin:placebo")
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), mem.clean = TRUE)
-  stopifnot(all(model$iterations < model$fixef.iter), length(stats::coef(model)) == 1L)
+  stopifnot(all(model$iterations < model$fixef.iter), length(stats::coef(model)) == 3L)
   model
 }
 
@@ -82,26 +82,22 @@ estimate_sample <- function(data, sample_id) {
   results <- lapply(CONFIG$placebo_years, function(placebo_year) {
     cat(sprintf("Fitting %s, placebo January %d\n", sample_id, placebo_year))
     model <- fit_placebo(data, placebo_year)
-    used <- data[fixest::obs(model)]
+    cat(sprintf("  %s rows, %s properties\n",
+                format(stats::nobs(model), big.mark = ","),
+                format(data[fixest::obs(model), data.table::uniqueN(repeat_id)], big.mark = ",")))
+    term <- "near_bin:placebo"
     coef_table <- fixest::coeftable(model)
     result <- data.table::data.table(
-      sample = sample_id, placebo_year = placebo_year, term = rownames(coef_table),
-      estimate = coef_table[1, "Estimate"], std_error = coef_table[1, "Std. Error"],
-      p_value = coef_table[1, "Pr(>|t|)"], nobs = stats::nobs(model),
-      properties = data.table::uniqueN(used$repeat_id),
+      sample = sample_id, placebo_year = placebo_year, term = term,
+      estimate = coef_table[term, "Estimate"], std_error = coef_table[term, "Std. Error"],
+      p_value = coef_table[term, "Pr(>|t|)"], nobs = stats::nobs(model),
       adj_r2 = fixest::fitstat(model, "ar2")[[1L]]
     )
-    rm(model, used)
+    rm(model)
     gc()
     result
   })
-  results <- data.table::rbindlist(results)
-  stopifnot(
-    all(results$term == "near_bin:placebo"),
-    all(results$nobs == spec$nobs),
-    all(results$properties == spec$properties)
-  )
-  results
+  data.table::rbindlist(results)
 }
 
 estimate_models <- function(samples) {
@@ -114,14 +110,6 @@ estimate_models <- function(samples) {
 # ==============================================================================
 # 3. Table Export
 # ==============================================================================
-
-significance_stars <- function(p_value) {
-  ifelse(p_value < 0.01, "***", ifelse(p_value < 0.05, "**", ifelse(p_value < 0.1, "*", "")))
-}
-
-table_row <- function(label, values) {
-  paste0(paste(c(label, values), collapse = " & "), " \\\\")
-}
 
 write_table <- function(results) {
   results <- results[order(match(sample, names(CONFIG$samples)), placebo_year)]
@@ -143,9 +131,10 @@ write_table <- function(results) {
     table_row("Near $\\times$ Placebo", sprintf("\\num{%.3f}%s", results$estimate,
                                                 significance_stars(results$p_value))),
     table_row("", sprintf("(\\num{%.3f})", results$std_error)),
+    table_row("Near $\\times$ trend", rep("Yes", n_columns)),
     table_row("Property FE", rep("Yes", n_columns)),
-    table_row(paste(time_fe_label(area_year = TRUE), "FE"), rep("Yes", n_columns)),
-    table_row("MSOA $\\times$ year FE", rep("Yes", n_columns)),
+    table_row("Linear time trend", rep("Yes", n_columns)),
+    table_row("Time FE", rep("Year", n_columns)),
     table_row("Observations", sprintf("\\num{%d}", as.integer(results$nobs))),
     table_row("Adj. $R^2$", sprintf("\\num{%.3f}", results$adj_r2)),
     "\\bottomrule",

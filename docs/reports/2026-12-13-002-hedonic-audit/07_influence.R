@@ -2,7 +2,7 @@ source(here::here("docs","reports","2026-12-13-002-hedonic-audit","common.R"))
 # Exact deletion for top first-order scores and partial leverages.
 # Overlapping memberships are repeated exclusions, never an additive partition.
 cl <- inf <- inference <- groups <- list()
-cross <- as.data.table(read_parquet(input("matched_events_annual_data","site_group_crosswalk.parquet")))
+cross <- as.data.table(read_parquet(input("spills","matched_events","site_group_crosswalk.parquet")))
 lookup <- unique(cross[,.(site_id,water_company)])
 for(m in markets){
  d <- read_market(m)

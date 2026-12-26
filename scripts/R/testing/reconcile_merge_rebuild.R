@@ -9,11 +9,11 @@
 # Date: 2026-07-05
 #
 # Inputs:
-#   - data/processed/combined_edm_data.parquet
-#   - data/processed/annual_return_edm.parquet
-#   - data/processed/annual_return_lookup.parquet
-#   - data/processed/matched_events_annual_data_baseline_2026-07-05_ch2_current_inputs/
-#   - data/processed/matched_events_annual_data/
+#   - data/processed/spills/spill_events.parquet
+#   - data/processed/spills/annual_returns.parquet
+#   - data/processed/sites/annual_return_lookup.parquet
+#   - data/processed/spills/archive/2026_07_05_matched_events_baseline/
+#   - data/processed/spills/matched_events/
 #
 # Outputs:
 #   - output/merge_rebuild_reconciliation_2026-07-05/
@@ -45,17 +45,17 @@ source(here::here("scripts", "R", "utils", "ngr_utils.R"), local = TRUE)
 CONFIG <- list(
   baseline_dir = here::here(
     "data", "processed",
-    "matched_events_annual_data_baseline_2026-07-05_ch2_current_inputs"
+    "spills", "archive", "2026_07_05_matched_events_baseline"
   ),
-  new_dir = here::here("data", "processed", "matched_events_annual_data"),
+  new_dir = here::here("data", "processed", "spills", "matched_events"),
   output_dir = {
     override <- Sys.getenv("MERGE_REBUILD_EVIDENCE_DIR", unset = "")
     if (nzchar(override)) override else
       here::here("output", "merge_rebuild_reconciliation_2026-07-05")
   },
-  event_path = here::here("data", "processed", "combined_edm_data.parquet"),
-  annual_path = here::here("data", "processed", "annual_return_edm.parquet"),
-  lookup_path = here::here("data", "processed", "annual_return_lookup.parquet"),
+  event_path = here::here("data", "processed", "spills", "spill_events.parquet"),
+  annual_path = here::here("data", "processed", "spills", "annual_returns.parquet"),
+  lookup_path = here::here("data", "processed", "sites", "annual_return_lookup.parquet"),
   match_rate_soft_floor = 0.95
 )
 
@@ -138,7 +138,13 @@ md_table <- function(data, digits = 3) {
 
 current_fingerprints <- function(recorded) {
   purrr::map_dfr(seq_len(nrow(recorded)), function(i) {
-    path <- here::here(recorded$path[i])
+    path <- switch(
+      recorded$path[i],
+      "data/processed/combined_edm_data.parquet" = CONFIG$event_path,
+      "data/processed/annual_return_edm.parquet" = CONFIG$annual_path,
+      "data/processed/annual_return_lookup.parquet" = CONFIG$lookup_path,
+      stop("Unknown CH2 input path: ", recorded$path[i], call. = FALSE)
+    )
     info <- file.info(path)
     tibble::tibble(
       artifact = recorded$artifact[i],
@@ -319,8 +325,8 @@ old_matched <- arrow::read_parquet(file.path(CONFIG$baseline_dir, "matched_event
 old_unmatched <- arrow::read_parquet(file.path(CONFIG$baseline_dir, "events_unmatched.parquet"))
 old_site_metadata <- arrow::read_parquet(file.path(CONFIG$baseline_dir, "site_metadata.parquet"))
 
-new_matched <- arrow::read_parquet(file.path(CONFIG$new_dir, "matched_events_annual_data.parquet"))
-new_unmatched <- arrow::read_parquet(file.path(CONFIG$new_dir, "events_unmatched.parquet"))
+new_matched <- arrow::read_parquet(file.path(CONFIG$new_dir, "spill_events_matched.parquet"))
+new_unmatched <- arrow::read_parquet(file.path(CONFIG$new_dir, "spill_events_unmatched.parquet"))
 new_crosswalk <- arrow::read_parquet(file.path(CONFIG$new_dir, "site_group_crosswalk.parquet"))
 assert_site_group_crosswalk_schema(new_crosswalk)
 new_near_miss <- arrow::read_parquet(file.path(CONFIG$new_dir, "near_miss_report.parquet"))
@@ -893,8 +899,8 @@ report_lines <- c(
   "",
   "## Inputs",
   "",
-  "- Baseline: `data/processed/matched_events_annual_data_baseline_2026-07-05_ch2_current_inputs/`",
-  "- New outputs: `data/processed/matched_events_annual_data/`",
+  "- Baseline: `data/processed/spills/archive/2026_07_05_matched_events_baseline/`",
+  "- New outputs: `data/processed/spills/matched_events/`",
   "- Evidence directory: `output/merge_rebuild_reconciliation_2026-07-05/`",
   "",
   "## Fingerprint Gate",

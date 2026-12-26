@@ -13,10 +13,10 @@
 # Date: 2026-12-11
 #
 # Inputs:
-#   - data/processed/cross_section/sales/prior_to_sale
-#   - data/processed/cross_section/sales/prior_to_sale_house_site
-#   - data/processed/cross_section/rentals/prior_to_rental
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs
 #
 # Outputs:
 #   - output/tables/property_spill_site_pair_count.tex
@@ -51,16 +51,16 @@ suppressPackageStartupMessages({
 # ==============================================================================
 
 PATH_SALES_RADIUS <- here::here(
-  "data", "processed", "cross_section", "sales", "prior_to_sale"
+  "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
 )
 PATH_SALES_PAIRS <- here::here(
-  "data", "processed", "cross_section", "sales", "prior_to_sale_house_site"
+  "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale_site_group_pairs"
 )
 PATH_RENTALS_RADIUS <- here::here(
-  "data", "processed", "cross_section", "rentals", "prior_to_rental"
+  "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
 )
 PATH_RENTALS_PAIRS <- here::here(
-  "data", "processed", "cross_section", "rentals", "prior_to_rental_rental_site"
+  "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental_site_group_pairs"
 )
 
 OUTPUT_DIR <- here::here("output", "tables")

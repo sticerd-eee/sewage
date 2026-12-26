@@ -57,6 +57,7 @@ td { text-align:center; position:relative; font-size:13px; min-width:90px; paddi
 td.na { color:#9299a1; }
 td.head { box-shadow:inset 0 0 0 1.5px var(--accent); border-radius:3px; }
 tr:has(.head) td { padding-top:16px; }
+td.headline { background:#e6eff8; }
 td.hl { background:#f1f5f9; }
 td.k:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .adjusted { position:absolute; left:4px; top:0; color:var(--accent); font-size:11px; }
@@ -151,7 +152,6 @@ tr:has(.adjusted) td { padding-top:16px; }
  </div></div><span class="key"></span></div>
 <div class="grids"></div>
 <p class="notes">The sample requires at least one overflow within <span class="distance">1000 m</span> both in a straight line and along the river. All overflows within the straight-line radius must have spill records.</p>
-<p class="notes">The weighted slide reports heteroskedasticity-robust (HC1) standard errors.</p>
 </section>
 <section id="bins">
 <h2>3. Exposure by river distance bin</h2>
@@ -208,7 +208,7 @@ function render(section) {
   const selected = section.querySelector(`[data-key="${kind}"] [aria-pressed=true]`).textContent;
   section.querySelectorAll(".distance").forEach(el => { el.textContent = selected; });
   section.querySelector(".key").textContent = band || limit === "1000"
-    ? "Slide specification" : "Corresponding 1000 m slide specification";
+    ? "Slide specification (headline shaded)" : "Corresponding 1000 m slide specification (headline shaded)";
   section.querySelectorAll("[data-window]").forEach(el => { el.hidden = el.dataset.window !== state.win; });
   const grids = section.querySelector(".grids");
   grids.replaceChildren();
@@ -228,7 +228,7 @@ function render(section) {
         const index = SLIDES.findIndex(([c,l,t]) => c===ctl && l===loc && t===time);
         const marker = index < 0 ? "" : `<span class="n">(${index+1+(panel==="Sales"?0:SLIDES.length)})</span>`;
         const adjusted = estimates[0].conley_adjusted && state.se==="conley";
-        html += `<td class="k${marker ? " head":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
+        html += `<td class="k${marker ? " head":""}${index === SLIDES.length-1 ? " headline":""}" tabindex="0" data-k="${ctl}|${loc}|${time}">
           ${marker}${adjusted ? '<span class="adjusted">†</span>':""}
           ${estimates.map((r,j) => measure(r,bases[j])).join("")}</td>`;
       }

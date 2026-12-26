@@ -4,15 +4,15 @@ dir.create(file.path(root,"results"),showWarnings=FALSE)
 prepare <- function(m) {
  sale <- m=="Sales"
  family <- if(sale)"prior_to_sale" else "prior_to_rental"
- site <- paste0(family,if(sale)"_house_site" else "_rental_site")
+ site <- paste0(family,"_site_group_pairs")
  k <- if(sale)"house_id" else "rental_id"
  price_col <- if(sale)"price" else "listing_price"
  when <- if(sale)"date_of_transfer" else "rented_est"
- property <- if(sale)"house_price.parquet" else "zoopla/zoopla_rentals.parquet"
+ property <- if(sale)"transactions/sales.parquet" else "transactions/rentals.parquet"
  specifics <- if(sale)c("old_new","duration","ppd_category","record_status") else
    c("bedrooms","bathrooms","listing_created","rented","latest_to_rent","receptions","epc_energy_efficiency")
  read_radius <- function(f) {
-   a <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("cross_section",tolower(m),f,"radius=250")))))
+   a <- as.data.table(as.data.frame(dplyr::collect(open_dataset(input("analysis_datasets","cross_section",tolower(m),f,"radius=250")))))
    setkeyv(a,NULL)
    setnames(a,k,"id"); setkey(a,id); a
  }

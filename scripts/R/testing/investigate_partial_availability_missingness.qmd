@@ -43,9 +43,9 @@ USE_SAMPLE <- FALSE
 SAMPLE_N <- 500L
 YEARS <- 2021:2023
 
-path_unique_sites <- here::here("data", "processed", "unique_spill_sites.parquet")
-path_annual_return <- here::here("data", "processed", "annual_return_edm.parquet")
-path_lookup <- here::here("data", "processed", "annual_return_lookup.parquet")
+path_unique_sites <- here::here("data", "processed", "sites", "unique_spill_sites.parquet")
+path_annual_return <- here::here("data", "processed", "spills", "annual_returns.parquet")
+path_lookup <- here::here("data", "processed", "sites", "annual_return_lookup.parquet")
 ```
 
 ## Load Data & Define Partial-Availability Population

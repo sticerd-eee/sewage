@@ -9,10 +9,10 @@
 # Date: 2026-11-19
 #
 # Inputs:
-#   - data/processed/cross_section/sales/prior_12m_to_sale/
-#   - data/processed/cross_section/rentals/prior_12m_to_rental/
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
 #
 # Outputs:
 #   - output/log/verify_fixed_window_exposure.log
@@ -56,10 +56,10 @@ CONFIG <- list(
         "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_sale.R"
       ),
       fixed = here::here(
-        "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
+        "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_12_months_to_sale"
       ),
       prior = here::here(
-        "data", "processed", "cross_section", "sales", "prior_to_sale"
+        "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_to_sale"
       )
     ),
     rental = list(
@@ -68,10 +68,10 @@ CONFIG <- list(
         "scripts", "R", "06_analysis_datasets", "cross_section_prior_12m_to_rental.R"
       ),
       fixed = here::here(
-        "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
+        "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_12_months_to_rental"
       ),
       prior = here::here(
-        "data", "processed", "cross_section", "rentals", "prior_to_rental"
+        "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_to_rental"
       )
     )
   )
@@ -117,6 +117,7 @@ uncapped_build <- function(spec) {
   config <- builder_env$CONFIG
   config$window_days <- Inf
   config$output_path <- file.path(tempfile("uncapped-"), basename(spec$fixed))
+  config$site_output_path <- paste0(config$output_path, "_site")
   dir.create(dirname(config$output_path), recursive = TRUE)
   logger::log_threshold(logger::WARN)
   suppressMessages(builder_env$build_fixed_window_exposure(config))

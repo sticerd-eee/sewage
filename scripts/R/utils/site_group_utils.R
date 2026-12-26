@@ -3,6 +3,9 @@
 # Project: Sewage
 ############################################################
 
+# Tags such as (R14) refer to
+# docs/plans/2026-08-17-002-refactor-layered-exposure-builders-plan.md.
+
 #' Assert that a table has one row per Site Group.
 #'
 #' @param table A data frame containing `site_id`.
@@ -48,10 +51,9 @@ assert_left_row_count <- function(before, after, context = "metadata join") {
 #' `absent`, so the gap is filled as `absent` with no matched events before any
 #' classification happens.
 #'
-#' The universe belongs to the caller because the two families need different
-#' ones: the prefix reducer expands over the crosswalk's full horizon, the
-#' window reducer over the years of one fixed window. Keeping the universe out
-#' here leaves the truth table a pure classifier of the rows it is handed.
+#' The universe belongs to the caller because each exposure family covers
+#' different years. Keeping it out here leaves the truth table a pure
+#' classifier of the rows it is handed.
 #'
 #' Carries no validation, per R14.
 #'
@@ -88,7 +90,7 @@ expand_site_year_universe <- function(site_years, site_ids, years) {
 
 #' Classify Site Group-year evidence into the three atomic condition flags.
 #'
-#' The single evidence truth table behind both exposure families. It answers
+#' The single evidence truth table behind every exposure family. It answers
 #' only what one site-year's record says, and leaves every question of which
 #' site-years to ask about, and how to combine their answers, to the reducers
 #' above it.
@@ -104,9 +106,8 @@ expand_site_year_universe <- function(site_years, site_ids, years) {
 #'   that have filled universe gaps through `expand_site_year_universe()` and
 #'   callers that have not classify a missing record the same way.
 #'   `matched_event_count` is optional: without it,
-#'   `reported_positive_without_matched_events` comes back missing rather than
-#'   falsely `FALSE`, so a verdict that ORs the flag is loud instead of
-#'   silently wrong for a caller that does not yet read the column.
+#'   `reported_positive_without_matched_events` is missing rather than falsely
+#'   `FALSE` for a `reported_positive` year.
 #' @return A tibble with one row per input site-year, in input order, carrying
 #'   `site_id`, `year`, and the three logical flags `annual_returns_absent`,
 #'   `annual_returns_na`, and `reported_positive_without_matched_events`.
@@ -173,6 +174,9 @@ reduce_evidence_flags_over_window <- function(evidence) {
     ) |>
     dplyr::arrange(.data$site_id)
 }
+
+# Missingness by analysis window and transaction cutoff
+############################################################
 
 #' Derive analysis-window missingness at Site Group grain.
 #'
@@ -271,10 +275,10 @@ read_site_group_missing_flags <- function(file_path, years) {
 #'
 #' @inheritParams derive_site_group_missing_flags
 #' @param base_year First year in the exposure window.
-#' @param cutoff_years Exclusive transaction cutoff years to return. Values may
-#'   include `base_year - 1L` for the explicit empty prefix.
-#' @param include_event_evidence Whether to include cumulative unknown-event
-#'   evidence alongside the historical prefix-missingness contract.
+#' @param cutoff_years Last year of each prefix to return. Values may include
+#'   `base_year - 1L` for the explicit empty prefix.
+#' @param include_event_evidence Whether to include
+#'   `has_unknown_event_evidence`, the OR of the three atomic prefix flags.
 #' @param include_annual_return_sequence Whether to include the site-level
 #'   `annual_returns_na_then_absent` sequence flag. The full available
 #'   crosswalk horizon is used for the later `absent` test.
@@ -435,9 +439,7 @@ derive_site_group_prefix_missing_flags <- function(crosswalk, base_year,
     )
   } else {
     # Each prefix flag is the shared truth table's atomic condition accumulated
-    # to the cutoff. Accumulating the three conditions separately and ORing them
-    # afterwards is the same result as ORing first and accumulating once, so the
-    # historical `has_unknown_event_evidence` is unchanged.
+    # to the cutoff.
     universe <- expand_site_year_universe(
       dplyr::select(
         observed, "site_id", "year", "annual_status", "matched_event_count"
@@ -537,6 +539,29 @@ derive_site_group_prefix_missing_flags <- function(crosswalk, base_year,
   prefixes <- dplyr::select(prefixes, dplyr::all_of(output_columns))
   prefixes
 }
+
+#' Read the Site Groups with a reporting gap.
+#'
+#' A reporting gap is a `reported_na` year followed later by an `absent` year,
+#' with no `absent` year before the `reported_na` one.
+#'
+#' @param path Path to `site_group_crosswalk.parquet`.
+#' @return Integer Site Group IDs.
+load_reporting_gap_site_groups <- function(path) {
+  crosswalk <- rio::import(path, trust = TRUE)
+  derive_site_group_prefix_missing_flags(
+    crosswalk,
+    base_year = min(crosswalk$year),
+    cutoff_years = sort(unique(crosswalk$year)),
+    include_annual_return_sequence = TRUE
+  ) |>
+    dplyr::filter(.data$annual_returns_na_then_absent) |>
+    dplyr::distinct(.data$site_id) |>
+    dplyr::pull("site_id")
+}
+
+# Site Group metadata
+############################################################
 
 #' Derive one explicit metadata row per Site Group.
 #'

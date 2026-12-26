@@ -24,19 +24,19 @@ execute:
 required_packages <- c(
   "DiagrammeR"
 )
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 ```
 
 ## Pipeline Organisation {#sec-01-01-organisation}
 
-The current data cleaning pipeline consists of 20 R scripts that process sewage discharge data, house price data, and spatial relationships to create datasets for analysis. 
+The R pipeline prepares sewage discharge records, property transactions, and spatial data for analysis.
 
 The pipeline is structured across 6 layers:
 
@@ -44,16 +44,16 @@ The pipeline is structured across 6 layers:
 2. **Data Cleaning Layer (`02_data_cleaning/`)**: This layer includes scripts that clean, reformat, and validate raw data files. These scripts ensure consistency across files by fixing column names, data types, missing values, and file formats. They produce uniform, structured outputs usable downstream.
 3. **Data Enrichment Layer (`03_data_enrichment/`)**: This layer holds scripts that enhance cleaned data with additional structure—by generating lookup tables, calculating summaries, or tagging records with geographic or temporal metadata. These scripts prepare the data for matching and analysis by adding context.
 4. **Feature Engineering Layer (`04_feature_engineering/`)**: This layer includes scripts that generate analysis-ready variables. This involves creating spatial matches, calculating distances, defining treatment indicators, and building other derived features required for regressions or causal analysis.
-5. **Integration Layer (`05_data_integration/`)**: This layer contains scripts that merge datasets from different sources or time periods. These scripts align records across formats, join data on shared identifiers, and harmonise inconsistencies to produce a single dataset structure.
+5. **Integration Layer (`05_data_integration/`)**: The study links the 2021–2024 company event files to annual returns and Site Groups. API snapshots are processed separately.
 6. **Analysis Datasets Layer (`06_analysis_datasets/`)**: This layer includes scripts that build the final analysis datasets. These scripts define the unit of observation (e.g. house-level, site-level), assign exposure variables, and output clean panels or cross-sections used directly in empirical estimation.
 
 
 
 ## Flowchart {#sec-01-02-flowchart}
 
-The flowchart below illustrates the data cleaning pipeline, showing how data flows through each layer and the dependencies between scripts. 
+The flowchart shows the main scripts and datasets in each layer.
 
-![](../book_figs/pipeline_flowchart.svg){.lightbox}
+The Site Group merge uses company events for 2021–2024. The API feed remains separate.
 
 ```{r}
 require(DiagrammeR)
@@ -113,7 +113,6 @@ digraph DataPipeline {
     label = '05 Integration Layer';
     style='filled,rounded'; fillcolor='#fffbeb'; color='#f97316'; fontcolor='#7c2d12'; penwidth=2;
     node [style='filled,rounded', rx=6, ry=6, fillcolor='#e0e7ff', color='#6366f1', penwidth=2, fontcolor='#312e81'];
-    S07 [label='combine_2021-2023_and_api_edm_data.R\\nHarmonises and combines 2021-2023 EDM data with API 2024+ data'];
     S10 [label='merge_individ_annual_location.R\\nLinks event records to Site Groups and publishes the group register'];
   }
   
@@ -152,51 +151,49 @@ digraph DataPipeline {
   node [shape=cylinder, style='filled,rounded', rx=8, ry=8];
 
   node [fillcolor='#d1fae5', color='#10b981', penwidth=2.5, fontcolor='#064e3b'];
-  EXT1 [label=< <B>data/raw/edm_data/EDM*.zip</B><BR/>Raw EDM data archives from UK water companies >];
+  EXT1 [label=< <B>data/raw/edm/events_and_annual_returns/EDM*.zip</B><BR/>Raw EDM data archives from UK water companies >];
   EXT2 [label=< <B>scripts/config/api_config.R</B><BR/>API configuration for data fetching >];
-  EXT3 [label=< <B>data/raw/edm_data/<BR/>YYYY_annual_return_edm.xlsx</B><BR/>Annual return data from water companies >];
+  EXT3 [label=< <B>data/raw/edm/events_and_annual_returns/<BR/>YYYY_annual_return_edm.xlsx</B><BR/>Annual return data from water companies >];
   EXT4 [label=< <B>data/raw/ea_consents/consents_all.xlsx</B><BR/>Environment Agency consented discharges database >];
-  EXT5 [label=< <B>data/raw/lr_house_price/pp-YYYY.csv</B><BR/>HM Land Registry property sales data >];
+  EXT5 [label=< <B>data/raw/land_registry/pp-YYYY.csv</B><BR/>HM Land Registry property sales data >];
 
   node [fillcolor='#fef3c7', color='#f59e0b', penwidth=1.5, fontcolor='#78350f'];
-  D01 [label='data/raw/edm_data/\\nYYYY_company_name_edm.*\\nStandardised EDM files from zip extraction'];
-  D02 [label='data/processed/edm_spill_level/*.parquet\\nIndividual company EDM data in Parquet format'];
-  D03 [label='data/processed/combined_edm_data.parquet\\nCombined EDM data for 2021-2024'];
-  D04 [label='data/raw/edm_data/raw_api_responses/*.json.gz\\nRaw API JSON responses from ArcGIS endpoints'];
-  D05 [label='data/processed/edm_api_data/*.parquet\\nProcessed API data in Parquet format'];
-  D06 [label='data/processed/edm_api_data/combined_api_data.parquet\\nCombined API data for 2024+'];
-  D07 [label='data/processed/combined_edm_data.parquet\\nAll EDM data combined (2021-2024+)'];
-  D08 [label='data/processed/annual_return_edm.parquet\\nProcessed annual return data'];
-  D09 [label='data/processed/annual_return_lookup.parquet\\nAnnual return lookup table'];
-  D10 [label='data/processed/matched_events_annual_data/\\nmatched_events_annual_data.parquet\\nEvent records keyed by Site Group'];
-  D10G [label='data/processed/matched_events_annual_data/\\nsite_group_crosswalk.parquet\\nSite Group membership and group-year evidence'];
-  D11 [label='data/processed/consent_discharges_db.csv\\nCleaned EA consented discharges database'];
-  D12 [label='data/processed/agg_spill_stats/agg_spill_*.parquet\\nSite Group spill statistics (monthly/quarterly/yearly)'];
-  D13 [label='data/processed/unique_spill_sites.parquet\\nCanonical Spill Sites keyed by site_id_canonical'];
-  D14 [label='data/processed/house_price.parquet\\nCleaned house price data with postcode coordinates'];
-  D15 [label='data/processed/spill_house_lookup.parquet\\nSpatial lookup between spills and houses within 10km'];
+  D01 [label='data/raw/edm/events_and_annual_returns/\\nYYYY_company_name_edm.*\\nStandardised EDM files from zip extraction'];
+  D02 [label='data/processed/spills/spill_events_by_company_year/*.parquet\\nIndividual company EDM data in Parquet format'];
+  D03 [label='data/processed/spills/spill_events.parquet\\nCompany events for the 2021-2024 study'];
+  D04 [label='data/raw/edm/events_and_annual_returns/raw_api_responses/*.json.gz\\nRaw API JSON responses from ArcGIS endpoints'];
+  D05 [label='data/processed/spills/spill_events_api_by_company/*.parquet\\nProcessed API data in Parquet format'];
+  D06 [label='data/processed/spills/spill_events_api.parquet\\nSeparate API feed for 2024+'];
+  D08 [label='data/processed/spills/annual_returns.parquet\\nProcessed annual return data'];
+  D09 [label='data/processed/sites/annual_return_lookup.parquet\\nAnnual return lookup table'];
+  D10 [label='data/processed/spills/matched_events/\\nspill_events_matched.parquet\\nEvent records keyed by Site Group'];
+  D10G [label='data/processed/spills/matched_events/\\nsite_group_crosswalk.parquet\\nSite Group membership and group-year evidence'];
+  D11 [label='data/processed/sites/consented_discharges.csv\\nCleaned EA consented discharges database'];
+  D12 [label='data/processed/spills/site_group_spills_*.parquet\\nSite Group spill statistics (monthly/quarterly/yearly)'];
+  D13 [label='data/processed/sites/unique_spill_sites.parquet\\nCanonical Spill Sites keyed by site_id_canonical'];
+  D14 [label='data/processed/transactions/sales.parquet\\nCleaned house price data with postcode coordinates'];
+  D15 [label='data/processed/proximity/sales_site_group_pairs_within_10km.parquet\\nSpatial lookup between spills and houses within 10km'];
   D16 [label='output/log/edm_api_download_log.csv\\nDownload log for API data fetching'];
-  D17 [label='data/processed/agg_spill_stats/\\nComputed spill statistics with treatment indicators'];
-  D18 [label='data/processed/zoopla/zoopla_rentals.parquet\\nCleaned Zoopla rental listings'];
-  D19 [label='data/processed/zoopla/spill_rental_lookup.parquet\\nSpatial lookup between spills and rentals within 10km'];
+  D17 [label='data/processed/spills/\\nComputed spill statistics with treatment indicators'];
+  D18 [label='data/processed/transactions/rentals.parquet\\nCleaned Zoopla rental listings'];
+  D19 [label='data/processed/proximity/rentals_site_group_pairs_within_10km.parquet\\nSpatial lookup between spills and rentals within 10km'];
 
   node [fillcolor='#fce7f3', color='#ec4899', penwidth=3, fontcolor='#831843'];
-  F01 [label=< <B>data/processed/agg_*_cross_section/</B><BR/>Cross-sectional databases >];
-  F02 [label=< <B>data/processed/dat_panel_site/sales/</B><BR/>Site-level panel data (sales) >];
-  F03 [label=< <B>data/processed/within_radius_panel/sales/</B><BR/>House panel data within radius >];
-  F04 [label=< <B>data/processed/general_panel/sales/</B><BR/>General sale panel data >];
-  F05 [label=< <B>data/processed/general_panel/rentals/</B><BR/>General rental panel data >];
-  F06 [label=< <B>data/processed/dat_panel_site/rentals/</B><BR/>Site-level panel data (rentals) >];
-  F07 [label=< <B>data/processed/within_radius_panel/rentals/</B><BR/>Rental panel data within radius >];
+  F01 [label=< <B>data/processed/analysis_datasets/cross_section/</B><BR/>Cross-sectional databases >];
+  F02 [label=< <B>data/processed/analysis_datasets/panels/site_group_sales_prices/</B><BR/>Site-level panel data (sales) >];
+  F03 [label=< <B>data/processed/analysis_datasets/panels/sales_site_group_within_radius/</B><BR/>House panel data within radius >];
+  F04 [label=< <B>data/processed/analysis_datasets/panels/sales_proximity_quarterly/</B><BR/>General sale panel data >];
+  F05 [label=< <B>data/processed/analysis_datasets/panels/rentals_proximity_quarterly/</B><BR/>General rental panel data >];
+  F06 [label=< <B>data/processed/analysis_datasets/panels/site_group_rentals_prices/</B><BR/>Site-level panel data (rentals) >];
+  F07 [label=< <B>data/processed/analysis_datasets/panels/rentals_site_group_within_radius/</B><BR/>Rental panel data within radius >];
 
   // --- Edge Definitions (Connections) ---
   EXT1 -> S01; EXT2 -> S04; EXT3 -> S08; EXT4 -> S11; EXT5 -> S14;
   S01 -> D01 -> S02 -> D02 -> S03 -> D03;
   S04 -> D04 -> S05 -> D05 -> S06 -> D06;
-  {D03, D06} -> S07 -> D07;
   S08 -> D08 -> {S09, S10};
   S09 -> D09;
-  {D07, D08, D09} -> S10 -> {D10, D10G};
+  {D03, D08, D09} -> S10 -> {D10, D10G};
   S11 -> D11;
   {D10, D10G} -> S12;
   {D08, D09, D10G} -> S13;
@@ -230,8 +227,8 @@ digraph DataPipeline {
 
 - **script_name**: `edm_individ_data_standardisation.R`
 - **purpose**: Standardises raw Event Duration Monitoring (EDM) data files from UK water companies for 2021-2024 by extracting, renaming, and organising files from zip archives.
-- **inputs**: `["data/raw/edm_data/EDM*.zip"]`
-- **outputs**: `["data/raw/edm_data/YYYY_company_name_edm.*"]`
+- **inputs**: `["data/raw/edm/events_and_annual_returns/EDM*.zip"]`
+- **outputs**: `["data/raw/edm/events_and_annual_returns/YYYY_company_name_edm.*"]`
 
 **API Data Fetching (2024+)**
 
@@ -239,7 +236,7 @@ digraph DataPipeline {
 - **purpose**: Downloads and processes EDM data from ArcGIS API endpoints for 2024 onwards using pagination and saves as compressed JSON files.
 - **inputs**: `["scripts/config/api_config.R"]`
 - **outputs**: 
-  - `"data/raw/edm_data/raw_api_responses/company_name/*.json.gz"`
+  - `"data/raw/edm/events_and_annual_returns/raw_api_responses/company_name/*.json.gz"`
   - `"output/log/edm_api_download_log.csv"`
 
 ### Data Cleaning & Standardisation Layer {#sec-01-03-02-data-cleaning-standardisation}
@@ -248,38 +245,37 @@ digraph DataPipeline {
 
 - **script_name**: `convert_individ_raw_data_to_rdata.R`
 - **purpose**: Converts and cleans individual raw EDM data files from CSV/Excel formats to standardised Parquet format for years 2021-2024.
-- **inputs**: `["data/raw/edm_data/YYYY_company_name_edm.*"]`
+- **inputs**: `["data/raw/edm/events_and_annual_returns/YYYY_company_name_edm.*"]`
 - **outputs**: 
-  - `"data/processed/edm_spill_level/*.parquet"`
-  - `"data/processed/edm_spill_level/combined_edm_data_*.parquet"`
+  - `"data/processed/spills/spill_events_by_company_year/*.parquet"`
 
 **Individual EDM Data Combination**
 
 - **script_name**: `combine_individ_edm_data.R`
 - **purpose**: Combines and cleans individual water company Parquet files from 2021-2024 into a single consolidated dataset with standardised datetime parsing.
-- **inputs**: `["data/processed/edm_spill_level/*.parquet"]`
-- **outputs**: `["data/processed/combined_edm_data.parquet"]`
+- **inputs**: `["data/processed/spills/spill_events_by_company_year/*.parquet"]`
+- **outputs**: `["data/processed/spills/spill_events.parquet"]`
 
 **API Data Processing**
 
 - **script_name**: `process_edm_api_json_to_parquet_2024_onwards.R`
 - **purpose**: Processes raw API JSON data into standardised Parquet files, extracts features data, and handles incremental updates for 2024 onwards.
-- **inputs**: `["data/raw/edm_data/raw_api_responses/company_name/*.json.gz"]`
-- **outputs**: `["data/processed/edm_api_data/*.parquet"]`
+- **inputs**: `["data/raw/edm/events_and_annual_returns/raw_api_responses/company_name/*.json.gz"]`
+- **outputs**: `["data/processed/spills/spill_events_api_by_company/*.parquet"]`
 
 **API Data Combination**
 
 - **script_name**: `combine_api_edm_data_2024_onwards.R`
-- **purpose**: Combines and cleans individual water company API Parquet files from 2024 onwards into a single consolidated dataset.
-- **inputs**: `["data/processed/edm_api_data/*.parquet"]`
-- **outputs**: `["data/processed/edm_api_data/combined_api_data.parquet"]`
+- **purpose**: Combines the API snapshots from 2024 onwards. The study uses company archives for 2024, so the API series stays separate.
+- **inputs**: `["data/processed/spills/spill_events_api_by_company/*.parquet"]`
+- **outputs**: `["data/processed/spills/spill_events_api.parquet"]`
 
 **Annual Return Data Processing**
 
 - **script_name**: `combine_annual_return_data.R`
 - **purpose**: Cleans and combines annual sewage spill return data from UK water companies for 2021-2024, standardising column names and formats.
-- **inputs**: `["data/raw/edm_data/YYYY_annual_return_edm.xlsx"]`
-- **outputs**: `["data/processed/annual_return_edm.parquet"]`
+- **inputs**: `["data/raw/edm/events_and_annual_returns/YYYY_annual_return_edm.xlsx"]`
+- **outputs**: `["data/processed/spills/annual_returns.parquet"]`
 
 **Consented Discharges Database Cleaning**
 
@@ -287,15 +283,15 @@ digraph DataPipeline {
 - **purpose**: Cleans the Environment Agency's consented discharges database, standardising water company names and column mappings.
 - **inputs**: `["data/raw/ea_consents/consents_all.xlsx"]`
 - **outputs**: 
-  - `"data/processed/consent_discharges_db.RData"`
-  - `"data/processed/consent_discharges_db.csv"`
+  - `"data/processed/sites/consented_discharges.RData"`
+  - `"data/processed/sites/consented_discharges.csv"`
 
 **House Price Data Cleaning**
 
 - **script_name**: `clean_lr_house_price_data.R`
 - **purpose**: Cleans and combines HM Land Registry UK property sales data for 2021-2023, enriching with postcode coordinates using PostcodesioR API.
-- **inputs**: `["data/raw/lr_house_price/pp-YYYY.csv"]`
-- **outputs**: `["data/processed/house_price.parquet"]`
+- **inputs**: `["data/raw/land_registry/pp-YYYY.csv"]`
+- **outputs**: `["data/processed/transactions/sales.parquet"]`
 
 ### Data Enrichment & Aggregation Layer {#sec-01-03-03-data-enrichment-aggregation}
 
@@ -303,35 +299,35 @@ digraph DataPipeline {
 
 - **script_name**: `create_annual_return_lookup.R`
 - **purpose**: Builds a cross-year lookup table linking the same spill sites across annual EDM returns (2021-2024) using deterministic and probabilistic matching.
-- **inputs**: `["data/processed/annual_return_edm.parquet"]`
+- **inputs**: `["data/processed/spills/annual_returns.parquet"]`
 - **outputs**: 
-  - `"data/processed/annual_return_lookup.parquet"`
-  - `"data/processed/annual_return_lookup_edges.parquet"`
-  - `"data/processed/annual_return_lookup.xlsx"`
+  - `"data/processed/sites/annual_return_lookup.parquet"`
+  - `"data/processed/sites/annual_return_lookup_audit/annual_return_lookup_edges.parquet"`
+  - `"data/processed/sites/annual_return_lookup.xlsx"`
 
 **Spill Statistics Aggregation**
 
 - **script_name**: `aggregate_spill_stats.R`
 - **purpose**: Aggregates matched event records into monthly, quarterly, and yearly Site Group statistics using the 12/24 hour counting method and explicit group-year annual status.
 - **inputs**:
-  - `"data/processed/matched_events_annual_data/matched_events_annual_data.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_matched.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
 - **outputs**: 
-  - `"data/processed/agg_spill_stats/agg_spill_yr.parquet"`
-  - `"data/processed/agg_spill_stats/agg_spill_mo.parquet"`
-  - `"data/processed/agg_spill_stats/agg_spill_qtr.parquet"`
+  - `"data/processed/spills/site_group_spills_yearly.parquet"`
+  - `"data/processed/spills/site_group_spills_monthly.parquet"`
+  - `"data/processed/spills/site_group_spills_quarterly.parquet"`
 
 **Unique Spill Sites Creation**
 
 - **script_name**: `create_unique_spill_sites.R`
 - **purpose**: Creates one row per Canonical Spill Site (`site_id_canonical`) in the Annual Return Lookup and attaches its Site Group (`site_id`). Availability, location, operation, closure, and classified commissioning fields remain canonical metadata.
 - **inputs**:
-  - `"data/processed/annual_return_edm.parquet"`
-  - `"data/processed/annual_return_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/annual_returns.parquet"`
+  - `"data/processed/sites/annual_return_lookup.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
 - **outputs**: 
-  - `"data/processed/unique_spill_sites.parquet"`
-  - `"data/processed/unique_spill_sites.xlsx"`
+  - `"data/processed/sites/unique_spill_sites.parquet"`
+  - `"data/processed/sites/unique_spill_sites.xlsx"`
 
 ### Feature Engineering & Spatial Processing Layer {#sec-01-03-04-feature-engineering-spatial-processing}
 
@@ -340,53 +336,44 @@ digraph DataPipeline {
 - **script_name**: `site_house_sale_match.R`
 - **purpose**: Performs spatial matching between house sales and the unique Site Group projection using a configurable radius (currently 10 km). The output count is `n_site_groups`; canonical inventory rows are not deduplicated for this group-keyed task.
 - **inputs**: 
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-- **outputs**: `["data/processed/spill_house_lookup.parquet"]`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+- **outputs**: `["data/processed/proximity/sales_site_group_pairs_within_10km.parquet"]`
 
 - **script_name**: `site_rental_match.R`
 - **purpose**: Performs spatial matching between rental listings and the unique Site Group projection using a configurable radius (currently 10 km). The output count is `n_site_groups`.
 - **inputs**:
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-- **outputs**: `["data/processed/zoopla/spill_rental_lookup.parquet"]`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+- **outputs**: `["data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"]`
 
 **Spill Statistics Computing**
 
 - **script_name**: `compute_spill_stats.R`
 - **purpose**: Calculates site-level spill statistics including dry weather spill metrics, cross-site thresholds, and treatment indicators for monthly and quarterly periods. Computes period-specific, yearly, and all-time thresholds for both total spills and dry spills with binary indicator creation.
 - **inputs**:
-  - `"data/processed/agg_spill_stats/agg_spill_dry_mo.parquet"`
-  - `"data/processed/agg_spill_stats/agg_spill_dry_qtr.parquet"`
+  - `"data/processed/spills/site_group_spills_monthly_with_dry_spills.parquet"`
+  - `"data/processed/spills/site_group_spills_quarterly_with_dry_spills.parquet"`
 - **outputs**:
-  - `"data/processed/agg_spill_stats/agg_spill_stats_mo.parquet"`
-  - `"data/processed/agg_spill_stats/agg_spill_stats_qtr.parquet"`
+  - `"data/processed/spills/site_group_spills_monthly_with_thresholds.parquet"`
+  - `"data/processed/spills/site_group_spills_quarterly_with_thresholds.parquet"`
 
 ### Integration Layer {#sec-01-03-05-integration}
-
-**Historical and API Data Integration**
-
-- **script_name**: `combine_2021-2023_and_api_edm_data.R`
-- **purpose**: Harmonises and combines the processed 2021-2023 EDM data with API-sourced 2024+ data into a single consolidated dataset.
-- **inputs**: 
-  - `"data/processed/combined_edm_data.parquet"`
-  - `"data/processed/edm_api_data/combined_api_data.parquet"`
-- **outputs**: `["data/processed/combined_edm_data.parquet"]`
 
 **Individual and Annual Data Merging**
 
 - **script_name**: `merge_individ_annual_location.R`
-- **purpose**: Links individual event records to Site Groups and publishes the Site Group Register. A Site Group is a rule-based project aggregate, not a verified physical wastewater works.
+- **purpose**: Links 2021–2024 company event records to Site Groups and publishes the Site Group Register. A Site Group is a rule-based project aggregate, not a verified physical wastewater works.
 - **inputs**: 
-  - `"data/processed/combined_edm_data.parquet"`
-  - `"data/processed/annual_return_edm.parquet"`
-  - `"data/processed/annual_return_lookup.parquet"`
+  - `"data/processed/spills/spill_events.parquet"`
+  - `"data/processed/spills/annual_returns.parquet"`
+  - `"data/processed/sites/annual_return_lookup.parquet"`
 - **outputs**: 
-  - `"data/processed/matched_events_annual_data/matched_events_annual_data.parquet"`
-  - `"data/processed/matched_events_annual_data/events_unmatched.parquet"`
-  - `"data/processed/matched_events_annual_data/annual_unmatched.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-  - `"data/processed/matched_events_annual_data/near_miss_report.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_matched.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_unmatched.parquet"`
+  - `"data/processed/spills/matched_events/annual_returns_unmatched.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/matched_events/near_miss_report.parquet"`
 
 ### Master Dataset Assembly Layer {#sec-01-03-06-master-dataset-assembly}
 
@@ -395,95 +382,95 @@ digraph DataPipeline {
 - **script_name**: `house_site_spills.R` / `rental_site_spills.R`
 - **purpose**: Publish the unmasked measurement layer — one row per eligible transaction × nearby Site Group within the maximum radius, carrying the window-clipped spill hours, the 12/24-rule spill count, the pair distance, and the four atomic evidence flags, with no missingness masking. The published prior-exposure datasets are derivations over these tables; the tables stay off the public enumerated dataset list but publish through the staged gate with pinned schemas.
 - **inputs**:
-  - `"data/processed/house_price.parquet"` / `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"` / `"data/processed/zoopla/spill_rental_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-  - `"data/processed/matched_events_annual_data/matched_events_annual_data.parquet"`
+  - `"data/processed/transactions/sales.parquet"` / `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"` / `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_matched.parquet"`
 - **outputs**:
-  - `"data/processed/cross_section/sales/house_site_spills/"`
-  - `"data/processed/cross_section/rentals/rental_site_spills/"`
+  - `"data/processed/analysis_datasets/house_site_spills/"`
+  - `"data/processed/analysis_datasets/rental_site_spills/"`
 
 **Cross-Sectional Database Creation (Sales, Individual EDM Events)**
 
 - **script_name**: `cross_section_sales.R`
 - **purpose**: Publishes the fixed 2021–2024 Study-Period Spill Exposure sales cross-section from matched individual EDM events at 250, 500, and 1,000 m. Events are clipped to the window and spill counts recomputed under the 12/24 rule, so this product differs from the prior-to-transaction builders only in window.
 - **inputs**:
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-  - `"data/processed/matched_events_annual_data/matched_events_annual_data.parquet"`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_matched.parquet"`
 - **outputs**:
-  - `"data/processed/cross_section/sales/study_period/"`
+  - `"data/processed/analysis_datasets/cross_section/sales/study_period/"`
 
 **Cross-Sectional Database Creation (Rentals, Individual EDM Events)**
 
 - **script_name**: `cross_section_rental.R`
 - **purpose**: Publishes the fixed 2021–2023 Study-Period Spill Exposure rental cross-section from matched individual EDM events at 250, 500, and 1,000 m, on the same convention as the sales builder.
 - **inputs**:
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/zoopla/spill_rental_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
-  - `"data/processed/matched_events_annual_data/matched_events_annual_data.parquet"`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
+  - `"data/processed/spills/matched_events/spill_events_matched.parquet"`
 - **outputs**:
-  - `"data/processed/cross_section/rentals/study_period/"`
+  - `"data/processed/analysis_datasets/cross_section/rentals/study_period/"`
 
 **Cross-Sectional Database Creation (Sales, Annual Returns)**
 
 - **script_name**: `cross_section_sales_ea.R`
 - **purpose**: Publishes the same fixed 2021–2024 sales cross-section from EA annual-return evidence instead — "EA data" and "Annual Returns" name the same Environment Agency source. Shares its pipeline and its missingness rule with the event-based builder, so the two outputs differ only in the exposure numbers.
 - **inputs**:
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
 - **outputs**:
-  - `"data/processed/cross_section/sales/study_period_ea/"`
+  - `"data/processed/analysis_datasets/cross_section/sales/study_period_ea/"`
 
 **Cross-Sectional Database Creation (Rentals, Annual Returns)**
 
 - **script_name**: `cross_section_rental_ea.R`
 - **purpose**: Publishes the fixed 2021–2023 rental cross-section from EA annual-return evidence, the rental counterpart of `cross_section_sales_ea.R`.
 - **inputs**:
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/zoopla/spill_rental_lookup.parquet"`
-  - `"data/processed/matched_events_annual_data/site_group_crosswalk.parquet"`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/matched_events/site_group_crosswalk.parquet"`
 - **outputs**:
-  - `"data/processed/cross_section/rentals/study_period_ea/"`
+  - `"data/processed/analysis_datasets/cross_section/rentals/study_period_ea/"`
 
 **Site-Level Panel Data (Sales)**
 
 - **script_name**: `site_panel_sales.R`
 - **purpose**: Creates site-level panel data by aggregating house price statistics (median, mean, weighted) for each spill site across multiple distance radii and time periods.
 - **inputs**: 
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"`
-- **outputs**: `["data/processed/dat_panel_site/sales/"]`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"`
+- **outputs**: `["data/processed/analysis_datasets/panels/site_group_sales_prices/"]`
 
 **Site-Level Panel Data (Rentals)**
 
 - **script_name**: `site_panel_rental.R`
 - **purpose**: Builds site-level panel datasets of rental prices (median, mean, weighted) around each spill site for specified distance radii and periods.
 - **inputs**:
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/zoopla/spill_rental_lookup.parquet"`
-- **outputs**: `["data/processed/dat_panel_site/rentals/"]`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+- **outputs**: `["data/processed/analysis_datasets/panels/site_group_rentals_prices/"]`
 
 **House Panel Within Radius**
 
 - **script_name**: `house_panel_within_radius.R`
 - **purpose**: Creates house sale-level panel data containing only houses within specified radius thresholds of spill sites, with monthly and quarterly aggregation.
 - **inputs**: 
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"`
-- **outputs**: `["data/processed/within_radius_panel/sales/"]`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"`
+- **outputs**: `["data/processed/analysis_datasets/panels/sales_site_group_within_radius/"]`
 
 **Rental Panel Within Radius**
 
 - **script_name**: `rental_panel_within_radius.R`
 - **purpose**: Builds rental listing-level panel data containing only listings within specified radii of spill sites, with monthly and quarterly aggregation.
 - **inputs**:
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/zoopla/spill_rental_lookup.parquet"`
-- **outputs**: `["data/processed/within_radius_panel/rentals/"]`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+- **outputs**: `["data/processed/analysis_datasets/panels/rentals_site_group_within_radius/"]`
 
 **General House Panel**
 
@@ -491,17 +478,17 @@ digraph DataPipeline {
 - **purpose**: Creates panel datasets linking house sale transactions to nearby sewage spill sites across different radii. The datasets can be joined with the house_price data (for house price data), and spill statistics data.
 
 - **inputs**: 
-  - `"data/processed/house_price.parquet"`
-  - `"data/processed/spill_house_lookup.parquet"`
-  - `"data/processed/agg_spill_stats/"`
-- **outputs**: `["data/processed/general_panel/sales/"]`
+  - `"data/processed/transactions/sales.parquet"`
+  - `"data/processed/proximity/sales_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/"`
+- **outputs**: `["data/processed/analysis_datasets/panels/sales_proximity_quarterly/"]`
 
 **General Rental Panel**
 
 - **script_name**: `rental_panel_exp.R`
 - **purpose**: Creates panel datasets linking rental transactions to nearby sewage spill sites across different radii. The datasets can be joined with the zoopla_rentals data, and spill statistics data.
 - **inputs**: 
-  - `"data/processed/zoopla/zoopla_rentals.parquet"`
-  - `"data/processed/zoopla/spill_rental_lookup.parquet"`
-  - `"data/processed/agg_spill_stats/"`
-- **outputs**: `["data/processed/general_panel/rentals/"]`
+  - `"data/processed/transactions/rentals.parquet"`
+  - `"data/processed/proximity/rentals_site_group_pairs_within_10km.parquet"`
+  - `"data/processed/spills/"`
+- **outputs**: `["data/processed/analysis_datasets/panels/rentals_proximity_quarterly/"]`

@@ -5,13 +5,13 @@ Merge pixel-to-pixel flow edges into longer LINESTRINGs for smooth river mapping
 
 Inputs
 ------
-- River_Flow parquet with columns:
+- river_flow_edges.parquet with columns:
     easting, northing, flow_easting, flow_northing  (float64, EPSG:27700)
 
 Outputs
 -------
 - GeoParquet of merged lines:
-    /Users/odran/Dropbox/sewage/data/processed/Rivers/River_Lines.parquet
+    data/processed/geography/legacy/river_flow_lines.parquet
   (geometry=LINESTRING, crs=EPSG:27700)
 """
 
@@ -29,15 +29,15 @@ from shapely.geometry import LineString
 # ----------------------------
 # Defaults
 # ----------------------------
-ROOT = Path("/Users/odran/Dropbox/sewage")
-IN_PARQ_DEFAULT  = ROOT / "data" / "processed" / "Rivers" / "River_Flow.parquet"
-OUT_GPQ_DEFAULT  = ROOT / "data" / "processed" / "Rivers" / "River_Lines.parquet"
+ROOT = Path(__file__).resolve().parents[3]
+IN_PARQ_DEFAULT  = ROOT / "data" / "processed" / "geography" / "legacy" / "river_flow_edges.parquet"
+OUT_GPQ_DEFAULT  = ROOT / "data" / "processed" / "geography" / "legacy" / "river_flow_lines.parquet"
 CRS_EPSG_DEFAULT = 27700
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Merge river flow edges into longer LineStrings.")
     ap.add_argument("--in",  dest="in_parq",  default=str(IN_PARQ_DEFAULT),
-                    help="Input edges parquet (River_Flow.parquet)")
+                    help="Input edges parquet (river_flow_edges.parquet)")
     ap.add_argument("--out", dest="out_gpq",  default=str(OUT_GPQ_DEFAULT),
                     help="Output GeoParquet path for merged lines")
     ap.add_argument("--crs", dest="crs_epsg", default=CRS_EPSG_DEFAULT, type=int,

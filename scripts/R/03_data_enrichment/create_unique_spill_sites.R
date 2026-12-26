@@ -6,13 +6,13 @@
 #          Lookup and attach its containing Site Group ID.
 #
 # Inputs:
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/annual_return_edm.parquet
-#   - data/processed/annual_return_lookup.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/spills/annual_returns.parquet
+#   - data/processed/sites/annual_return_lookup.parquet
 #
 # Outputs:
-#   - data/processed/unique_spill_sites.parquet
-#   - data/processed/unique_spill_sites.xlsx
+#   - data/processed/sites/unique_spill_sites.parquet
+#   - data/processed/sites/unique_spill_sites.xlsx
 #   - output/log/create_unique_spill_sites.log
 #
 # Identity contract:
@@ -51,22 +51,22 @@ LOG_FILE <- here::here("output", "log", "create_unique_spill_sites.log")
 
 CONFIG <- list(
   site_group_crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   annual_data_path = here::here(
-    "data", "processed", "annual_return_edm.parquet"
+    "data", "processed", "spills", "annual_returns.parquet"
   ),
   lookup_data_path = here::here(
-    "data", "processed", "annual_return_lookup.parquet"
+    "data", "processed", "sites", "annual_return_lookup.parquet"
   ),
   years = 2021:2024,
   large_coordinate_movement_m = 1000,
   unique_spills_parquet = here::here(
-    "data", "processed", "unique_spill_sites.parquet"
+    "data", "processed", "sites", "unique_spill_sites.parquet"
   ),
   unique_spills_xlsx = here::here(
-    "data", "processed", "unique_spill_sites.xlsx"
+    "data", "processed", "sites", "unique_spill_sites.xlsx"
   )
 )
 

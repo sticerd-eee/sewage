@@ -10,9 +10,9 @@
 # Date Modified: 2026-10-13
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/agg_spill_stats/agg_spill_dry_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/site_group_spills_yearly_with_dry_spills.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
 #   - data/raw/shapefiles/msoa_bcg_2021/
 #   - data/raw/shapefiles/msoa_population_2021/sapemsoasyoatablefinal.xlsx
 #   - data/raw/shapefiles/local_authorities_uk_buc/
@@ -195,17 +195,17 @@ print_area_summary <- function(area_label, row, digits_per_area = 1) {
 cat("Loading inputs...\n")
 
 regular_spills <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet")
+  here::here("data", "processed", "spills", "site_group_spills_yearly.parquet")
 )
 
 dry_spills <- rio::import(
-  here::here("data", "processed", "agg_spill_stats", "agg_spill_dry_yr.parquet")
+  here::here("data", "processed", "spills", "site_group_spills_yearly_with_dry_spills.parquet")
 )
 
 spill_sites <- read_site_group_projection(
   here::here(
-    "data", "processed", "matched_events_annual_data",
-    "site_group_crosswalk.parquet"
+    "data", "processed", "spills",
+    "matched_events", "site_group_crosswalk.parquet"
   ),
   years = 2021:2024
 )

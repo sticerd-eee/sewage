@@ -304,7 +304,7 @@ assert_error_matching(
 )
 
 publish_root <- tempfile("merge-output-publish-")
-canonical_dir <- file.path(publish_root, "matched_events_annual_data")
+canonical_dir <- file.path(publish_root, "matched_events")
 dir.create(publish_root, recursive = TRUE, showWarnings = FALSE)
 on.exit(unlink(publish_root, recursive = TRUE, force = TRUE), add = TRUE)
 
@@ -324,7 +324,7 @@ assert_true(
 )
 
 crash_root <- tempfile("merge-output-crash-")
-crash_canonical <- file.path(crash_root, "matched_events_annual_data")
+crash_canonical <- file.path(crash_root, "matched_events")
 dir.create(crash_root, recursive = TRUE, showWarnings = FALSE)
 on.exit(unlink(crash_root, recursive = TRUE, force = TRUE), add = TRUE)
 write_merge_outputs(outputs, crash_canonical)

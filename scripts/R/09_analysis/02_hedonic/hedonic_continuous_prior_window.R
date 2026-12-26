@@ -1,0 +1,176 @@
+# ==============================================================================
+# Hedonic Robustness: Twelve-Month Exposure Window
+# ==============================================================================
+#
+# Purpose: Check whether the main hedonic count estimates hold when spill
+#          exposure is measured over the twelve months before the transaction.
+#
+# Author: Jacopo Olivieri
+# Date: 2026-11-19
+#
+# Inputs:
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_12_months_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_12_months_to_rental/
+#
+# Outputs (one per radius in CONFIG$radii):
+#   - output/tables/hedonic_count_continuous_prior_12m_<RAD>m.tex
+#
+# ==============================================================================
+
+if (!requireNamespace("here", quietly = TRUE)) {
+  stop(
+    "Package `here` is required to run this script. ",
+    "Install project dependencies first with `rv sync`.",
+    call. = FALSE
+  )
+}
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+
+REQUIRED_PACKAGES <- c(
+  "arrow",
+  "dplyr",
+  "fixest",
+  "here",
+  "modelsummary",
+  "purrr",
+  "rio",
+  "tibble"
+)
+
+check_required_packages(REQUIRED_PACKAGES)
+
+suppressPackageStartupMessages(library(dplyr))
+
+source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
+
+
+# ==============================================================================
+# 1. Configuration
+# ==============================================================================
+
+CONFIG <- list(
+  radii = c(250L, 500L, 1000L),
+  file_stem = "hedonic_count_continuous_prior_12m",
+  output_dir = here::here("output", "tables")
+)
+
+MARKETS <- list(
+  sale = list(
+    properties = here::here("data", "processed", "transactions", "sales.parquet"),
+    exposure = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "sales", "prior_12_months_to_sale"
+    ),
+    columns = c(
+      "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
+      "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
+    )
+  ),
+  rental = list(
+    properties = here::here("data", "processed", "transactions", "rentals.parquet"),
+    exposure = here::here(
+      "data", "processed", "analysis_datasets", "cross_section", "rentals", "prior_12_months_to_rental"
+    ),
+    columns = c(
+      "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
+      "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
+      "easting", "northing"
+    )
+  )
+)
+
+
+# ==============================================================================
+# 2. Data Preparation
+# ==============================================================================
+
+load_properties <- function(market) {
+  rio::import(market$properties, trust = TRUE, col_select = market$columns)
+}
+
+load_market_sample <- function(name, market, radius_m, properties) {
+  build_radius_sample(
+    market = paste0(name, "s"),
+    radius_m = radius_m,
+    window = "prior_12m",
+    exposure_path = market$exposure,
+    transactions = properties,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    spatial_policy = "any_overflow",
+    calendar = "month",
+    trend = TRUE
+  )
+}
+
+
+# ==============================================================================
+# 3. Estimation
+# ==============================================================================
+
+estimate_table <- function(radius, properties) {
+  samples <- purrr::imap(MARKETS, function(market, name) {
+    data <- load_market_sample(name, market, radius, properties[[name]])
+    cat(sprintf("  %s: %s observations\n", name, format(nrow(data), big.mark = ",")))
+    data
+  })
+  estimate_panels(
+    "spill_count_weekly_avg", samples$sale, samples$rental, lean = TRUE
+  )
+}
+
+
+# ==============================================================================
+# 4. Table Export
+# ==============================================================================
+
+table_note <- function(radius) {
+  paste0(
+    "note{}={\\\\footnotesize{\\\\textbf{Notes:} This table presents hedonic estimates of the relationship between sewage spill exposure and property values. The sample includes all properties within ", radius, "m of a storm overflow in England, 2022--2024 for sales and 2022--2023 for rentals (no 2024 rental data are available), so that every transaction has a full twelve-month window. Properties are excluded where any overflow within the radius has an incomplete spill record over the exposure window, since measured spill exposure would otherwise be understated. The dependent variable is the log transaction price for sales (columns 1--5) or log weekly asking rent for rentals (columns 6--10). Spill exposure is measured as the average number of spill events per week (12/24 count) recorded across all overflows within ", radius, "m over the twelve months before the transaction date. Property controls include type (flat, semi-detached, terraced, other), new build status, and tenure for sales; and type (bungalow, detached, semi-detached, terraced), bedrooms, and bathrooms for rentals. ", spec_trend_note(), " ", spatial_se_note(), " *** p<0.01, ** p<0.05, * p<0.1.}},"
+  )
+}
+
+write_hedonic_table <- function(radius, panels) {
+  file <- paste0(CONFIG$file_stem, "_", radius, "m")
+  path <- file.path(CONFIG$output_dir, paste0(file, ".tex"))
+  dir.create(CONFIG$output_dir, recursive = TRUE, showWarnings = FALSE)
+  write_regression_table(
+    panels,
+    coef_map = c(
+      "(Intercept)" = "Constant",
+      "spill_count_weekly_avg" = "Spills per week (avg.)"
+    ),
+    title = "Effect of Sewage Spills (Count) on Property Values: Twelve-Month Exposure Window",
+    label = paste0("tbl:", gsub("_", "-", file)),
+    notes = table_note(radius),
+    path = path
+  )
+  cat(sprintf("LaTeX table exported to: %s\n", path))
+}
+
+
+# ==============================================================================
+# 5. Execution
+# ==============================================================================
+
+main <- function() {
+  properties <- purrr::map(MARKETS, load_properties)
+
+  for (radius in CONFIG$radii) {
+    cat("\nRadius: ", radius, "m\n", sep = "")
+    panels <- estimate_table(radius, properties)
+    write_hedonic_table(radius, panels)
+  }
+
+  cat("\nScript completed successfully.\n")
+
+  invisible(NULL)
+}
+
+if (sys.nframe() == 0) {
+  main()
+}

@@ -40,7 +40,7 @@ stage1_root <- Sys.getenv(
 )
 stage2_root <- Sys.getenv(
   "STAGE2_MEMO_STAGE2_ROOT",
-  file.path(repo_root, "data", "processed", "cross_section")
+  file.path(repo_root, "data", "processed", "analysis_datasets", "cross_section")
 )
 if (identical(normalizePath(stage1_root, mustWork = FALSE),
               normalizePath(stage2_root, mustWork = FALSE))) {
@@ -268,13 +268,13 @@ on three samples per market:
 preferred_radius_m <- 250L
 
 sales_meta <- arrow::read_parquet(
-  file.path(repo_root, "data", "processed", "house_price.parquet"),
+  file.path(repo_root, "data", "processed", "transactions", "sales.parquet"),
   col_select = c("house_id", "price", "lsoa", "msoa",
                  "property_type", "old_new", "duration")
 ) |>
   data.table::as.data.table()
 rentals_meta <- arrow::read_parquet(
-  file.path(repo_root, "data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  file.path(repo_root, "data", "processed", "transactions", "rentals.parquet"),
   col_select = c("rental_id", "listing_price", "lsoa", "msoa",
                  "property_type", "bedrooms", "bathrooms")
 ) |>

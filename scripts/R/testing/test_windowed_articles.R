@@ -79,7 +79,7 @@ stopifnot(isTRUE(all.equal(
 
 # A transaction quarter takes the stock and windows ending with the last month
 # of the previous quarter.
-quarterly <- load_quarterly_articles_data(ARTICLE_PATH)
+quarterly <- load_quarterly_articles_data(ARTICLE_PATH, origin = as.Date("2021-01-01"))
 quarter_end_months <- monthly |>
   dplyr::filter(
     .data$month_id >= 3L,

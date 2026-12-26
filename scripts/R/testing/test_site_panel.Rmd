@@ -48,7 +48,7 @@ setup_logging <- function() {
 
 CONFIG <- list(
   processed_dir = here::here("data", "processed"),
-  db_path = here::here("data", "duckdb.duckdb"),
+  db_path = here::here("data", "scratch", "duckdb.duckdb"),
   radius_thresholds = c(250, 500, 1000, 2000),
   output_dir = here::here("data", "processed", "dat_panel_site", "sales")
 )
@@ -88,7 +88,7 @@ load_data_to_db <- function(con) {
   if (!"house_price_data" %in% existing_tables) {
     logger::log_info("Loading house price data")
     house_price_data <- import(
-      file.path(CONFIG$processed_dir, "house_price.parquet"),
+      file.path(CONFIG$processed_dir, "transactions", "sales.parquet"),
       trust = TRUE
     )
     copy_to(con, house_price_data, "house_price_data", temporary = FALSE)
@@ -100,7 +100,7 @@ load_data_to_db <- function(con) {
   if (!"spill_lookup" %in% existing_tables) {
     logger::log_info("Loading spill lookup data")
     spill_lookup <- import(
-      file.path(CONFIG$processed_dir, "spill_house_lookup.parquet"),
+      file.path(CONFIG$processed_dir, "proximity", "sales_site_group_pairs_within_10km.parquet"),
       trust = TRUE
     )
     copy_to(con, spill_lookup, "spill_lookup", temporary = FALSE)
@@ -455,7 +455,7 @@ main <- function(refresh_db = FALSE) {
 # check they are the same
 file_path_mo_og <- here::here("data", "processed", "dat_panel_site_mo")
 file_path_qtr_og <- here::here("data", "processed", "dat_panel_site_qtr")
-file_path_new <- here::here("data", "processed", "dat_panel_site", "sales")
+file_path_new <- here::here("data", "processed", "analysis_datasets", "panels", "site_group_sales_prices")
 
 data_mo_og <- open_dataset(file_path_mo_og) %>%
   filter(radius == 2000) %>%

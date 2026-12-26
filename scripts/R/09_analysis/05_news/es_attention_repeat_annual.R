@@ -3,8 +3,7 @@
 # ==============================================================================
 #
 # Purpose: Estimate how the near-far price gap of repeat-observed properties
-#          (0-500m vs 1000-2000m) evolves by year relative to 2019, for
-#          sales and rentals, and plot the annual profiles.
+#          evolves from year to year.
 #
 # Author: Jacopo Olivieri
 # Date: 2026-12-01
@@ -66,13 +65,16 @@ CONFIG <- list(
 # 2. Estimation
 # ==============================================================================
 
-# The sample is already pruned, so the fit must keep every row.
+# The Near x year coefficients already trace the near-far gap from year to year,
+# so the specification has neither the Near-Far Trend nor the common trend that
+# accompanies it.
 fit_annual_event_study <- function(data, fixed_effects) {
   formula <- stats::as.formula(paste0(
     "log_price ~ i(year, near_bin, ref = ", CONFIG$reference_year, ") | ",
     ATTENTION_REPEAT_FIXED_EFFECTS[[fixed_effects]]
   ))
   model <- fixest::feols(formula, data = data, vcov = spatial_vcov(), mem.clean = TRUE)
+  # The sample is already pruned, so the fit must keep every row.
   stopifnot(stats::nobs(model) == nrow(data), all(model$iterations < model$fixef.iter))
   model
 }

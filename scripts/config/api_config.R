@@ -31,7 +31,7 @@ if (!requireNamespace("here", quietly = TRUE)) {
 ############################################################
 
 #' Base directory for raw downloaded API data.
-BASE_SAVE_DIRECTORY <- here::here("data", "raw", "edm_data", "raw_api_responses")
+BASE_SAVE_DIRECTORY <- here::here("data", "raw", "edm", "events_and_annual_returns", "raw_api_responses")
 
 #' Path to CSV file used for logging download attempts (success/failure).
 METADATA_LOG_FILE <- here::here("output", "log", "edm_api_download_log.csv")
@@ -40,12 +40,13 @@ METADATA_LOG_FILE <- here::here("output", "log", "edm_api_download_log.csv")
 DEFAULT_MAX_RECORDS_PER_REQUEST <- 1000
 
 #' Directory containing processed per-company API parquet files.
-EDM_API_PROCESSED_DIRECTORY <- here::here("data", "processed", "edm_api_data")
+EDM_API_PROCESSED_DIRECTORY <- here::here(
+  "data", "processed", "spills", "spill_events_api_by_company"
+)
 
 #' Consolidated 2024+ API parquet written after the combine step.
-EDM_API_COMBINED_FILE <- file.path(
-  EDM_API_PROCESSED_DIRECTORY,
-  "combined_api_data.parquet"
+EDM_API_COMBINED_FILE <- here::here(
+  "data", "processed", "spills", "spill_events_api.parquet"
 )
 
 #' Explicit scope for the live 2024+ API pipeline.

@@ -4,8 +4,8 @@ stopifnot(!anyDuplicated(inland,by=c("site_id","easting","northing")),all(sign(i
 get_links <- function(m,rad,d){
  sale <- m=="Sales"
  k <- if(sale)"house_id" else "rental_id"
- f <- if(sale)"prior_to_sale_house_site" else "prior_to_rental_rental_site"
- a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("cross_section",tolower(m),f,paste0("radius=",rad))),
+ f <- if(sale)"prior_to_sale_site_group_pairs" else "prior_to_rental_site_group_pairs"
+ a <- as.data.table(as.data.frame(dplyr::collect(dplyr::select(open_dataset(input("analysis_datasets","cross_section",tolower(m),f,paste0("radius=",rad))),
          dplyr::all_of(c(k,"site_id","distance_m","spill_count_weekly_avg","spill_hrs_weekly_avg"))))))
  setkeyv(a,NULL)
  setnames(a,k,"id")

@@ -14,13 +14,13 @@
 #     2026-08-14 vintage. Split files that coexist for 2014-2017 are never read.
 #
 # Inputs:
-#   - data/raw/lr_house_price/pp-1995-part1.csv ... pp-2013-part2.csv
-#   - data/raw/lr_house_price/pp-2014.csv ... pp-2024.csv
-#   - data/raw/uk_postcodes/2602_uk_postcodes.csv
+#   - data/raw/land_registry/pp-1995-part1.csv ... pp-2013-part2.csv
+#   - data/raw/land_registry/pp-2014.csv ... pp-2024.csv
+#   - data/raw/geography/uk_postcodes/2602_uk_postcodes.csv
 #
 # Candidate outputs (canonical files are never written by this script):
-#   - data/processed/house_price_long_run_candidate.parquet
-#   - data/processed/house_price_candidate.parquet
+#   - data/processed/transactions/sales_long_run_candidate.parquet
+#   - data/processed/transactions/sales_candidate.parquet
 #   - output/log/clean_lr_house_price_data.log
 #
 # Source:
@@ -78,15 +78,15 @@ CONFIG <- list(
   years = LR_EXPECTED_YEARS,
   study_years = 2021:2024,
   base_year = 2021L,
-  input_dir = here::here("data", "raw", "lr_house_price"),
+  input_dir = here::here("data", "raw", "land_registry"),
   long_run_candidate_path = here::here(
-    "data", "processed", "house_price_long_run_candidate.parquet"
+    "data", "processed", "transactions", "sales_long_run_candidate.parquet"
   ),
   study_candidate_path = here::here(
-    "data", "processed", "house_price_candidate.parquet"
+    "data", "processed", "transactions", "sales_candidate.parquet"
   ),
   local_postcode_lookup_path = here::here(
-    "data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"
+    "data", "raw", "geography", "uk_postcodes", "2602_uk_postcodes.csv"
   ),
   column_name_mapping = c(
     "transaction_id", # V1  - Transaction unique identifier
@@ -612,8 +612,8 @@ open_lr_candidate_writers <- function(
         call. = FALSE
       )
     }
-    # Both candidates move or neither: a failed second rename moves the first
-    # back so a mixed pair (new long-run, old study) never sits on disk.
+    # Promote the two files in sequence. If a rename fails, try to move
+    # the files already promoted back to staging.
     promoted <- character()
     for (role in names(targets)) {
       if (!file.rename(staged[[role]], targets[[role]])) {
