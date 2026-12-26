@@ -100,15 +100,23 @@ initialise_environment <- function() {
 # 3. Estimation and Main Table by Radius
 # ==============================================================================
 
+samples_for_measure <- function(samples, measure, rad) {
+  purrr::imap(samples, function(d, m) {
+    sample <- d |>
+      mutate(attention = .data[[measure]]) |>
+      filter(is.finite(.data$attention))
+    log_sample_step(m, rad, "prior", paste(measure, "finite"), nrow(d), nrow(sample))
+    sample
+  })
+}
+
 run_for_radius <- function(rad, transactions, attention) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
   # The attention join drops 2021 Q1, which has no prior-quarter stock
-  samples <- map_markets(function(m) {
-    build_intensive_sample(m, rad, transactions) |>
-      inner_join(attention, by = "qtr_id") |>
-      mutate(attention = .data$log_cum_notif) |>
-      droplevels()
+  base <- map_markets(function(m) {
+    build_intensive_sample(m, rad, transactions, quarter_data = attention)
   })
+  samples <- samples_for_measure(base, "log_cum_notif", rad)
   cat(sprintf("  Final datasets: %d sales, %d rentals\n",
               nrow(samples$sales), nrow(samples$rentals)))
 
@@ -140,7 +148,7 @@ run_for_radius <- function(rad, transactions, attention) {
     tidy_both(models, INTERACTION, radius = rad)
   })
 
-  list(estimates = estimates, samples = if (rad == CONFIG$window_radius) samples)
+  list(estimates = estimates, samples = if (rad == CONFIG$window_radius) base)
 }
 
 
@@ -152,12 +160,7 @@ run_for_radius <- function(rad, transactions, attention) {
 # Quarters whose trailing window would reach before 2021 have no measure and
 # drop out.
 fit_window_measure <- function(measure, samples) {
-  models <- samples |>
-    purrr::map(function(d) {
-      d |>
-        mutate(attention = .data[[measure]]) |>
-        filter(is.finite(.data$attention))
-    }) |>
+  models <- samples_for_measure(samples, measure, CONFIG$window_radius) |>
     fit_both(headline_formulas(CORE))
   list(
     sale_msoa = models$sales[[1]], sale_lsoa = models$sales[[2]],

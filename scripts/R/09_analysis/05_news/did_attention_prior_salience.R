@@ -147,7 +147,7 @@ prepare_analysis_data <- function(market, measure, attention_data, characteristi
   )
   data |>
     dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
-                     relationship = "many-to-one") |>
+                     relationship = "one-to-one") |>
     classify_salience_groups(CONFIG$coast_rule_m)
 }
 
@@ -173,8 +173,10 @@ estimate_groups <- function(data, market, measure) {
     # Greater London is excluded because the coast distance follows the tidal
     # Mean High Water line, which counts the Thames through London as coast.
     sample <- data[masks[[group]] & !data$london, ]
-    cat(sprintf("  %s / %s: %s observations before estimator removals\n",
-                market, group, format(nrow(sample), big.mark = ",")))
+    n_group <- sum(masks[[group]])
+    log_sample_step(market, CONFIG$radius, "prior", paste(group, "group"), nrow(data), n_group)
+    log_sample_step(market, CONFIG$radius, "prior", paste(group, "outside London"),
+                    n_group, nrow(sample))
     fit_salience_intensive(sample, market, measure)
   })
   names(models) <- CONFIG$groups

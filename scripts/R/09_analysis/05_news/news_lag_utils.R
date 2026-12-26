@@ -114,7 +114,7 @@ join_lagged_cumulative_articles <- function(
     dplyr::filter(.data$lagged_qtr_id >= as.integer(start_qtr_id)) |>
     dplyr::inner_join(
       dplyr::select(articles, dplyr::all_of(required_article_columns)),
-      by = c("lagged_qtr_id" = "qtr_id")
+      by = c("lagged_qtr_id" = "qtr_id"), relationship = "many-to-one"
     )
 }
 

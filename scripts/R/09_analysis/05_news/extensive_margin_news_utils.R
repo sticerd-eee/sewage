@@ -187,7 +187,7 @@ build_quarterly_article_series <- function(
     month = as.integer(format(calendar, "%m")),
     in_stock = calendar >= as.Date(origin)
   ) |>
-    dplyr::left_join(monthly, by = c("year", "month")) |>
+    dplyr::left_join(monthly, by = c("year", "month"), relationship = "one-to-one") |>
     dplyr::mutate(
       article_count = dplyr::coalesce(.data$article_count, 0),
       year_quarter = year_quarter_index(.data$year, (.data$month - 1L) %/% 3L + 1L)

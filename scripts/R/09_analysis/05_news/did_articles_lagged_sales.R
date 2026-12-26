@@ -155,9 +155,14 @@ prepare_lagged_articles <- function(base_sample, articles, market, radius, lag) 
   joined <- join_lagged_cumulative_articles(
     base_sample, articles, lag, start_qtr_id = CONFIG$article_start_qtr_id
   )
+  n_supported <- sum(base_sample$qtr_id - lag >= CONFIG$article_start_qtr_id)
   log_sample_step(
-    market, radius, "prior", paste("article coverage at lag", lag),
-    nrow(base_sample), nrow(joined)
+    market, radius, "prior", paste("within article history at lag", lag),
+    nrow(base_sample), n_supported
+  )
+  log_sample_step(
+    market, radius, "prior", paste("article quarter joined at lag", lag),
+    n_supported, nrow(joined)
   )
   sample <- dplyr::filter(joined, is.finite(.data$log_cumulative_articles))
   log_sample_step(

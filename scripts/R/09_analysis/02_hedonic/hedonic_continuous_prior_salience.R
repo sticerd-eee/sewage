@@ -102,7 +102,7 @@ prepare_analysis_data <- function(market, characteristics) {
   )
   data |>
     dplyr::left_join(dplyr::select(nearest, -"min_distance"), by = spec$id,
-                     relationship = "many-to-one") |>
+                     relationship = "one-to-one") |>
     classify_salience_groups(CONFIG$coast_rule_m)
 }
 

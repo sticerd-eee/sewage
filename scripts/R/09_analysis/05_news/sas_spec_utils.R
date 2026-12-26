@@ -132,8 +132,10 @@ keep_complete_transactions <- function(data, market) {
 #' Drops transactions with missing exposure, which marks unknown spill evidence
 #' at an overflow within the radius.
 #'
+#' @param quarter_data Optional national notification series keyed by quarter.
+#'
 #' @return Tibble with `log_price` and the property identifier as `id`.
-build_intensive_sample <- function(market, rad, transactions) {
+build_intensive_sample <- function(market, rad, transactions, quarter_data = NULL) {
   build_radius_sample(
     market = market,
     radius_m = rad,
@@ -143,6 +145,7 @@ build_intensive_sample <- function(market, rad, transactions) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg", "n_spill_sites"
     ),
+    quarter_data = quarter_data,
     spatial_policy = "any_overflow",
     calendar = "month",
     trend = TRUE

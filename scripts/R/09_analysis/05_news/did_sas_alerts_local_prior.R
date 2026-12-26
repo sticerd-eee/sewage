@@ -116,8 +116,17 @@ initialise_environment <- function() {
 # Transactions within rad metres of an overflow, with local attention attached.
 build_samples <- function(rad, transactions, sas) {
   map_markets(function(m) {
-    out <- build_intensive_sample(m, rad, transactions) |>
-      attach_overflow_attention(MARKETS[[m]]$lookup_path, MARKETS[[m]]$id_col, rad, sas)
+    base <- build_intensive_sample(m, rad, transactions)
+    out <- attach_overflow_attention(
+      base, MARKETS[[m]]$lookup_path, MARKETS[[m]]$id_col, rad, sas
+    )
+    n <- out$attrition
+    log_sample_step(m, rad, "prior", "prior notifications available", nrow(base), n$n_base)
+    log_sample_step(m, rad, "prior", "linked overflow", n$n_base, n$n_linked_overflow)
+    log_sample_step(m, rad, "prior", "known bathing-water status",
+                    n$n_linked_overflow, n$n_complete_status)
+    log_sample_step(m, rad, "prior", "full platform coverage", n$n_complete_status, n$n_covered)
+    log_sample_step(m, rad, "prior", "positive notifications", n$n_covered, n$n_positive)
     out$data <- droplevels(out$data)
     out
   })
