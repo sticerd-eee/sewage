@@ -4,7 +4,7 @@ type: refactor
 date: 2026-12-25
 product_contract_source: grill-with-docs
 execution: code
-status: revised after two independent reviews, awaiting the instruction to start
+status: checkpoints 1 and 2 approved, phase 3 pending
 ---
 
 # Data folder cleanup, rename, and shared sample builders - Plan
@@ -14,8 +14,8 @@ status: revised after two independent reviews, awaiting the instruction to start
 - **Objective:** Reorganise the shared `data/` folder into a consistent layout with consistent names, remove stale datasets, and move the hand-written estimation-sample code of one script family onto shared builders, without changing any result except where a harmonisation is approved explicitly.
 - **Means:** A branch and worktree `jo/rename-data` that holds only code, documentation, a dataset manifest, and the tooling. The shared Dropbox folder is not touched until one scripted cutover, driven by a per-file move manifest. All testing happens against local copy-on-write clones of the data.
 - **Authority:** The decisions below were settled one at a time in the design interview of 25 December 2026, supported by nine read-only fact-finding and discussion agents. The plan was then reviewed independently by a Fable agent and by Astra, and revised. Technical choices govern implementation within the decisions.
-- **Execution profile:** A swarm of about 55 agents in two unattended runs, with four points where everything stops for the project owner's decision. Scripts do the mechanical work and agents do the judgement. The cutover itself is attended.
-- **Stop conditions:** A stop halts its own phase only, and the other phases of the same run continue. Stop a phase if building a clone reduces free disk space by more than 5 GB, if a builder cannot reproduce a table byte for byte, if the static check cannot resolve a path expression, or if any step would delete a file in a protected area. Stop the cutover on any condition listed in the cutover protocol. Do not work around a stop condition.
+- **Execution profile.** Codex uses GPT-6.3 Astra for all remaining assignments. One coordinator directs up to three concurrent subagents. The owner decides at each of the four checkpoints and attends the cutover.
+- **Stop conditions:** A stop halts its own phase only, and the other phases of the same run continue. Stop a phase if building a clone reduces free disk space by more than 5 GB, if a builder fails the approved table comparison, if the static check cannot resolve a path expression, or if any step would delete a file in a protected area. Stop the cutover on any condition listed in the cutover protocol. Do not work around a stop condition.
 - **Completion and handoff:** The job is complete when the cutover has run, the five verification checks have passed, the other worktrees have been updated on the owner's word, and the README and pipeline documentation describe the new layout. Committing, pushing, opening a pull request, and merging each happen only on the owner's instruction. The merge instruction is given during the cutover sitting.
 
 ---
@@ -42,16 +42,16 @@ All counts come from static text scans and file metadata. No data file was opene
 |---|---|---|
 | D1 | When files move | Nothing moves or is deleted in the shared folder until one scripted cutover, driven by a manifest. Testing uses local clones outside Dropbox. No step may duplicate data on disk for real. |
 | D2 | Stale data | Deleted at cutover from a list the owner approves beforehand. There is no quarantine stage. |
-| D3 | Protected areas | No deletion of any kind in `raw/`, the structural-model and travel-time files, or the LexisNexis folders. |
+| D3 | Protected areas | Protect all raw inputs, structural-model files, travel-time files, and LexisNexis folders. The only raw exceptions are the two derived caches individually approved at checkpoint 2. |
 | D4 | Scope | `raw/` folders may be regrouped, with file names and contents untouched. The structural-model and travel-time files are excluded. LexisNexis paths are frozen. Everything else in `data/` is fully in scope. |
 | D5 | Layout | `raw/`, one derived tier `processed/` organised by topic, and `scratch/`. There is no `final` tier. |
 | D6 | Stage 06 outputs | Kept together under `processed/analysis_datasets/`, with a one-way rule checked by code. The one exception is listed under the layout. |
-| D7 | Shared sample builders | Built in this job for the prior-exposure and study-period radius family. They first reproduce today's tables exactly. Differences between scripts are then harmonised where the owner rules that it makes sense. |
+| D7 | Shared sample builders | Built in this job for the prior-exposure and study-period radius family. They first reproduce the baseline tables under the approved comparison rules. Differences between scripts are then harmonised where the owner rules that it makes sense. |
 | D8 | Naming | Eight rules, listed below. `unique_spill_sites` keeps its name, `spill_site` replaces `canonical_site` in other names, columns are never renamed, and no file changes format. |
 | D9 | Code update | Paths stay written in each script with `here::here`, updated from one mapping table. A static check confirms every referenced path exists. |
 | D10 | Cutover timing | As soon as the branch is ready, on a day the owner chooses. Other worktrees and colleagues' copies are updated afterwards. |
 | D11 | Proof | Five checks, with a targeted rerun chosen by rule. Pipeline stages 01 to 06, the book, and the report code are verified by inspection and the static check and are not rerun. |
-| D12 | Swarm | About 55 agents, mostly Opus with Fable on the deletion and naming reviews, in two unattended runs with four stopping points. Effort is medium for workers and high for the builder implementers and the deletion reviewers. |
+| D12 | Codex agents | Use GPT-6.3 Astra throughout the remaining work. Assign medium effort to routine path edits, high effort to harmonisation and verification, and extra high effort to coordination, the static check, migration safety, and rollback. |
 
 The decision to drop the `final` tier is recorded separately in [ADR 0004](../adr/0004-single-derived-data-tier.md).
 
@@ -154,7 +154,7 @@ Three practical constraints apply to the mapping table. No rename may differ fro
 2. **No producing script, no automatic verdict.** A dataset that no script in the repository produces is never classified automatically. It goes on a separate list for the owner's keep-or-delete ruling.
 3. **Deletion without item-level approval** is limited to junk (`.DS_Store`, `.Rapp.history`, ArcGIS lock files, and empty folders that no script names) and to duplicates that are confirmed identical by checksum and that have no reader, or whose only readers are repointed to the kept copy in the same change. Spreadsheet and GeoPackage exports that look made for people to open are not treated as duplicates, and go on the owner's ruling list.
 4. **Everything else** is deleted only if it is on the list the owner approved.
-5. **Protected areas** are never deleted from, including junk and duplicates inside them.
+5. **Protected areas** include junk and duplicates within them. The only exceptions are the two derived cache files individually listed at checkpoint 2. This does not extend to their directories or any other files.
 
 Agents never open data files, so they cannot compute checksums. The orchestrator computes them with a script and gives the results to the agents.
 
@@ -164,10 +164,10 @@ The Dropbox recovery window is the cloud undo for a deletion, and it is not yet 
 
 ## Shared sample builders
 
-**Candidate family.** Eighteen scripts read the prior-exposure or study-period cross-sections or call an existing sample builder, outside the upstream/downstream and descriptive folders. Phase 1 confirms membership by reading each one, and reports any addition or removal at checkpoint 1.
+**Confirmed family.** Seventeen scripts build samples directly or through shared helpers. The plotter `es_attention_cross_long_window.R` reads an existing result and is outside this family.
 
 - In `02_hedonic/`: `hedonic_bins_full.R`, `hedonic_continuous_full.R`, `hedonic_continuous_prior.R`, `hedonic_continuous_prior_idw.R`, `hedonic_continuous_prior_salience.R`, `hedonic_continuous_prior_window.R`, `hedonic_radius.R`, `hedonic_spatial_fes.R`, and `hedonic_time_series.R`.
-- In `05_news/`: `did_articles_prior.R`, `did_articles_windowed_prior.R`, `did_attention_prior_salience.R`, `did_trends_prior.R`, `did_articles_lagged_sales.R`, `did_trends_lagged_sales.R`, `did_sas_alerts_prior.R`, `did_sas_alerts_local_prior.R`, and `es_attention_cross_long_window.R`.
+- In `05_news/`: `did_articles_prior.R`, `did_articles_windowed_prior.R`, `did_attention_prior_salience.R`, `did_trends_prior.R`, `did_articles_lagged_sales.R`, `did_trends_lagged_sales.R`, `did_sas_alerts_prior.R`, and `did_sas_alerts_local_prior.R`.
 - The existing builders to extend are `build_intensive_sample()` in `05_news/sas_spec_utils.R`, and `prepare_intensive_sales_base()` and `prepare_intensive_rental_base()` in `05_news/news_lag_utils.R`.
 
 **Families left alone.** The near-far and within-property attention scripts already use shared builders. Repeat sales and long differences are unchanged. Upstream/downstream waits for its own review.
@@ -176,13 +176,37 @@ The Dropbox recovery window is the cloud undo for a deletion, and it is not yet 
 
 **Known traps to preserve exactly in step 1.** The join direction differs in `hedonic_continuous_full.R`. `news_lag_utils.R` carries duplicated price columns with `.x` and `.y` suffixes. `hedonic_bins_full.R` bins before it filters. Factor creation and level order, the trend origin, and singleton handling must all come out as they do today.
 
-**Step 1: exact reproduction.** Before any table is compared, the rebuilt sample is compared with the old one: same rows in the same order, same column types, same factor levels, and the same attrition at each filter. Every table the family produces must then be byte-identical to the phase 0 baseline. This step is done on the current data layout, before any path is renamed, so that a difference in a table can have only one cause.
+**Step 1.** Compare estimation samples before tables on the original layout. Check columns, types, factor levels, and row contents, including multiplicity. The legacy row order is reproducible only for `hedonic_continuous_full.R` and `hedonic_bins_full.R`. Check their order strictly and compare the other samples without regard to order. The old combined filters do not expose per-rule attrition. Record that limitation and report attrition in the shared builder. Apply the table comparison below.
 
 **Step 2: drift report.** For each difference between scripts, the report gives the rule in each script, the number of rows it affects, and the estimates with and without it. The known differences are the non-missing MSOA requirement (three hedonic scripts, but not the headline script they say they match), the observed-hours requirement (hedonic scripts, but not attention scripts), the positive-price filter, and the MSOA treatment in `did_trends_lagged_sales.R` against `did_articles_lagged_sales.R`.
 
 **Step 3: harmonisation by ruling.** The owner rules on each difference. An approved harmonisation is applied in its own commit, before the path update, and the affected tables are regenerated. Nothing is harmonised without a ruling on that specific difference. Tables in shared `output/`, the deck, and the paper are not updated as part of this job without a separate instruction.
 
 ---
+
+## Owner decisions at checkpoints 1 and 2
+
+The owner approved both checkpoints on 26 December 2026. Phase 1 reproduced all 101 baseline tables byte for byte before harmonisation. The following decisions govern the remaining work. Approval of the mapping does not authorise cutover.
+
+### Checkpoint 1. Sample rules for Phase 3
+
+- Use deterministic transaction identifier ordering and check it across repeat runs. Retain the join assertions. Assert one-to-one or many-to-one relationships as appropriate for the declared grain. Pass exposure paths into the salience helpers. Report initial, per-filter, and final counts.
+- Require both LSOA and MSOA, finite latitude and longitude, and finite easting and northing across the family. Require observed spill counts and hours and verify that their missingness agrees. Require finite positive prices before taking logs.
+- Centralise the study windows. Sales cover 2021–2024 and rentals cover 2021–2023. Derive the first eligible transaction date from the available exposure history and the requested window. A full twelve months is first available in January 2022. Require consistent, non-missing month and quarter identifiers.
+- Require all compared article measures to be finite in the windowed comparison. Other specifications require only their own measures.
+- Set the Post boundary centrally to August 2022, verify it against the 2021–2024 Trends peak, and derive quarter 7 from it. Use `(qtr_id - 1) / 4` for the trend, with 2021 Q1 at zero.
+- Use deterministic factor levels and common reference categories for property type, new-build status, duration, and the LSOA, MSOA, and LAD controls. Keep bedroom and bathroom counts numeric.
+- Keep broad transaction histories intact. Apply these sample rules in the builder. Defer changes to upstream transaction cleaning until after the separate upstream/downstream review.
+
+### Checkpoint 2. Approved layout
+
+The approved local records are under `temp/rename-data/checkpoint2/consolidated/`. Use the mapping table, deletion list, file preview, naming decisions, and special paths there in place of the earlier proposals. Keep the inventories, file-level evidence, and local run identifiers out of Git. The database is a separate live-only move. No additional file or empty directory is approved for deletion.
+
+- Preserve source filenames when regrouping raw folders. The only two approved raw removals are the exact derived postcode and river graph caches listed in the local deletion list. Keep the river cache directory.
+- Publish the crosswalk with the other four merge outputs. Place the Annual-Return Lookup and its diagnostics under sites. Keep the historical spill baseline and resolve recorded paths in code without rewriting the evidence. Keep the hydraulic datasets and the root codebook in place.
+- Retain the three primary rainfall totals and preserve the original yearly compatibility path. Stop writing the monthly and quarterly compatibility copies. Keep the two legacy river products distinct from the two obsolete flow tables.
+- Use the approved exposure, panel, proximity, and SAS names. Update the geographic source catalogue while leaving the LexisNexis folders and historical run records untouched.
+- After baseline B, retire the six approved historical notebooks and remove their three consumer manifest entries. Review dependent readers separately and preserve access to historical book results. Do not render or publish the book during this work.
 
 ## Code update
 
@@ -192,7 +216,7 @@ The Dropbox recovery window is the cloud undo for a deletion, and it is not yet 
 - **Editors are checked on resolved paths, not on text.** Moving a file between folders changes arguments as well as strings, because many references join a folder variable to a file name. The check for each edited file is that the set of paths it resolved to before, passed through the mapping table, equals the set it resolves to after.
 - **Two records in two places.** The dataset manifest, with one row per dataset, is tracked in Git as a TSV file, since the repository ignores CSV files and the code already names these paths publicly. The per-file move manifest, with checksums and raw file names, stays in Dropbox beside `data/` and out of the public repository.
 - **Comments and live documentation** are updated to the new names. Comment density in each file stays as it is.
-- **One committer.** Agents edit files and never commit. The orchestrator commits, one batch at a time.
+- **One committer.** Only the coordinator may commit, and only on the owner’s instruction.
 - Edits under `book/` trigger the `publish-book.yml` workflow when they reach `main`, so the book is republished at the merge.
 
 ### The static check
@@ -232,12 +256,12 @@ The owner chose this lighter rule over one that reran a reader of every renamed 
 
 | Output | Test |
 |---|---|
-| `.tex` tables | Byte-identical. |
+| `.tex` tables | Require exact text and a relative numerical tolerance of `1e-5`. List every table that differs at the byte level, even when it passes. |
 | CSV files | Equal within a relative tolerance of 1e-9. |
 | PDF figures | Identical pixels, ignoring embedded dates. |
 | `.rds` files | Equal contents, ignoring timestamps and stored paths. Three salience scripts save a creation time. |
 
-**Job files.** The runner's four job files cover 40 scripts. They omit the 14 descriptive scripts, the four dry-spill scripts, the two data loaders, and `hedonic_radius.R`, `hedonic_spatial_fes.R`, and `hedonic_time_series.R`, which are in the builder family. Phase 0 adds job entries, with arguments and memory weights, for every script in either baseline. `lexis_nexis_article_funnel.R` needs an `--export-dir` argument. The runner's default memory budget is 50 GB and the repeat-sales job is weighted at 43 GB, so the baselines run one job family at a time, with a timeout on each job.
+**Job files.** Use R 4.6.0 with `RSCRIPT_BIN` set explicitly and launch analyses only through `scripts/R/09_analysis/run_tools/run_parallel.py`. Test the descriptive, dry-spill, and data-load job files and the optional arguments before relying on them for baseline B. Confirm the export directory for the LexisNexis funnel. Keep jobs requiring missing packages disabled and do not install packages in the shared library. The Python loader is outside the R runner. Only one original baseline run exists for the repeat-sales and long-run scripts. Run baseline B twice for the selected jobs, one family at a time, with a timeout on each job.
 
 ---
 
@@ -265,35 +289,35 @@ The owner chose this lighter rule over one that reran a reader of every renamed 
 
 Editors and classifiers do not start until phase 0 has finished.
 
-### Phase 1: shared builders (about 3 Opus implementers and 3 Opus checkers)
+### Phase 1: shared builders (completed in the first run)
 
 - Confirm the family and build the shared builders to the interface above.
 - Compare samples, then tables, with baseline A.
 - Write the drift report.
 - **Checkpoint 1:** the owner rules on each harmonisation.
 
-### Phase 2: classify and name (about 14 Opus workers)
+### Phase 2: classify and name (completed in the first run)
 
 - The evidence table from phase 0 settles the clear cases mechanically: a dataset with a reader is kept.
 - About 10 workers take the judgement cases in batches by topic. These are the datasets with no recorded reader (about 80) and the datasets with no producing script (about 60). For the first group, the worker reads the code to confirm that no folder-level read, glob, or computed path reaches the dataset. For the second, the worker describes what the dataset appears to be and what, if anything, uses it, for the owner's ruling.
 - About 4 workers propose names. Each takes one part of the tree whole (the `raw/` folder groupings, the topic folders of `processed/`, and `analysis_datasets/`), so that names are chosen with their neighbours in view.
 
-### Phase 2b: review (about 12 Fable reviewers)
+### Phase 2b: review (completed in the first run)
 
 - Each "stale" verdict is attacked by a reviewer whose task is to find a reader the worker missed.
 - One reviewer checks the proposed names for consistency across the whole tree and against `CONCEPTS.md`.
 - Output: the deletion list, the no-producer ruling list, the mapping table, and the draft dataset manifest.
 - **Checkpoint 2:** the owner approves the deletion list, rules on the no-producer datasets, and approves the mapping table.
 
-### Phase 3: code update (about 18 Opus agents)
+### Phase 3: code update
 
 - Apply approved harmonisations first, each in its own commit.
 - Write the static check and test it on the old layout. Its output gives the rerun set.
 - Take baseline B, twice, for that rerun set.
 - Write the path-updating script and apply it to this branch. Write the move script.
-- About 3 implementers write the static check, the path-updating script, and the move script. About 10 editors then handle the references the script cannot rewrite, which are mainly paths built at run time and paths joined from folder variables, in batches by folder. About 5 checkers confirm each file on resolved paths.
+- Assign the three tools separately. Divide references that require manual edits into batches by folder, including paths built at run time or assembled from folder variables. Independent reviewers verify the resolved paths in each file against the approved mapping and review the tools before rehearsal.
 
-### Phase 4: verify (about 3 reviewers, plus scripts)
+### Phase 4: verify (three independent reviewers, plus scripts)
 
 - Build the second sandbox and point the worktree's `data` at it.
 - Rehearse the move script forwards and in reverse on a clone, including a deliberate interruption half-way.
@@ -336,7 +360,7 @@ The protocol is in the next section.
 
 ## Verification
 
-1. **Builders, on today's layout.** Samples match row for row, and every table in the builder family is byte-identical to baseline A.
+1. **Builders, on the original layout.** Verify the pre-harmonisation samples and tables against baseline A using the approved comparisons. Record each approved harmonisation separately before establishing baseline B.
 2. **Move integrity.** Every moved file has the same checksum before and after. The file count balances exactly: files before equals files moved plus files on the approved deletion list plus files left in place. Nothing under the protected areas is deleted.
 3. **Static check.** It passes on the new layout, after having passed its own two tests.
 4. **Targeted rerun on the new layout.** The rerun set matches baseline B under the tests in the table above.
@@ -346,20 +370,23 @@ The protocol is in the next section.
 
 ---
 
-## The swarm
+## Codex assignments for the remaining work
 
-| Phase | Agents | Model | Effort |
-|---|---|---|---|
-| 1. Shared builders | about 6 | Opus | High for implementers, medium for checkers |
-| 2. Classify and name | about 14 | Opus | Medium |
-| 2b. Review | about 12 | Fable | High |
-| 3. Code update | about 18 | Opus | High for the three tooling implementers, medium for editors and checkers |
-| 4. Verify | about 3 | Fable | High |
-| Total | about 55 | about 40 Opus, about 15 Fable | |
+Use GPT-6.3 Astra (`gpt-6.3-astra`) for the coordinator and every subagent, including any follow-up reviews. Set reasoning effort explicitly for each assignment.
 
-**Why the swarm is this size.** An agent's token use is dominated by what it reads, and every agent has to load the brief, the conventions, and its evidence before it starts. The first draft of this plan used about 105 agents. The reviews then moved the mechanical work into scripts (the evidence table, the path-updating script, and the static check), so agents are now assigned only where judgement is needed.
+| Assignment | Count | Reasoning effort |
+|---|---:|---|
+| Coordinate the work, integrate edits, and assess stop conditions | 1 | Extra high (`xhigh`) |
+| Implement the approved sample harmonisations | 2 | High (`high`) |
+| Build the static path checker and its self-tests | 1 | Extra high (`xhigh`) |
+| Build the path-updating script | 1 | High (`high`) |
+| Build the move script, journal, resume mechanism, and rollback | 1 | Extra high (`xhigh`) |
+| Edit paths that require manual changes | 6–8 | Medium (`medium`) |
+| Independently review code, resolved paths, and tooling | 4–6 | High (`high`) |
+| Independently check the deletion list, protected paths, and migration safety | 2 | Extra high (`xhigh`) |
+| Review the Phase 4 rehearsal, static checks, and baseline comparisons | 3 | High (`high`) |
 
-**Rough estimate.** About 14 to 16 million tokens and five to seven hours of unattended running across the two runs, scaled from about 185,000 tokens per agent in the planning session. The reruns account for most of the time and almost none of the tokens. Extra rounds on the shared builders are the main source of uncertainty.
+Plan for 21–25 assignments including the coordinator. Run at most three subagents at once. Give each subagent the shared brief, the applicable owner rulings, and a specific scope. Editors working concurrently must have disjoint file assignments. Reviewers must be independent of the work they check. The coordinator resolves conflicting findings against the evidence and alone launches runs or performs authorised Git writes.
 
 **Standing rules in every agent brief.**
 
@@ -369,7 +396,7 @@ The protocol is in the next section.
 - Read-only Git commands. No fetch with prune, and no change to any colleague's branch or tracking ref.
 - Match the comment density of each file, and never describe the change in a comment.
 
-**Run schedule.** Phases 0, 1, 2, and 2b run in one unattended block, since none of them needs an answer from the owner and none touches the shared folder. Checkpoints 1 and 2 follow. Phases 3 and 4 run as a second unattended block. The cutover is attended.
+**Run schedule.** Phases 0, 1, 2, and 2b formed the first unattended block. After the owner approves checkpoints 1 and 2, phases 3 and 4 form the second block. The cutover is attended.
 
 ---
 
@@ -379,7 +406,7 @@ These were not put to the owner one by one. Any of them can be vetoed at checkpo
 
 - The existing archive and snapshot folders inside `processed/` (`_old`, `_archive`, `archive`, and the dated baseline folders) are treated as ordinary stale candidates under the rules above.
 - `final/dat_panel_house` and `codebook_sewage.xlsx` go on the owner's ruling list. A Stata script still reads the first, and nothing reads the second.
-- Derived files found inside `raw/` are proposed for a move to `processed/`, never for deletion.
+- The checkpoint 2 ruling supersedes the proposed moves for the two derived caches inside `raw/`. The exact paths are in the local deletion list.
 - Duplicate folders inside `raw/` are grouped side by side and not merged.
 - The LexisNexis folders are not touched at all, including the loose files at the top of `processed/lexis_nexis/`.
 - The old copies of `scripts/`, `book/`, and `docs/` in the Dropbox project folder count as readers under the evidence standard, and are not updated.
@@ -394,7 +421,7 @@ These were not put to the owner one by one. Any of them can be vetoed at checkpo
 | A clone silently takes real disk space. | A pilot on one file, then free space measured before and after each clone, with a 5 GB stop. |
 | The live folder changes between approval and cutover. | A write freeze, a fresh inventory, and a stop on unmapped files or changed deletion candidates. |
 | The move fails half-way. | A journal, resume and reverse paths rehearsed in phase 4, and deletion only after the moves are verified. |
-| A dataset is deleted that someone needed. | The evidence standard covers every branch, worktree, language, and the Dropbox-side code, a Fable reviewer attacks each verdict, the owner approves the list, and two undo routes exist. |
+| A dataset is deleted that someone needed. | The evidence standard covers every branch, worktree, language, and the Dropbox-side code. Independent Astra reviewers check each proposed deletion against the evidence and owner rulings. The owner approves the list, and two undo routes exist. |
 | A path is built at run time and missed. | The static check fails on any unresolved expression, and those scripts are always rerun. |
 | An edited path points at the wrong file, and that file exists. | The per-file comparison of resolved paths against the mapping table. This is not backed by a rerun for most scripts. |
 | A script takes a fallback route when a renamed file is missing. | Every `file.exists()` on a renamed path is listed and read. |
