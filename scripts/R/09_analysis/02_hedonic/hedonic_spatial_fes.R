@@ -90,7 +90,7 @@ CONFIG <- list(
 # Load property characteristics and locations.
 read_market <- function(spec) {
   variables <- c(
-    spec$key, spec$price, "month_id", "lsoa", "msoa",
+    spec$key, spec$price, "month_id", "qtr_id", "lsoa", "msoa",
     "easting", "northing", "latitude", "longitude", spec$controls
   )
   arrow::read_parquet(spec$property_path, col_select = all_of(variables))

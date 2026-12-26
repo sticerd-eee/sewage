@@ -246,7 +246,7 @@ main <- function() {
 
   cat("Loading SAS national notification series...\n")
   attention <- load_sas_national_quarterly(CONFIG$sas_path)
-  transactions <- load_transactions()
+  transactions <- load_transactions(intensive = TRUE)
 
   results <- purrr::map(
     CONFIG$radii, run_for_radius, transactions = transactions, attention = attention

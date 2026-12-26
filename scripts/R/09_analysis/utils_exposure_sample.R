@@ -27,20 +27,41 @@
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 
+RADIUS_BASE_YEAR <- 2021L
+RADIUS_SPILL_START <- as.Date("2021-01-01")
+
 EXPOSURE_MARKETS <- list(
   sales = list(
+    end_year = 2024L,
     id = "house_id",
     price = "price",
     controls = c("property_type", "old_new", "duration"),
     factor_controls = c("property_type", "old_new", "duration")
   ),
   rentals = list(
+    end_year = 2023L,
     id = "rental_id",
     price = "listing_price",
     controls = c("property_type", "bedrooms", "bathrooms"),
     factor_controls = "property_type"
   )
 )
+
+#' First and last eligible transaction months
+#'
+#' @param market Character market name (`sales` or `rentals`).
+#' @param window Exposure window (`prior`, `prior_12m`, or `study_period`).
+#' @return Two inclusive month identifiers, with January 2021 equal to one.
+radius_month_bounds <- function(market, window = "prior") {
+  market <- match.arg(market, names(EXPOSURE_MARKETS))
+  window <- match.arg(window, c("prior", "prior_12m", "study_period"))
+  history_year <- as.integer(format(RADIUS_SPILL_START, "%Y"))
+  history_month <- as.integer(format(RADIUS_SPILL_START, "%m"))
+  first_spill_month <- (history_year - RADIUS_BASE_YEAR) * 12L + history_month
+  full_months <- if (window == "prior_12m") 12L else 0L
+  last_month <- (EXPOSURE_MARKETS[[market]]$end_year - RADIUS_BASE_YEAR + 1L) * 12L
+  c(max(1L, first_spill_month + full_months), last_month)
+}
 
 #' Print the rows dropped by one sample rule
 #'
@@ -73,9 +94,6 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param exposure_columns Exposure columns to keep, in order. The elements named
 #'   `count` and `hours` must be observed together. When the price is among the
 #'   columns, the joined prices are suffixed `.x` and `.y`.
-#' @param required Columns that must be present beyond geography and controls.
-#' @param month_bounds First and last `month_id` to keep, or `NULL` for no date
-#'   rule.
 #' @param quarter_data Data frame with one row per `qtr_id`, or `NULL`.
 #'   Transactions in other quarters are dropped.
 #' @param quarter_required Columns of `quarter_data` that must be finite.
@@ -101,8 +119,6 @@ build_radius_sample <- function(
   exposure_path,
   transactions,
   exposure_columns,
-  required = character(),
-  month_bounds = NULL,
   quarter_data = NULL,
   quarter_required = character(),
   spatial_policy,
@@ -130,6 +146,10 @@ build_radius_sample <- function(
   }
 
   spec <- EXPOSURE_MARKETS[[market]]
+  month_bounds <- radius_month_bounds(market, window)
+  if (!is.numeric(transactions$month_id) || !is.numeric(transactions$qtr_id)) {
+    stop("Transactions require numeric `month_id` and `qtr_id` columns.", call. = FALSE)
+  }
   coordinates <- c("latitude", "longitude", "easting", "northing")
   missing_geo <- setdiff(c("lsoa", "msoa", coordinates), names(transactions))
   if (length(missing_geo)) {
@@ -204,19 +224,22 @@ build_radius_sample <- function(
     keep <<- kept
   }
 
-  if (!is.null(month_bounds)) {
-    apply_rule(
-      paste("month_id from", month_bounds[[1]], "to", month_bounds[[2]]),
-      data$month_id >= month_bounds[[1]] & data$month_id <= month_bounds[[2]]
-    )
+  for (col in c("month_id", "qtr_id")) {
+    period <- data[[col]]
+    apply_rule(paste(col, "valid integer"), is.finite(period) & period == floor(period))
   }
+  apply_rule(
+    paste("month_id from", month_bounds[[1]], "to", month_bounds[[2]]),
+    data$month_id >= month_bounds[[1]] & data$month_id <= month_bounds[[2]]
+  )
+  apply_rule("quarter matches month", data$qtr_id == (data$month_id - 1) %/% 3 + 1)
   for (col in measures) {
     apply_rule(paste(col, "observed"), !is.na(data[[col]]))
   }
   for (col in quarter_required) {
     apply_rule(paste(col, "finite"), is.finite(data[[col]]))
   }
-  for (col in setdiff(c("lsoa", "msoa", required, spec$controls), coordinates)) {
+  for (col in c("lsoa", "msoa", spec$controls)) {
     apply_rule(paste(col, "present"), !is.na(data[[col]]))
   }
   for (col in coordinates) {

@@ -92,8 +92,8 @@ CONFIG <- list(
 # latitude/longitude for spatial_vcov().
 read_market <- function(spec) {
   variables <- c(
-    spec$key, spec$price, spec$controls,
-    "lsoa", "msoa", "month_id", "latitude", "longitude", "easting", "northing"
+    spec$key, spec$price, spec$controls, "month_id", "qtr_id",
+    "lsoa", "msoa", "latitude", "longitude", "easting", "northing"
   )
   arrow::read_parquet(spec$property_path, col_select = all_of(variables))
 }

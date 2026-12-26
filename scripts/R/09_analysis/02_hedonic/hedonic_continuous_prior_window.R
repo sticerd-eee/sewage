@@ -61,31 +61,26 @@ CONFIG <- list(
 
 MARKETS <- list(
   sale = list(
-    id = "house_id",
-    price = "price",
     properties = here::here("data", "processed", "house_price.parquet"),
     exposure = here::here(
       "data", "processed", "cross_section", "sales", "prior_12m_to_sale"
     ),
-    required = c("property_type", "old_new", "duration"),
     factors = c("property_type", "old_new", "duration"),
     columns = c(
-      "house_id", "price", "property_type", "old_new", "duration", "month_id",
+      "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
       "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
     )
   ),
   rental = list(
-    id = "rental_id",
-    price = "listing_price",
     properties = here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
     exposure = here::here(
       "data", "processed", "cross_section", "rentals", "prior_12m_to_rental"
     ),
-    required = c("property_type", "bedrooms", "bathrooms"),
     factors = "property_type",
     columns = c(
       "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
-      "month_id", "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
+      "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
+      "easting", "northing"
     )
   )
 )
@@ -110,9 +105,6 @@ load_market_sample <- function(name, market, radius_m, properties) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    # Spill records start in January 2021, so only transactions from January 2022
-    # (month_id 13) have a full twelve-month window.
-    month_bounds = c(13L, Inf),
     spatial_policy = "any_overflow",
     calendar = "month",
     trend = "calendar_year",

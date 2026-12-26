@@ -87,7 +87,7 @@ CONFIG <- list(
 # hedonic_continuous_prior.R.
 read_market <- function(spec) {
   columns <- c(
-    spec$key, spec$price, "qtr_id", "lsoa", "msoa",
+    spec$key, spec$price, "month_id", "qtr_id", "lsoa", "msoa",
     "latitude", "longitude", "easting", "northing", spec$controls
   )
   arrow::read_parquet(spec$property_path, col_select = all_of(columns))
@@ -105,7 +105,6 @@ quarterly_changes <- function(properties, market, spec, radius_m) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    required = "qtr_id",
     spatial_policy = "any_overflow"
   ) |>
     select(-spill_hrs_weekly_avg, -lsoa, -all_of(spec$price))

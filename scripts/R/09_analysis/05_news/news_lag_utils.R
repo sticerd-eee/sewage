@@ -122,33 +122,19 @@ join_lagged_cumulative_articles <- function(
 #'
 #' @param sales_path Character path to `house_price.parquet`.
 #' @param rental_path Character path to `zoopla_rentals.parquet`.
-#' @param start_month_id Integer first transaction month to retain.
-#' @param sales_end_month_id Integer last sales month to retain.
-#' @param rental_end_month_id Integer last rental month to retain.
-#' @param base_year Calendar year of the first transaction quarter.
 #' @return Named list with `sales` and `rentals` tibbles.
 load_intensive_transactions <- function(
   sales_path,
-  rental_path,
-  start_month_id,
-  sales_end_month_id,
-  rental_end_month_id,
-  base_year = 2021L
+  rental_path
 ) {
   cat("Loading global sales and rental transactions...\n")
 
   sales <- arrow::open_dataset(sales_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= start_month_id,
-      .data$month_id <= sales_end_month_id
-    ) |>
     dplyr::select(
       "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
       "longitude", "easting", "northing", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
-    add_calendar_quarter(base_year) |>
     dplyr::mutate(
       property_type = forcats::as_factor(.data$property_type),
       old_new = forcats::as_factor(.data$old_new),
@@ -156,18 +142,12 @@ load_intensive_transactions <- function(
     )
 
   rentals <- arrow::open_dataset(rental_path) |>
-    dplyr::filter(
-      !is.na(.data$month_id),
-      .data$month_id >= start_month_id,
-      .data$month_id <= rental_end_month_id
-    ) |>
     dplyr::select(
       "rental_id", "listing_price", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "easting", "northing", "property_type", "bedrooms",
       "bathrooms"
     ) |>
     dplyr::collect() |>
-    add_calendar_quarter(base_year) |>
     dplyr::mutate(property_type = forcats::as_factor(.data$property_type))
 
   list(sales = sales, rentals = rentals)
@@ -181,15 +161,11 @@ load_intensive_transactions <- function(
 #' @param radius Integer search radius in metres.
 #' @param sales Sales transactions from `load_intensive_transactions()`.
 #' @param cross_section_path Character path to the prior-exposure cross-section.
-#' @param start_month_id Integer first transaction month to retain.
-#' @param end_month_id Integer last transaction month to retain.
 #' @return Tibble of transactions with weekly-average spill exposure.
 prepare_intensive_sales_base <- function(
   radius,
   sales,
-  cross_section_path,
-  start_month_id,
-  end_month_id
+  cross_section_path
 ) {
   cat(sprintf("Loading %dm sales cross-section...\n", radius))
 
@@ -203,9 +179,8 @@ prepare_intensive_sales_base <- function(
       "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
       "annual_returns_na_then_absent"
     ),
-    required = "month_id",
-    month_bounds = c(start_month_id, end_month_id),
     spatial_policy = "any_overflow",
+    calendar = "quarter",
     factor_policy = "controls_msoa"
   )
 
@@ -220,15 +195,11 @@ prepare_intensive_sales_base <- function(
 #' @param radius Integer search radius in metres.
 #' @param rentals Rental transactions from `load_intensive_transactions()`.
 #' @param cross_section_path Character path to the prior-exposure cross-section.
-#' @param start_month_id Integer first transaction month to retain.
-#' @param end_month_id Integer last transaction month to retain.
 #' @return Tibble of transactions with weekly-average spill exposure.
 prepare_intensive_rental_base <- function(
   radius,
   rentals,
-  cross_section_path,
-  start_month_id,
-  end_month_id
+  cross_section_path
 ) {
   cat(sprintf("Loading %dm rental cross-section...\n", radius))
 
@@ -242,9 +213,8 @@ prepare_intensive_rental_base <- function(
       "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
       "annual_returns_na_then_absent"
     ),
-    required = "month_id",
-    month_bounds = c(start_month_id, end_month_id),
     spatial_policy = "any_overflow",
+    calendar = "quarter",
     factor_policy = "controls_msoa"
   )
 

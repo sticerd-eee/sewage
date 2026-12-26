@@ -169,7 +169,7 @@ main <- function() {
 
   cat("Loading SAS overflow link and notifications...\n")
   sas <- load_sas_overflow_link(CONFIG$sas_dir)
-  transactions <- load_transactions()
+  transactions <- load_transactions(intensive = TRUE)
 
   results <- purrr::map(CONFIG$radii, run_for_radius, transactions = transactions, sas = sas)
   estimates <- purrr::map_dfr(results, "estimates")

@@ -100,7 +100,11 @@ MARKETS <- list(
 load_attention <- function(measure) {
   if (measure$attention == "post") {
     # Post starts in 2022 Q3, the quarter of the August 2022 Google Trends peak.
-    return(tibble::tibble(qtr_id = 1:16, post = as.integer(qtr_id >= measure$post_qtr_id)))
+    quarters <- (radius_month_bounds("sales") - 1L) %/% 3L + 1L
+    return(tibble::tibble(
+      qtr_id = seq.int(quarters[[1]], quarters[[2]]),
+      post = as.integer(qtr_id >= measure$post_qtr_id)
+    ))
   }
   load_quarterly_articles_data(
     measure$articles_path, origin = as.Date("1989-03-01")
@@ -111,8 +115,6 @@ load_attention <- function(measure) {
 prepare_salience_intensive <- function(transactions, exposure_path, attention_data, market, measure) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
-  # Rentals end in December 2023 because no 2024 rental data are available.
-  end_month <- if (market == "sales") 48L else 36L
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
     c("property_type", "bedrooms", "bathrooms")
   factors <- if (market == "sales") controls else "property_type"
@@ -129,8 +131,6 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
     exposure_path = exposure_path,
     transactions = transactions,
     exposure_columns = c(count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"),
-    required = "qtr_id",
-    month_bounds = c(1L, end_month),
     quarter_data = attention_data,
     quarter_required = measure$attention,
     spatial_policy = "any_overflow",

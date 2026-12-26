@@ -76,7 +76,7 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "lsoa", "msoa",
+      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa",
       "latitude", "longitude", "easting", "northing", controls
     ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))

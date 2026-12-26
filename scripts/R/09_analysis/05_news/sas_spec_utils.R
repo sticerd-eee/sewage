@@ -94,13 +94,17 @@ map_markets <- function(f, ...) {
   purrr::map(purrr::set_names(names(MARKETS)), f, ...)
 }
 
-#' Load the transactions of both markets for the study period
-load_transactions <- function() {
+#' Load the transactions of both markets
+#'
+#' @param intensive Leave the study-period filter to the radius sample builder.
+load_transactions <- function(intensive = FALSE) {
   cat("Loading sales and rental transactions...\n")
-  list(
+  transactions <- list(
     sales = load_sales_transactions(MARKETS$sales$transactions_path),
     rentals = load_rental_transactions(MARKETS$rentals$transactions_path)
-  ) |>
+  )
+  if (intensive) return(transactions)
+  transactions |>
     purrr::imap(function(d, market) {
       dplyr::filter(d, .data$month_id >= 1L, .data$month_id <= MARKETS[[market]]$end_month_id)
     })

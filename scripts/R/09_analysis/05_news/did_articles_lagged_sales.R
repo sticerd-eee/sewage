@@ -76,10 +76,6 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  analysis_start_month_id = 1L,
-  sales_end_month_id = 48L,
-  # December 2023, because no 2024 rental data are available.
-  rental_end_month_id = 36L,
   # 2020 Q1, the quarter that lag 4 reaches from 2021 Q1 (qtr_id 1).
   article_start_qtr_id = -3L,
   articles_path = here::here(
@@ -288,10 +284,7 @@ main <- function() {
   articles <- load_articles()
   transactions <- load_intensive_transactions(
     sales_path = CONFIG$sales_path,
-    rental_path = CONFIG$rental_path,
-    start_month_id = CONFIG$analysis_start_month_id,
-    sales_end_month_id = CONFIG$sales_end_month_id,
-    rental_end_month_id = CONFIG$rental_end_month_id
+    rental_path = CONFIG$rental_path
   )
   results_by_radius <- vector("list", length(CONFIG$radii))
   names(results_by_radius) <- paste0(CONFIG$radii, "m")
@@ -303,16 +296,12 @@ main <- function() {
     sales_base <- prepare_intensive_sales_base(
       radius,
       transactions$sales,
-      cross_section_path = CONFIG$sales_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$sales_end_month_id
+      cross_section_path = CONFIG$sales_cross_section_path
     )
     rental_base <- prepare_intensive_rental_base(
       radius,
       transactions$rentals,
-      cross_section_path = CONFIG$rental_cross_section_path,
-      start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$rental_end_month_id
+      cross_section_path = CONFIG$rental_cross_section_path
     )
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(sales_base, articles, radius),

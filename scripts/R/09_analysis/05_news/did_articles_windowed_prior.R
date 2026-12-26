@@ -75,9 +75,6 @@ source(
 # 1. Configuration
 # ==============================================================================
 CONFIG <- list(
-  sales_end_qtr_id = 16L,
-  # 2023 Q4, because no 2024 rental data are available.
-  rental_end_qtr_id = 12L,
   windows = windowed_article_quarterly_windows,
   radii = unname(windowed_article_intensive_radii),
   article_path = here::here(
@@ -137,11 +134,10 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     exposure_columns = c(
       "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    required = "qtr_id",
     quarter_data = articles,
     quarter_required = article_log_columns(articles),
     spatial_policy = "any_overflow",
-    before_filter = add_calendar_quarter,
+    calendar = "quarter",
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"
   )
@@ -170,11 +166,10 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     exposure_columns = c(
       "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    required = "qtr_id",
     quarter_data = articles,
     quarter_required = article_log_columns(articles),
     spatial_policy = "any_overflow",
-    before_filter = add_calendar_quarter,
+    calendar = "quarter",
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"
   )
@@ -376,16 +371,8 @@ write_window_comparison_table <- function(models_by_measure) {
 run_for_radius <- function(rad, sales, rentals, articles) {
   cat("\n========================== Radius:", rad, "m ==========================\n")
 
-  # The transactions are not filtered by date, so the join on `qtr_id` ends each
-  # market's sample at these quarters.
-  sales_articles <- dplyr::filter(
-    articles, .data$qtr_id <= CONFIG$sales_end_qtr_id
-  )
-  rental_articles <- dplyr::filter(
-    articles, .data$qtr_id <= CONFIG$rental_end_qtr_id
-  )
-  dat <- prepare_sales_analysis_data(rad, sales_articles, sales)
-  dat_rental <- prepare_rental_analysis_data(rad, rental_articles, rentals)
+  dat <- prepare_sales_analysis_data(rad, articles, sales)
+  dat_rental <- prepare_rental_analysis_data(rad, articles, rentals)
 
   salience_cols <- windowed_article_quarterly_salience_cols
   models_by_measure <- purrr::imap(salience_cols, function(salience_col, measure) {

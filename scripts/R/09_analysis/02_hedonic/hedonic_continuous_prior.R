@@ -87,7 +87,7 @@ sales <- rio::import(
   here::here("data", "processed", "house_price.parquet"),
   trust = TRUE,
   col_select = c(
-    "house_id", "price", "property_type", "old_new", "duration", "month_id",
+    "house_id", "price", "property_type", "old_new", "duration", "month_id", "qtr_id",
     "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
   )
 ) |>
@@ -103,7 +103,8 @@ rentals <- rio::import(
   trust = TRUE,
   col_select = c(
     "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
-    "month_id", "longitude", "latitude", "lsoa", "msoa", "easting", "northing"
+    "month_id", "qtr_id", "longitude", "latitude", "lsoa", "msoa",
+    "easting", "northing"
   )
 ) |>
   mutate(

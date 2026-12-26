@@ -163,8 +163,6 @@ run_for_radius <- function(RAD) {
       "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
       "n_spill_sites"
     ),
-    required = "month_id",
-    month_bounds = c(1L, 48L),
     quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
@@ -190,9 +188,6 @@ run_for_radius <- function(RAD) {
       "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
       "n_spill_sites"
     ),
-    required = "month_id",
-    # No 2024 rental data are available.
-    month_bounds = c(1L, 36L),
     quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),
     quarter_required = "log_cumulative_articles",
     spatial_policy = "any_overflow",
