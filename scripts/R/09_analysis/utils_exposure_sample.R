@@ -86,8 +86,7 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #'   which only the study-period cross-section holds.
 #' @param exposure_policy `count_observed` or `count_and_hours_observed`.
 #'   Exposure is NA when any overflow within the radius has unknown evidence.
-#' @param row_order Left table of the join, whose row order the sample keeps:
-#'   `exposure` or `transactions`.
+#' @param join_left Left table of the join, `exposure` or `transactions`.
 #' @param before_filter Function applied to the joined data, before `log_price`
 #'   is added and any rule below the joins drops a row.
 #' @param calendar `month` adds `lad`, `year`, and `quarter` from the transaction
@@ -97,7 +96,8 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param factor_policy `as_loaded` leaves every column as it is. The others drop
 #'   the unused levels of the factor controls, and `controls_msoa` and
 #'   `controls_msoa_lsoa` also make those locations factors.
-#' @return Data frame of the class of the left table, with `log_price` added.
+#' @return Data frame of the class of the left table, with `log_price` added
+#'   and rows in ascending order of transaction identifier.
 build_radius_sample <- function(
   market,
   radius_m,
@@ -112,7 +112,7 @@ build_radius_sample <- function(
   price_policy,
   spatial_policy,
   exposure_policy,
-  row_order = "exposure",
+  join_left = "exposure",
   before_filter = identity,
   calendar = "none",
   trend = "none",
@@ -125,7 +125,7 @@ build_radius_sample <- function(
   exposure_policy <- match.arg(
     exposure_policy, c("count_observed", "count_and_hours_observed")
   )
-  row_order <- match.arg(row_order, c("exposure", "transactions"))
+  join_left <- match.arg(join_left, c("exposure", "transactions"))
   calendar <- match.arg(calendar, c("none", "month", "quarter"))
   trend <- match.arg(trend, c("none", "calendar_year", "since_2021q1"))
   factor_policy <- match.arg(
@@ -141,26 +141,33 @@ build_radius_sample <- function(
   }
 
   # Exposure within the radius -------------------------------------------------
+  log_step("initial transactions", nrow(transactions), nrow(transactions))
+  count_exposure <- function(rows) {
+    rows |>
+      dplyr::count() |>
+      dplyr::collect() |>
+      dplyr::pull("n")
+  }
   in_radius <- arrow::open_dataset(exposure_path) |>
     dplyr::filter(.data$radius == .env$radius_m)
-  n_in_radius <- in_radius |>
-    dplyr::count() |>
-    dplyr::collect() |>
-    dplyr::pull("n")
+  n_in_radius <- count_exposure(in_radius)
   log_step("exposure rows at this radius", n_in_radius, n_in_radius)
 
+  n_eligible <- n_in_radius
   if (spatial_policy == "eligible_any_overflow") {
     in_radius <- dplyr::filter(in_radius, .data$spatially_eligible)
+    n_eligible <- count_exposure(in_radius)
+    log_step("spatially_eligible", n_in_radius, n_eligible)
   }
   exposure <- in_radius |>
     dplyr::filter(.data$n_spill_sites > 0L) |>
     # A named vector would rename the columns.
     dplyr::select(dplyr::all_of(unname(c(spec$id, exposure_columns)))) |>
     dplyr::collect()
-  log_step(spatial_policy, n_in_radius, nrow(exposure))
+  log_step("n_spill_sites > 0", n_eligible, nrow(exposure))
 
   # Joins ----------------------------------------------------------------------
-  data <- if (row_order == "exposure") {
+  data <- if (join_left == "exposure") {
     dplyr::inner_join(exposure, transactions, by = spec$id, relationship = "one-to-one")
   } else {
     dplyr::inner_join(transactions, exposure, by = spec$id, relationship = "one-to-one")
@@ -182,7 +189,7 @@ build_radius_sample <- function(
   # The transaction price, also where the exposure file's own price is kept
   price_col <- spec$price
   if (spec$price %in% exposure_columns) {
-    price_col <- paste0(spec$price, if (row_order == "exposure") ".y" else ".x")
+    price_col <- paste0(spec$price, if (join_left == "exposure") ".y" else ".x")
   }
   data <- dplyr::mutate(data, log_price = log(.data[[price_col]]))
   if (trend == "since_2021q1") {
@@ -245,5 +252,10 @@ build_radius_sample <- function(
       )
   }
 
+  if (anyNA(data[[spec$id]]) || anyDuplicated(data[[spec$id]]) > 0L) {
+    stop("The sample requires unique, non-missing values of ", spec$id, ".", call. = FALSE)
+  }
+  data <- dplyr::arrange(data, .data[[spec$id]], .locale = "C")
+  log_step("final sample", nrow(data), nrow(data))
   data
 }

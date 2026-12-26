@@ -114,7 +114,7 @@ dat_sales_clean <- build_radius_sample(
   price_policy = "unchecked",
   spatial_policy = "eligible_any_overflow",
   exposure_policy = "count_and_hours_observed",
-  row_order = "transactions",
+  join_left = "transactions",
   calendar = "month",
   trend = "calendar_year",
   factor_policy = "controls"
@@ -169,7 +169,7 @@ dat_rental_clean <- build_radius_sample(
   price_policy = "unchecked",
   spatial_policy = "eligible_any_overflow",
   exposure_policy = "count_and_hours_observed",
-  row_order = "transactions",
+  join_left = "transactions",
   calendar = "month",
   trend = "calendar_year",
   factor_policy = "controls"
