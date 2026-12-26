@@ -38,6 +38,8 @@ processed/geography/legacy/river_flow_lines.parquet	cleaned source	scripts/pytho
 processed/lexis_nexis	frozen	none	none	not applicable (frozen folder)	restricted	folder (json, txt, parquet, xlsx, csv)	none
 processed/lexis_nexis/district_month.parquet	frozen	scripts/R/06_analysis_datasets/build_lexis_nexis_district_month.R	06	LAD25CD, month	restricted	parquet (single file)	none
 processed/model_estimation	frozen	none	none	not applicable (frozen folder)	open	folder (csv)	none
+processed/model_estimation/msoa_characteristics.csv	estimation input	scripts/R/06_analysis_datasets/msoa_characteristics.R	06	msoa11cd	open	csv	none
+processed/model_estimation/msoa_spill_exposure.csv	estimation input	scripts/R/06_analysis_datasets/msoa_spill_exposure.R	06	msoa11cd	open	csv	none
 processed/planar distances	frozen	none	none	not applicable (frozen folder)	open	folder (csv, xlsx)	none
 processed/proximity/coordinate_nearest_site_group_long_run.parquet	lookup	scripts/R/04_feature_engineering/site_nearest_long_run_match.R	04	easting, northing	restricted	parquet (single file)	none
 processed/proximity/rentals_site_group_pairs_within_10km.parquet	lookup	scripts/R/04_feature_engineering/site_rental_match.R	04	rental_id, site_id	restricted	parquet (single file)	none

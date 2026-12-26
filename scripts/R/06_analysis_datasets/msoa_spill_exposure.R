@@ -9,12 +9,12 @@
 # Date: 2026-12-22
 #
 # Inputs:
-#   - data/processed/agg_spill_stats/agg_spill_yr.parquet
-#   - data/processed/matched_events_annual_data/site_group_crosswalk.parquet
-#   - data/processed/unique_spill_sites.parquet
+#   - data/processed/spills/site_group_spills_yearly.parquet
+#   - data/processed/spills/matched_events/site_group_crosswalk.parquet
+#   - data/processed/sites/unique_spill_sites.parquet
 #   - data/processed/model_estimation/PW_centroids_MSOA_2011_tidy.csv
-#   - data/raw/uk_postcodes/2602_uk_postcodes.csv
-#   - data/raw/census_2021_postcode_estimates/pcd_p001.csv
+#   - data/raw/geography/uk_postcodes/2602_uk_postcodes.csv
+#   - data/raw/census/postcode_estimates_2021/pcd_p001.csv
 #   - data/raw/shapefiles/MSOA_shapefile_2011/MSOA_2011_EW_BGC_V3.shp
 #
 # Outputs:
@@ -50,16 +50,18 @@ AREA_MARGIN_M <- 250
 N_NEIGHBOURS <- 5
 
 CONFIG <- list(
-  annual_spills_path = here::here("data", "processed", "agg_spill_stats", "agg_spill_yr.parquet"),
-  crosswalk_path = here::here(
-    "data", "processed", "matched_events_annual_data", "site_group_crosswalk.parquet"
+  annual_spills_path = here::here(
+    "data", "processed", "spills", "site_group_spills_yearly.parquet"
   ),
-  spill_sites_path = here::here("data", "processed", "unique_spill_sites.parquet"),
+  crosswalk_path = here::here(
+    "data", "processed", "spills", "matched_events", "site_group_crosswalk.parquet"
+  ),
+  spill_sites_path = here::here("data", "processed", "sites", "unique_spill_sites.parquet"),
   model_locations_path = here::here(
     "data", "processed", "model_estimation", "PW_centroids_MSOA_2011_tidy.csv"
   ),
-  postcodes_path = here::here("data", "raw", "uk_postcodes", "2602_uk_postcodes.csv"),
-  residents_path = here::here("data", "raw", "census_2021_postcode_estimates", "pcd_p001.csv"),
+  postcodes_path = here::here("data", "raw", "geography", "uk_postcodes", "2602_uk_postcodes.csv"),
+  residents_path = here::here("data", "raw", "census", "postcode_estimates_2021", "pcd_p001.csv"),
   boundaries_path = here::here(
     "data", "raw", "shapefiles", "MSOA_shapefile_2011", "MSOA_2011_EW_BGC_V3.shp"
   ),

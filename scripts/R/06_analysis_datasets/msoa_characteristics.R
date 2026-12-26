@@ -11,7 +11,7 @@
 # Inputs:
 #   - data/processed/model_estimation/PW_centroids_MSOA_2011_tidy.csv
 #   - data/raw/model_estimation/SAM_MSOA_DEC_2011_EW.csv
-#   - data/raw/census_2011_accommodation_type/ks401ew_msoa_2011.csv
+#   - data/raw/census/accommodation_type_2011/ks401ew_msoa_2011.csv
 #   - data/raw/shapefiles/UK_Nations/CTRY_DEC_2024_UK_BGC.shp
 #   - data/raw/rivers/oprvrs_essh_gb/data/WatercourseLink.shp
 #   - data/raw/rivers/digimap_download_ceh_integrated_hydrological/ihdtm-2016_6024334/14jan16_HGHT_0_000_000_700_1300.asc
@@ -45,7 +45,7 @@ CONFIG <- list(
   ),
   districts_path = here::here("data", "raw", "model_estimation", "SAM_MSOA_DEC_2011_EW.csv"),
   housing_path = here::here(
-    "data", "raw", "census_2011_accommodation_type", "ks401ew_msoa_2011.csv"
+    "data", "raw", "census", "accommodation_type_2011", "ks401ew_msoa_2011.csv"
   ),
   countries_path = here::here(
     "data", "raw", "shapefiles", "UK_Nations", "CTRY_DEC_2024_UK_BGC.shp"
