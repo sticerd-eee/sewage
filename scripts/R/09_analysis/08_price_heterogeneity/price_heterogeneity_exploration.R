@@ -10,17 +10,17 @@
 # Date: 2026-12-24
 #
 # Inputs:
-#   - data/processed/house_price.parquet
-#   - data/processed/house_price_long_run.parquet
-#   - data/processed/zoopla/zoopla_rentals.parquet
-#   - data/processed/cross_section/sales/prior_to_sale/
-#   - data/processed/cross_section/rentals/prior_to_rental/
-#   - data/processed/cross_section/sales/prior_to_sale_house_site/
-#   - data/processed/cross_section/rentals/prior_to_rental_rental_site/
+#   - data/processed/transactions/sales.parquet
+#   - data/processed/transactions/sales_long_run.parquet
+#   - data/processed/transactions/rentals.parquet
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental/
+#   - data/processed/analysis_datasets/cross_section/sales/prior_to_sale_site_group_pairs/
+#   - data/processed/analysis_datasets/cross_section/rentals/prior_to_rental_site_group_pairs/
 #   - data/processed/upstream_downstream/spill_house_signed.csv
 #   - data/processed/upstream_downstream/spill_rental_signed.csv
 #   - data/processed/model_estimation/OD_matrix_NSSEC_2011_MSOA_tidy.csv
-#   - data/raw/uk_postcodes/Documents/MSOA (2011) names and codes UK as at 12_12.csv
+#   - data/raw/geography/uk_postcodes/Documents/MSOA (2011) names and codes UK as at 12_12.csv
 #
 # Outputs:
 #   - temp/price-heterogeneity/estimates.csv
@@ -113,7 +113,7 @@ dir.create(table_dir, recursive = TRUE, showWarnings = FALSE)
 # share.
 
 pre_period_sales <- function(months) {
-  arrow::open_dataset(here::here("data", "processed", "house_price_long_run.parquet")) |>
+  arrow::open_dataset(here::here("data", "processed", "transactions", "sales_long_run.parquet")) |>
     filter(
       month_id >= months[1], month_id <= months[2],
       !is.na(price), price > 0,
@@ -158,7 +158,7 @@ rm(pre_sales_early)
 # Map 2011 MSOA codes (msoa11cd) to MSOA names (msoa) for the NS-SEC join.
 msoa_names <- rio::import(
   here::here(
-    "data", "raw", "uk_postcodes", "Documents",
+    "data", "raw", "geography", "uk_postcodes", "Documents",
     "MSOA (2011) names and codes UK as at 12_12.csv"
   )
 ) |>
@@ -201,7 +201,7 @@ prepare_transactions <- function(data, price_col, controls) {
 }
 
 sales <- rio::import(
-  here::here("data", "processed", "house_price.parquet"),
+  here::here("data", "processed", "transactions", "sales.parquet"),
   trust = TRUE,
   col_select = c(
     "house_id", "price", "property_type", "old_new", "duration", "month_id",
@@ -212,7 +212,7 @@ sales <- rio::import(
   prepare_transactions("price", c("property_type", "old_new", "duration"))
 
 rentals <- rio::import(
-  here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+  here::here("data", "processed", "transactions", "rentals.parquet"),
   trust = TRUE,
   col_select = c(
     "rental_id", "property_type", "bedrooms", "bathrooms", "listing_price",
@@ -238,7 +238,7 @@ finish_sample <- function(exposure, transactions, id_col) {
 # spill hours too before dropping the column, per the NA-Propagation Convention).
 hedonic_sample <- function(transactions, market, dataset_name, id_col) {
   arrow::open_dataset(
-    here::here("data", "processed", "cross_section", market, dataset_name)
+    here::here("data", "processed", "analysis_datasets", "cross_section", market, dataset_name)
   ) |>
     filter(
       radius == RAD, n_spill_sites > 0,
@@ -266,7 +266,7 @@ river_samples <- function(transactions, market, dataset_name, pairs_file, id_col
     select(all_of(c(id_col, "site_id", "direction", "dist_river_m")))
 
   exposure <- arrow::open_dataset(
-    here::here("data", "processed", "cross_section", market, dataset_name)
+    here::here("data", "processed", "analysis_datasets", "cross_section", market, dataset_name)
   ) |>
     filter(radius == RAD) |>
     select(all_of(c(
@@ -326,10 +326,10 @@ river_samples <- function(transactions, market, dataset_name, pairs_file, id_col
 
 cat("Building samples...\n")
 river_sales <- river_samples(
-  sales, "sales", "prior_to_sale_house_site", "spill_house_signed.csv", "house_id"
+  sales, "sales", "prior_to_sale_site_group_pairs", "spill_house_signed.csv", "house_id"
 )
 river_rentals <- river_samples(
-  rentals, "rentals", "prior_to_rental_rental_site", "spill_rental_signed.csv", "rental_id"
+  rentals, "rentals", "prior_to_rental_site_group_pairs", "spill_rental_signed.csv", "rental_id"
 )
 
 samples <- list(
