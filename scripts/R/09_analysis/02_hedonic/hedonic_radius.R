@@ -44,7 +44,7 @@ suppressPackageStartupMessages({
   library(fixest)
 })
 
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 source(
   here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"),
   local = TRUE
@@ -88,21 +88,14 @@ CONFIG <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-# Load property attributes; include lsoa to match hedonic_continuous_prior.R
-# and derive districts, plus latitude/longitude for spatial_vcov().
+# Load property attributes; include lsoa to derive districts, plus
+# latitude/longitude for spatial_vcov().
 read_market <- function(spec) {
   variables <- c(
     spec$key, spec$price, spec$controls,
     "lsoa", "msoa", "month_id", "latitude", "longitude"
   )
-  arrow::read_parquet(spec$property_path, col_select = all_of(variables)) |>
-    filter(
-      if_all(all_of(c("lsoa", "msoa", spec$controls)), ~ !is.na(.x)),
-      !is.na(.data[[spec$price]]),
-      .data[[spec$price]] > 0
-    ) |>
-    mutate(log_price = log(.data[[spec$price]])) |>
-    select(-all_of(spec$price))
+  arrow::read_parquet(spec$property_path, col_select = all_of(variables))
 }
 
 
@@ -115,7 +108,6 @@ read_market <- function(spec) {
 estimate_market <- function(market, spec) {
   cat("Loading", market, "...\n")
   properties <- read_market(spec)
-  exposure <- arrow::open_dataset(spec$exposure_dir)
 
   fit <- function(d, terms, seasonal = FALSE, demeaned = FALSE) {
     rhs <- paste(c(terms, spec$controls), collapse = " + ")
@@ -136,18 +128,24 @@ estimate_market <- function(market, spec) {
 
   for (r in CONFIG$radii) {
     cat(sprintf("  %s / %d m\n", market, r))
-    d <- exposure |>
-      filter(
-        radius == r,
-        n_spill_sites > 0,
-        !is.na(spill_count_weekly_avg),
-        # Require non-missing hours too to match hedonic_continuous_prior.R.
-        !is.na(spill_hrs_weekly_avg)
-      ) |>
-      select(all_of(spec$key), spills = spill_count_weekly_avg) |>
-      collect() |>
-      inner_join(properties, by = spec$key, relationship = "one-to-one") |>
-      add_district_year()
+    d <- build_radius_sample(
+      market = tolower(market),
+      radius_m = r,
+      window = "prior",
+      exposure_path = spec$exposure_dir,
+      transactions = properties,
+      exposure_columns = c(
+        count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+      ),
+      required = "msoa",
+      price_policy = "positive",
+      spatial_policy = "any_overflow",
+      # Require non-missing hours too to match hedonic_continuous_prior.R.
+      exposure_policy = "count_and_hours_observed",
+      calendar = "month"
+    ) |>
+      select(-spill_hrs_weekly_avg, -all_of(spec$price)) |>
+      rename(spills = spill_count_weekly_avg)
 
     model <- fit(d, "spills", demeaned = TRUE)
     # Partial out controls and FEs on the exact estimation sample via FWL.

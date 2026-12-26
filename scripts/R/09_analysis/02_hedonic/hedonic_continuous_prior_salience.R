@@ -32,8 +32,8 @@ source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -68,7 +68,7 @@ MARKETS <- list(
 # 2. Data Preparation
 # ==============================================================================
 
-prepare_salience_hedonic <- function(transactions, exposure, market) {
+prepare_salience_hedonic <- function(transactions, exposure_path, market) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
   controls <- if (market == "sales") c("property_type", "old_new", "duration") else
@@ -79,28 +79,28 @@ prepare_salience_hedonic <- function(transactions, exposure, market) {
       id_col, price_col, "region", "month_id", "lsoa", "msoa", "latitude", "longitude", controls
     ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
-  exposure |>
-    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg", "spill_hrs_weekly_avg"))) |>
-    dplyr::collect() |>
-    dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::mutate(log_price = log(.data[[price_col]])) |>
+  build_radius_sample(
+    market = market,
+    radius_m = CONFIG$radius,
+    window = "prior",
+    exposure_path = exposure_path,
+    transactions = transactions,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    price_policy = "unchecked",
+    spatial_policy = "any_overflow",
     # Spill hours must be observed too, as in hedonic_continuous_prior.R.
-    dplyr::filter(dplyr::if_all(
-      dplyr::all_of(c("spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", controls)),
-      ~ !is.na(.x)
-    )) |>
-    add_district_year() |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
-    )
+    exposure_policy = "count_and_hours_observed",
+    calendar = "month",
+    factor_policy = "controls_msoa"
+  )
 }
 
 prepare_analysis_data <- function(market, characteristics) {
   spec <- MARKETS[[market]]
   data <- prepare_salience_hedonic(
-    arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure), market
+    arrow::read_parquet(spec$transactions), spec$exposure, market
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id

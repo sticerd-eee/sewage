@@ -45,7 +45,7 @@ check_required_packages(REQUIRED_PACKAGES)
 suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -75,6 +75,16 @@ bin_spill_measure <- function(x) {
     TRUE ~ paste0("Q", quartile)
   )
   factor(bins, levels = c("0 spills", paste0("Q", 1:4)))
+}
+
+# Quartiles are taken over every property with an overflow within the radius,
+# before incomplete records are dropped.
+add_spill_bins <- function(data) {
+  mutate(
+    data,
+    spill_count_bin = bin_spill_measure(spill_count),
+    spill_hrs_bin = bin_spill_measure(spill_hrs)
+  )
 }
 
 
@@ -117,36 +127,25 @@ cat("Preparing sales data...\n")
 # Convention" in CONCEPTS.md). The bins use whole-period totals, whose quartiles
 # match those of the weekly average because every property in a market has the
 # same window.
-spill_sales_collapsed <- arrow::open_dataset(path_cross_section_sales) |>
-  filter(radius == RAD) |>
-  select(house_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible) |>
-  collect() |>
-  filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(house_id, spill_count, spill_hrs)
-
-dat_sales_clean <- sales |>
-  inner_join(spill_sales_collapsed, by = join_by(house_id)) |>
+dat_sales_clean <- build_radius_sample(
+  market = "sales",
+  radius_m = RAD,
+  window = "study_period",
+  exposure_path = path_cross_section_sales,
+  transactions = sales,
+  exposure_columns = c(count = "spill_count", hours = "spill_hrs"),
+  price_policy = "unchecked",
+  spatial_policy = "eligible_any_overflow",
+  exposure_policy = "count_and_hours_observed",
+  row_order = "transactions",
+  before_filter = add_spill_bins,
+  calendar = "month",
+  trend = "calendar_year",
+  factor_policy = "controls"
+) |>
   mutate(
-    spill_count_bin = bin_spill_measure(spill_count),
-    spill_hrs_bin = bin_spill_measure(spill_hrs),
-    log_price = log(price)
-  ) |>
-  filter(
-    !is.na(spill_count_bin),
-    !is.na(spill_hrs_bin),
-    !is.na(lsoa),
-    !is.na(property_type),
-    !is.na(old_new),
-    !is.na(duration)
-  ) |>
-  add_district_year() |>
-  mutate(
-    trend = year + (quarter - 1) / 4,
     spill_count_bin = forcats::fct_drop(spill_count_bin),
-    spill_hrs_bin = forcats::fct_drop(spill_hrs_bin),
-    property_type = forcats::fct_drop(property_type),
-    old_new = forcats::fct_drop(old_new),
-    duration = forcats::fct_drop(duration)
+    spill_hrs_bin = forcats::fct_drop(spill_hrs_bin)
   )
 
 cat("  Sales observations:", nrow(dat_sales_clean), "\n")
@@ -186,36 +185,25 @@ cat("Preparing rental data...\n")
 
 # The rental study period ends in 2023, because no 2024 rental data are
 # available.
-spill_rental_collapsed <- arrow::open_dataset(path_cross_section_rental) |>
-  filter(radius == RAD) |>
-  select(
-    rental_id, spill_count, spill_hrs, n_spill_sites, spatially_eligible
-  ) |>
-  collect() |>
-  filter(spatially_eligible, n_spill_sites > 0L) |>
-  select(rental_id, spill_count, spill_hrs)
-
-dat_rental_clean <- rentals |>
-  inner_join(spill_rental_collapsed, by = join_by(rental_id)) |>
+dat_rental_clean <- build_radius_sample(
+  market = "rentals",
+  radius_m = RAD,
+  window = "study_period",
+  exposure_path = path_cross_section_rental,
+  transactions = rentals,
+  exposure_columns = c(count = "spill_count", hours = "spill_hrs"),
+  price_policy = "unchecked",
+  spatial_policy = "eligible_any_overflow",
+  exposure_policy = "count_and_hours_observed",
+  row_order = "transactions",
+  before_filter = add_spill_bins,
+  calendar = "month",
+  trend = "calendar_year",
+  factor_policy = "controls"
+) |>
   mutate(
-    spill_count_bin = bin_spill_measure(spill_count),
-    spill_hrs_bin = bin_spill_measure(spill_hrs),
-    log_price = log(listing_price)
-  ) |>
-  filter(
-    !is.na(spill_count_bin),
-    !is.na(spill_hrs_bin),
-    !is.na(lsoa),
-    !is.na(property_type),
-    !is.na(bedrooms),
-    !is.na(bathrooms)
-  ) |>
-  add_district_year() |>
-  mutate(
-    trend = year + (quarter - 1) / 4,
     spill_count_bin = forcats::fct_drop(spill_count_bin),
-    spill_hrs_bin = forcats::fct_drop(spill_hrs_bin),
-    property_type = forcats::fct_drop(property_type)
+    spill_hrs_bin = forcats::fct_drop(spill_hrs_bin)
   )
 
 cat("  Rental observations:", nrow(dat_rental_clean), "\n")

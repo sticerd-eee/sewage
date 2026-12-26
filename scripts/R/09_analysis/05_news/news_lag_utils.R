@@ -14,6 +14,8 @@
 #
 # ==============================================================================
 
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
+
 #' Construct a lag-shifted post-peak indicator
 #'
 #' @param qtr_id Numeric vector of transaction quarter identifiers.
@@ -192,37 +194,22 @@ prepare_intensive_sales_base <- function(
 ) {
   cat(sprintf("Loading %dm sales cross-section...\n", radius))
 
-  dat_cs <- arrow::open_dataset(cross_section_path) |>
-    dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select(
-      "house_id", "price", "spill_count_weekly_avg",
-      "annual_returns_na_then_absent"
-    ) |>
-    dplyr::collect()
-
-  dat <- dat_cs |>
-    dplyr::inner_join(sales, by = "house_id") |>
-    dplyr::mutate(log_price = log(.data$price.y)) |>
-    dplyr::filter(
-      .data$month_id >= start_month_id,
-      .data$month_id <= end_month_id,
-      !is.na(.data$spill_count_weekly_avg),
-      !is.na(.data$lsoa),
-      !drop_missing_msoa | !is.na(.data$msoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$old_new),
-      !is.na(.data$duration),
-      is.finite(.data$log_price)
-    ) |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      property_type = forcats::fct_drop(.data$property_type),
-      old_new = forcats::fct_drop(.data$old_new),
-      duration = forcats::fct_drop(.data$duration)
-    )
+  dat <- build_radius_sample(
+    market = "sales",
+    radius_m = radius,
+    window = "prior",
+    exposure_path = cross_section_path,
+    transactions = sales,
+    exposure_columns = c(
+      "price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
+    ),
+    required = c(if (drop_missing_msoa) "msoa", "month_id", "latitude", "longitude"),
+    month_bounds = c(start_month_id, end_month_id),
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed",
+    factor_policy = "controls_msoa"
+  )
 
   cat(sprintf("  Sales base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat
@@ -249,35 +236,22 @@ prepare_intensive_rental_base <- function(
 ) {
   cat(sprintf("Loading %dm rental cross-section...\n", radius))
 
-  dat_cs <- arrow::open_dataset(cross_section_path) |>
-    dplyr::filter(.data$radius == .env$radius, .data$n_spill_sites > 0) |>
-    dplyr::select(
-      "rental_id", "listing_price", "spill_count_weekly_avg",
-      "annual_returns_na_then_absent"
-    ) |>
-    dplyr::collect()
-
-  dat <- dat_cs |>
-    dplyr::inner_join(rentals, by = "rental_id") |>
-    dplyr::mutate(log_price = log(.data$listing_price.y)) |>
-    dplyr::filter(
-      .data$month_id >= start_month_id,
-      .data$month_id <= end_month_id,
-      !is.na(.data$spill_count_weekly_avg),
-      !is.na(.data$lsoa),
-      !drop_missing_msoa | !is.na(.data$msoa),
-      !is.na(.data$month_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$bedrooms),
-      !is.na(.data$bathrooms),
-      is.finite(.data$log_price)
-    ) |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      property_type = forcats::fct_drop(.data$property_type)
-    )
+  dat <- build_radius_sample(
+    market = "rentals",
+    radius_m = radius,
+    window = "prior",
+    exposure_path = cross_section_path,
+    transactions = rentals,
+    exposure_columns = c(
+      "listing_price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
+    ),
+    required = c(if (drop_missing_msoa) "msoa", "month_id", "latitude", "longitude"),
+    month_bounds = c(start_month_id, end_month_id),
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed",
+    factor_policy = "controls_msoa"
+  )
 
   cat(sprintf("  Rental base sample: %s observations\n", format(nrow(dat), big.mark = ",")))
   dat

@@ -34,8 +34,8 @@ source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
 REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "05_news",
                   "extensive_margin_news_utils.R"), local = TRUE)
 
@@ -108,7 +108,7 @@ load_attention <- function(measure) {
     dplyr::select("qtr_id", "log_cumulative_articles")
 }
 
-prepare_salience_intensive <- function(transactions, exposure, attention_data, market, measure) {
+prepare_salience_intensive <- function(transactions, exposure_path, attention_data, market, measure) {
   id_col <- if (market == "sales") "house_id" else "rental_id"
   price_col <- if (market == "sales") "price" else "listing_price"
   # Rentals end in December 2023 because no 2024 rental data are available.
@@ -121,33 +121,29 @@ prepare_salience_intensive <- function(transactions, exposure, attention_data, m
       id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa", "latitude", "longitude", controls
     ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
-  exposure |>
-    dplyr::filter(.data$radius == CONFIG$radius, .data$n_spill_sites > 0L) |>
-    dplyr::select(dplyr::all_of(c(id_col, "spill_count_weekly_avg"))) |>
-    dplyr::collect() |>
-    dplyr::inner_join(transactions, by = id_col, relationship = "one-to-one") |>
-    dplyr::inner_join(attention_data, by = "qtr_id", relationship = "many-to-one") |>
-    dplyr::mutate(log_price = log(.data[[price_col]])) |>
-    dplyr::filter(
-      .data$month_id >= 1L, .data$month_id <= .env$end_month,
-      # Exposure is NA when any nearby Site Group has unknown spill evidence.
-      !is.na(.data$spill_count_weekly_avg), is.finite(.data[[measure$attention]]),
-      is.finite(.data$log_price),
-      dplyr::if_all(dplyr::all_of(c("lsoa", "qtr_id", "latitude", "longitude", controls)),
-                    ~ !is.na(.x))
-    ) |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      msoa = forcats::fct_drop(forcats::as_factor(.data$msoa)),
-      dplyr::across(dplyr::all_of(factors), forcats::fct_drop)
-    )
+  build_radius_sample(
+    market = market,
+    radius_m = CONFIG$radius,
+    window = "prior",
+    exposure_path = exposure_path,
+    transactions = transactions,
+    exposure_columns = c(count = "spill_count_weekly_avg"),
+    required = c("qtr_id", "latitude", "longitude"),
+    month_bounds = c(1L, end_month),
+    quarter_data = attention_data,
+    quarter_required = measure$attention,
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed",
+    calendar = "quarter",
+    factor_policy = "controls_msoa"
+  )
 }
 
 prepare_analysis_data <- function(market, measure, attention_data, characteristics) {
   spec <- MARKETS[[market]]
   data <- prepare_salience_intensive(
-    arrow::read_parquet(spec$transactions), arrow::open_dataset(spec$exposure),
-    attention_data, market, measure
+    arrow::read_parquet(spec$transactions), spec$exposure, attention_data, market, measure
   )
   nearest <- nearest_salience_sites(
     arrow::open_dataset(spec$lookup), characteristics, spec$id

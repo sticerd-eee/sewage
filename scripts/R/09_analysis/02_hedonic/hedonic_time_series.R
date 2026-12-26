@@ -45,6 +45,8 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
+
 
 # ==============================================================================
 # 1. Configuration
@@ -81,34 +83,32 @@ CONFIG <- list(
 # 2. Data Preparation and Estimation
 # ==============================================================================
 
-# Load property attributes; include lsoa so complete-case filtering matches
+# Load property attributes; include lsoa because the sample requires it, as in
 # hedonic_continuous_prior.R.
 read_market <- function(spec) {
   columns <- c(spec$key, spec$price, "qtr_id", "lsoa", "msoa", spec$controls)
-  arrow::read_parquet(spec$property_path, col_select = all_of(columns)) |>
-    filter(
-      if_all(all_of(c("lsoa", "msoa", "qtr_id", spec$controls)), ~ !is.na(.x)),
-      !is.na(.data[[spec$price]]),
-      .data[[spec$price]] > 0
-    ) |>
-    mutate(log_price = log(.data[[spec$price]])) |>
-    select(-lsoa, -all_of(spec$price))
+  arrow::read_parquet(spec$property_path, col_select = all_of(columns))
 }
 
 # Estimate quarterly changes since 2021 Q1 in spill frequency (% of fitted
 # 2021 Q1 baseline) and property values (% via expm1) for one radius.
-quarterly_changes <- function(properties, spec, radius_m) {
-  d <- arrow::open_dataset(spec$exposure_dir) |>
-    filter(
-      radius == radius_m,
-      n_spill_sites > 0,
-      !is.na(spill_count_weekly_avg),
-      # Require non-missing hours too to match hedonic_continuous_prior.R.
-      !is.na(spill_hrs_weekly_avg)
-    ) |>
-    select(all_of(spec$key), spill_count_weekly_avg) |>
-    collect() |>
-    inner_join(properties, by = spec$key, relationship = "one-to-one")
+quarterly_changes <- function(properties, market, spec, radius_m) {
+  d <- build_radius_sample(
+    market = tolower(market),
+    radius_m = radius_m,
+    window = "prior",
+    exposure_path = spec$exposure_dir,
+    transactions = properties,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    required = c("msoa", "qtr_id"),
+    price_policy = "positive",
+    spatial_policy = "any_overflow",
+    # Require non-missing hours too to match hedonic_continuous_prior.R.
+    exposure_policy = "count_and_hours_observed"
+  ) |>
+    select(-spill_hrs_weekly_avg, -lsoa, -all_of(spec$price))
 
   # Estimate each time path separately without conditioning one on the other.
   model <- stats::as.formula(paste(
@@ -148,7 +148,7 @@ market_series <- function(market, spec) {
   properties <- read_market(spec)
   bind_rows(lapply(CONFIG$radii, function(r) {
     cat(sprintf("  %s / %d m\n", market, r))
-    quarterly_changes(properties, spec, r)
+    quarterly_changes(properties, market, spec, r)
   })) |>
     mutate(market = market)
 }

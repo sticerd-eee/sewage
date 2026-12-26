@@ -46,7 +46,7 @@ check_required_packages(REQUIRED_PACKAGES)
 suppressPackageStartupMessages(library(dplyr))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
-source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -100,30 +100,27 @@ load_properties <- function(market) {
     mutate(across(all_of(market$factors), forcats::as_factor))
 }
 
-load_market_sample <- function(market, radius_m, properties) {
-  # Spill hours must be observed too, as in hedonic_continuous_prior.R.
-  observed <- c(
-    "spill_count_weekly_avg", "spill_hrs_weekly_avg", "lsoa", market$required
+load_market_sample <- function(name, market, radius_m, properties) {
+  build_radius_sample(
+    market = paste0(name, "s"),
+    radius_m = radius_m,
+    window = "prior_12m",
+    exposure_path = market$exposure,
+    transactions = properties,
+    exposure_columns = c(
+      count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
+    # Spill records start in January 2021, so only transactions from January 2022
+    # (month_id 13) have a full twelve-month window.
+    month_bounds = c(13L, Inf),
+    price_policy = "unchecked",
+    spatial_policy = "any_overflow",
+    # Spill hours must be observed too, as in hedonic_continuous_prior.R.
+    exposure_policy = "count_and_hours_observed",
+    calendar = "month",
+    trend = "calendar_year",
+    factor_policy = "controls"
   )
-
-  arrow::open_dataset(market$exposure) |>
-    filter(radius == radius_m) |>
-    filter(n_spill_sites > 0) |>
-    select(
-      all_of(market$id), spill_count_weekly_avg, spill_hrs_weekly_avg
-    ) |>
-    collect() |>
-    inner_join(properties, by = market$id) |>
-    mutate(log_price = log(.data[[market$price]])) |>
-    filter(if_all(all_of(observed), ~ !is.na(.x))) |>
-    add_district_year() |>
-    # Spill records start in January 2021, so only transactions from 2022 have a
-    # full twelve-month window.
-    filter(year >= 2022L) |>
-    mutate(
-      trend = year + (quarter - 1) / 4,
-      across(all_of(market$factors), forcats::fct_drop)
-    )
 }
 
 
@@ -133,7 +130,7 @@ load_market_sample <- function(market, radius_m, properties) {
 
 estimate_table <- function(radius, properties) {
   samples <- purrr::imap(MARKETS, function(market, name) {
-    data <- load_market_sample(market, radius, properties[[name]])
+    data <- load_market_sample(name, market, radius, properties[[name]])
     cat(sprintf("  %s: %s observations\n", name, format(nrow(data), big.mark = ",")))
     data
   })

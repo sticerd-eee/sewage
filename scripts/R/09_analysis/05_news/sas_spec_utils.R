@@ -15,6 +15,7 @@
 # ==============================================================================
 
 source(here::here("scripts", "R", "utils", "district_utils.R"), local = TRUE)
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"), local = TRUE)
 
 
 # ==============================================================================
@@ -125,15 +126,22 @@ keep_complete_transactions <- function(data, market) {
 #'
 #' Drops transactions with missing exposure, which marks unknown spill evidence
 #' at an overflow within the radius.
+#'
+#' @return Tibble with `log_price` and the property identifier as `id`.
 build_intensive_sample <- function(market, rad, transactions) {
-  spec <- MARKETS[[market]]
-  arrow::open_dataset(spec$cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::select(dplyr::all_of(c(spec$id_col, "spill_count_weekly_avg", "n_spill_sites"))) |>
-    dplyr::collect() |>
-    dplyr::filter(.data$n_spill_sites > 0L, !is.na(.data$spill_count_weekly_avg)) |>
-    dplyr::inner_join(transactions[[market]], by = spec$id_col) |>
-    keep_complete_transactions(market)
+  build_radius_sample(
+    market = market,
+    radius_m = rad,
+    window = "prior",
+    exposure_path = MARKETS[[market]]$cross_section_path,
+    transactions = transactions[[market]],
+    exposure_columns = c(count = "spill_count_weekly_avg", "n_spill_sites"),
+    required = c("latitude", "longitude"),
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed"
+  ) |>
+    dplyr::rename(id = dplyr::all_of(MARKETS[[market]]$id_col))
 }
 
 #' Transactions in the near and far bands around the nearest overflow

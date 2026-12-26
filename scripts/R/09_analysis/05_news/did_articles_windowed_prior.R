@@ -49,6 +49,7 @@ check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "district_utils.R"))
 
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"))
+source(here::here("scripts", "R", "09_analysis", "utils_exposure_sample.R"))
 
 source(
   here::here("scripts", "R", "09_analysis", "05_news", "extensive_margin_news_utils.R"),
@@ -125,41 +126,25 @@ article_log_columns <- function(articles) {
 }
 
 prepare_sales_analysis_data <- function(rad, articles, sales) {
-  cat("Loading cross-section sales data...\n")
-
-  dat_cs_sales <- arrow::open_dataset(CONFIG$sales_cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::filter(.data$n_spill_sites > 0) |>
-    dplyr::select("house_id", "price", "spill_count_weekly_avg") |>
-    dplyr::collect()
-
-  cat(sprintf("  Found %d sales records within %dm\n", nrow(dat_cs_sales), rad))
   cat("Creating sales analysis dataset...\n")
 
-  log_cols <- article_log_columns(articles)
-
-  dat <- dat_cs_sales |>
-    dplyr::inner_join(sales, by = "house_id") |>
-    dplyr::inner_join(articles, by = "qtr_id") |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      log_price = log(.data$price.y),
-      trend = (.data$qtr_id - 1) / 4
-    ) |>
-    dplyr::filter(
-      # Exposure is NA when any nearby Site Group has unknown spill evidence.
-      !is.na(.data$spill_count_weekly_avg),
-      dplyr::if_all(dplyr::all_of(log_cols), is.finite),
-      !is.na(.data$lsoa),
-      !is.na(.data$qtr_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$old_new),
-      !is.na(.data$duration),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_sales_estimation_data()
+  dat <- build_radius_sample(
+    market = "sales",
+    radius_m = rad,
+    window = "prior",
+    exposure_path = CONFIG$sales_cross_section_path,
+    transactions = sales,
+    exposure_columns = c("price", count = "spill_count_weekly_avg"),
+    required = c("qtr_id", "latitude", "longitude"),
+    quarter_data = articles,
+    quarter_required = article_log_columns(articles),
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed",
+    before_filter = add_calendar_quarter,
+    trend = "since_2021q1",
+    factor_policy = "controls_msoa_lsoa"
+  )
 
   cat(sprintf("  Final sales dataset: %d transactions\n", nrow(dat)))
   cat(sprintf(
@@ -174,40 +159,25 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
 }
 
 prepare_rental_analysis_data <- function(rad, articles, rentals) {
-  cat("Loading cross-section rental data...\n")
-
-  dat_cs_rentals <- arrow::open_dataset(CONFIG$rental_cross_section_path) |>
-    dplyr::filter(.data$radius == rad) |>
-    dplyr::filter(.data$n_spill_sites > 0) |>
-    dplyr::select("rental_id", "listing_price", "spill_count_weekly_avg") |>
-    dplyr::collect()
-
-  cat(sprintf("  Found %d rental records within %dm\n", nrow(dat_cs_rentals), rad))
   cat("Creating rental analysis dataset...\n")
 
-  log_cols <- article_log_columns(articles)
-
-  dat_rental <- dat_cs_rentals |>
-    dplyr::inner_join(rentals, by = "rental_id") |>
-    dplyr::inner_join(articles, by = "qtr_id") |>
-    add_calendar_quarter() |>
-    dplyr::mutate(
-      log_price = log(.data$listing_price.y),
-      trend = (.data$qtr_id - 1) / 4
-    ) |>
-    dplyr::filter(
-      !is.na(.data$spill_count_weekly_avg),
-      dplyr::if_all(dplyr::all_of(log_cols), is.finite),
-      !is.na(.data$lsoa),
-      !is.na(.data$qtr_id),
-      !is.na(.data$latitude),
-      !is.na(.data$longitude),
-      !is.na(.data$property_type),
-      !is.na(.data$bedrooms),
-      !is.na(.data$bathrooms),
-      is.finite(.data$log_price)
-    ) |>
-    standardise_rental_estimation_data()
+  dat_rental <- build_radius_sample(
+    market = "rentals",
+    radius_m = rad,
+    window = "prior",
+    exposure_path = CONFIG$rental_cross_section_path,
+    transactions = rentals,
+    exposure_columns = c("listing_price", count = "spill_count_weekly_avg"),
+    required = c("qtr_id", "latitude", "longitude"),
+    quarter_data = articles,
+    quarter_required = article_log_columns(articles),
+    price_policy = "finite_log",
+    spatial_policy = "any_overflow",
+    exposure_policy = "count_observed",
+    before_filter = add_calendar_quarter,
+    trend = "since_2021q1",
+    factor_policy = "controls_msoa_lsoa"
+  )
 
   cat(sprintf("  Final rental dataset: %d transactions\n", nrow(dat_rental)))
   cat(sprintf(
