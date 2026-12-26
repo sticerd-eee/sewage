@@ -78,11 +78,6 @@ source(
 CONFIG <- list(
   radii = c(250L, 500L, 1000L),
   lags = c(0L, 1L, 2L, 4L),
-  base_year = 2021L,
-  google_trends_sheet = "united_kingdom",
-  google_trends_path = here::here(
-    "data", "raw", "google_trends", "google_trends_uk.xlsx"
-  ),
   sales_path = here::here("data", "processed", "house_price.parquet"),
   rental_path = here::here(
     "data", "processed", "zoopla", "zoopla_rentals.parquet"
@@ -258,13 +253,7 @@ export_grid_table <- function(component_results, peak_info) {
 # ==============================================================================
 
 main <- function() {
-  peak_info <- load_google_trends_peak(
-    path = CONFIG$google_trends_path,
-    sheet = CONFIG$google_trends_sheet,
-    base_year = CONFIG$base_year
-  )
-  # The table note names 2022 Q3 and counts the post quarters at lag 4.
-  stopifnot(peak_info$peak_qtr_id == 7L)
+  peak_info <- load_radius_post_boundary()
   cat(sprintf(
     "Google Trends peak: %s (month_id = %d, qtr_id = %d)\n",
     peak_info$peak_date, peak_info$peak_month_id, peak_info$peak_qtr_id

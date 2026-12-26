@@ -18,6 +18,7 @@
 #   - data/processed/spill_house_lookup.parquet
 #   - data/processed/zoopla/spill_rental_lookup.parquet
 #   - data/processed/lexis_nexis/monthly_search_hits.parquet
+#   - data/raw/google_trends/google_trends_uk.xlsx
 #
 # Outputs:
 #   - output/tables/did_{articles,trends}_prior_salience_groups.tex
@@ -31,7 +32,7 @@ if (!requireNamespace("here", quietly = TRUE)) {
        call. = FALSE)
 }
 source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
-REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "tibble")
+REQUIRED_PACKAGES <- c("arrow", "dplyr", "fixest", "forcats", "here", "modelsummary", "readxl", "tibble")
 check_required_packages(REQUIRED_PACKAGES)
 source(here::here("scripts", "R", "utils", "salience_group_utils.R"), local = TRUE)
 source(here::here("scripts", "R", "09_analysis", "utils_table_formatting.R"), local = TRUE)
@@ -67,7 +68,6 @@ MEASURES <- list(
     output_prefix = "did_trends_prior_salience_groups",
     title = "Intensive-Margin Post August 2022 by Salience Group",
     attention = "post",
-    post_qtr_id = 7L,
     attention_label = "Post",
     attention_note = paste0(
       "Post is an indicator equal to one for transactions occurring in or after 2022 Q3, ",
@@ -100,10 +100,11 @@ MARKETS <- list(
 load_attention <- function(measure) {
   if (measure$attention == "post") {
     # Post starts in 2022 Q3, the quarter of the August 2022 Google Trends peak.
+    post_qtr_id <- measure$post_qtr_id %||% load_radius_post_boundary()$peak_qtr_id
     quarters <- (radius_month_bounds("sales") - 1L) %/% 3L + 1L
     return(tibble::tibble(
       qtr_id = seq.int(quarters[[1]], quarters[[2]]),
-      post = as.integer(qtr_id >= measure$post_qtr_id)
+      post = as.integer(qtr_id >= post_qtr_id)
     ))
   }
   load_quarterly_articles_data(
@@ -244,6 +245,9 @@ saved_config <- function(measure) {
 
 run_measure <- function(measure) {
   cat("\n", measure$title, "\n", sep = "")
+  if (measure$attention == "post") {
+    measure$post_qtr_id <- load_radius_post_boundary()$peak_qtr_id
+  }
   attention_data <- load_attention(measure)
   characteristics <- arrow::read_parquet(here::here(
     "data", "processed", "site_characteristics", "site_group_characteristics.parquet"

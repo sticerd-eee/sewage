@@ -85,9 +85,7 @@ source(here::here("scripts", "R", "09_analysis", "utils_radius_robustness_table.
 # 4.1 Quarter of the Google Trends peak ----------------------------------------
 cat("Loading Google Trends data...\n")
 
-peak <- load_google_trends_peak(
-  here::here("data", "raw", "google_trends", "google_trends_uk.xlsx")
-)
+peak <- load_radius_post_boundary()
 PEAK_QTR_ID <- peak$peak_qtr_id
 
 cat(sprintf(
