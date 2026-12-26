@@ -238,7 +238,7 @@ load_signed_nearest_lookup <- function(market) {
 
 load_sales_transactions <- function() {
   rio::import(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     trust = TRUE
   ) |>
     tibble::as_tibble() |>
@@ -265,7 +265,7 @@ load_sales_transactions <- function() {
 
 load_rental_transactions <- function() {
   rio::import(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     trust = TRUE
   ) |>
     tibble::as_tibble() |>

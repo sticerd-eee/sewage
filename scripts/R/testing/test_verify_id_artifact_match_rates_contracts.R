@@ -42,7 +42,7 @@ assert_identical(
 assert_identical(
   normalizePath(spec_by_name$repeated_sales$source_path, mustWork = FALSE),
   normalizePath(
-    here::here("data", "processed", "house_price_long_run.parquet"),
+    here::here("data", "processed", "transactions", "sales_long_run.parquet"),
     mustWork = FALSE
   ),
   "Repeated-sales verification must use the long-run sales source."
@@ -51,7 +51,7 @@ assert_identical(
   normalizePath(spec_by_name$repeated_rentals$source_path, mustWork = FALSE),
   normalizePath(
     here::here(
-      "data", "processed", "zoopla", "zoopla_rentals_long_run.parquet"
+      "data", "processed", "transactions", "rentals_long_run.parquet"
     ),
     mustWork = FALSE
   ),
@@ -60,7 +60,7 @@ assert_identical(
 assert_identical(
   normalizePath(spec_by_name$study_period_sales$source_path, mustWork = FALSE),
   normalizePath(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     mustWork = FALSE
   ),
   "Study-period sales verification must continue to use the study source."
@@ -68,7 +68,7 @@ assert_identical(
 assert_identical(
   normalizePath(spec_by_name$study_period_rentals$source_path, mustWork = FALSE),
   normalizePath(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     mustWork = FALSE
   ),
   "Study-period rental verification must continue to use the study source."
@@ -76,7 +76,7 @@ assert_identical(
 assert_identical(
   normalizePath(spec_by_name$study_period_ea_sales$source_path, mustWork = FALSE),
   normalizePath(
-    here::here("data", "processed", "house_price.parquet"),
+    here::here("data", "processed", "transactions", "sales.parquet"),
     mustWork = FALSE
   ),
   "Study-period EA sales verification must use the same source as study-period sales."
@@ -87,7 +87,7 @@ assert_identical(
     mustWork = FALSE
   ),
   normalizePath(
-    here::here("data", "processed", "zoopla", "zoopla_rentals.parquet"),
+    here::here("data", "processed", "transactions", "rentals.parquet"),
     mustWork = FALSE
   ),
   "Study-period EA rental verification must use the same source as study-period rentals."

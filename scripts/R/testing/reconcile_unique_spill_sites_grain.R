@@ -22,13 +22,13 @@ baseline_path <- path_from_env(
 )
 new_path <- path_from_env(
   "UNIQUE_SPILL_SITES_NEW",
-  here::here("data", "processed", "unique_spill_sites.parquet")
+  here::here("data", "processed", "sites", "unique_spill_sites.parquet")
 )
-lookup_path <- here::here("data", "processed", "annual_return_lookup.parquet")
-annual_path <- here::here("data", "processed", "annual_return_edm.parquet")
+lookup_path <- here::here("data", "processed", "sites", "annual_return_lookup.parquet")
+annual_path <- here::here("data", "processed", "spills", "annual_returns.parquet")
 crosswalk_path <- here::here(
-  "data", "processed", "matched_events_annual_data",
-  "site_group_crosswalk.parquet"
+  "data", "processed", "spills",
+  "matched_events", "site_group_crosswalk.parquet"
 )
 evidence_dir <- path_from_env(
   "UNIQUE_SPILL_SITES_EVIDENCE_DIR",

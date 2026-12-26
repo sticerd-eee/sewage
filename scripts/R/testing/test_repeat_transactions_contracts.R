@@ -620,19 +620,19 @@ assert_identical(default_config$year_max, 2024L, "The sales mapping must keep it
 assert_true(isTRUE(default_config$publish), "The default sales configuration must publish.")
 assert_identical(
   default_config$input_path,
-  here::here("data", "processed", "house_price_long_run.parquet"),
+  here::here("data", "processed", "transactions", "sales_long_run.parquet"),
   "The default sales input must remain the canonical long-run history."
 )
 candidate_config <- sales_env$repeat_sales_config(
   output_dir = file.path(test_dir, "sales_candidate"),
-  input_path = file.path(test_dir, "house_price_long_run_candidate.parquet"),
+  input_path = file.path(test_dir, "sales_long_run_candidate.parquet"),
   publish = FALSE
 )
 assert_identical(candidate_config$publish, FALSE, "A candidate run must not publish.")
 assert_true(grepl("_candidate\\.parquet$", candidate_config$output_path), "Candidate runs must still stage candidate paths.")
 assert_identical(
   candidate_config$previous_manifest_path,
-  file.path(test_dir, "sales_candidate", "repeated_sales.parquet"),
+  file.path(test_dir, "sales_candidate", "sales_repeat_mapping.parquet"),
   "The manifest delta must still be logged against the canonical mapping."
 )
 early_history <- data.table(

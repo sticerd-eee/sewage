@@ -1162,20 +1162,20 @@ sale_spec <- list(
   id = "house_id",
   value = "price",
   provenance = "ppd_category",
-  source_suffix = "house_price.parquet",
-  lookup_suffix = "spill_house_lookup.parquet",
+  source_suffix = file.path("transactions", "sales.parquet"),
+  lookup_suffix = file.path("proximity", "sales_site_group_pairs_within_10km.parquet"),
   end_date = as.Date("2024-12-31"),
-  output_parent = file.path("cross_section", "sales")
+  output_parent = file.path("analysis_datasets", "cross_section", "sales")
 )
 rental_spec <- list(
   market = "rental",
   id = "rental_id",
   value = "listing_price",
   provenance = NULL,
-  source_suffix = file.path("zoopla", "zoopla_rentals.parquet"),
-  lookup_suffix = file.path("zoopla", "spill_rental_lookup.parquet"),
+  source_suffix = file.path("transactions", "rentals.parquet"),
+  lookup_suffix = file.path("proximity", "rentals_site_group_pairs_within_10km.parquet"),
   end_date = as.Date("2023-12-31"),
-  output_parent = file.path("cross_section", "rentals")
+  output_parent = file.path("analysis_datasets", "cross_section", "rentals")
 )
 
 # Every market now ships an event-based builder on the unsuffixed path and an
@@ -1220,7 +1220,7 @@ for (spec in adapter_specs) {
     assert_true(
       is.character(adapter$CONFIG$events_path) &&
         endsWith(
-          adapter$CONFIG$events_path, "matched_events_annual_data.parquet"
+          adapter$CONFIG$events_path, "spill_events_matched.parquet"
         ),
       paste(spec$script, "must read the matched individual EDM event feed.")
     )

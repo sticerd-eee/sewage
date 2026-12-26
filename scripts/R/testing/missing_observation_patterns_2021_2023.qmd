@@ -211,18 +211,18 @@ map_annual_to_canonical_sites <- function(annual_data, lookup_data, years = 2021
 
 ```{r}
 unique_sites <- arrow::read_parquet(
-  here::here("data", "processed", "unique_spill_sites.parquet")
+  here::here("data", "processed", "sites", "unique_spill_sites.parquet")
 ) |>
   # This notebook deliberately studies Canonical Spill Site histories.
   dplyr::select(-"site_id")
 stopifnot(!anyDuplicated(unique_sites$site_id_canonical))
 
 annual_return <- arrow::read_parquet(
-  here::here("data", "processed", "annual_return_edm.parquet")
+  here::here("data", "processed", "spills", "annual_returns.parquet")
 )
 
 annual_lookup <- arrow::read_parquet(
-  here::here("data", "processed", "annual_return_lookup.parquet")
+  here::here("data", "processed", "sites", "annual_return_lookup.parquet")
 )
 
 required_unique_cols <- c(

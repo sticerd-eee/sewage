@@ -14,7 +14,7 @@ suppressMessages({
   library(dplyr)
 })
 
-root <- here::here("data", "processed", "cross_section")
+root <- here::here("data", "processed", "analysis_datasets", "cross_section")
 
 collect_exposure <- function() {
   arrow::open_dataset(file.path(root, "sales/prior_to_sale")) |>
@@ -23,7 +23,7 @@ collect_exposure <- function() {
     collect()
 }
 
-meta_path <- here::here("data", "processed", "house_price.parquet")
+meta_path <- here::here("data", "processed", "transactions", "sales.parquet")
 meta_tbl <- arrow::read_parquet(meta_path, col_select = c("house_id", "price"))
 meta_dt <- as.data.table(as.data.frame(meta_tbl))
 

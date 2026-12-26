@@ -225,33 +225,33 @@ verify_id_artifacts <- function(
 
 default_id_artifact_specs <- function() {
   processed <- here::here("data", "processed")
-  sale_source <- file.path(processed, "house_price.parquet")
-  rental_source <- file.path(processed, "zoopla", "zoopla_rentals.parquet")
-  sale_long_run_source <- file.path(processed, "house_price_long_run.parquet")
+  sale_source <- file.path(processed, "transactions", "sales.parquet")
+  rental_source <- file.path(processed, "transactions", "rentals.parquet")
+  sale_long_run_source <- file.path(processed, "transactions", "sales_long_run.parquet")
   rental_long_run_source <- file.path(
-    processed, "zoopla", "zoopla_rentals_long_run.parquet"
+    processed, "transactions", "rentals_long_run.parquet"
   )
   spec <- function(name, path, source, id) {
     list(name = name, artifact_path = path, source_path = source, id = id)
   }
 
   list(
-    spec("spill_house_lookup", file.path(processed, "spill_house_lookup.parquet"), sale_source, "house_id"),
-    spec("spill_rental_lookup", file.path(processed, "zoopla", "spill_rental_lookup.parquet"), rental_source, "rental_id"),
-    spec("repeated_sales", file.path(processed, "repeated_transactions", "repeated_sales.parquet"), sale_long_run_source, "house_id"),
-    spec("repeated_rentals", file.path(processed, "repeated_transactions", "repeated_rentals.parquet"), rental_long_run_source, "rental_id"),
-    spec("study_period_sales", file.path(processed, "cross_section", "sales", "study_period"), sale_source, "house_id"),
-    spec("study_period_rentals", file.path(processed, "cross_section", "rentals", "study_period"), rental_source, "rental_id"),
-    spec("study_period_ea_sales", file.path(processed, "cross_section", "sales", "study_period_ea"), sale_source, "house_id"),
-    spec("study_period_ea_rentals", file.path(processed, "cross_section", "rentals", "study_period_ea"), rental_source, "rental_id"),
-    spec("prior_to_sale", file.path(processed, "cross_section", "sales", "prior_to_sale"), sale_source, "house_id"),
-    spec("prior_to_rental", file.path(processed, "cross_section", "rentals", "prior_to_rental"), rental_source, "rental_id"),
-    spec("prior_to_sale_house_site", file.path(processed, "cross_section", "sales", "prior_to_sale_house_site"), sale_source, "house_id"),
-    spec("prior_to_rental_rental_site", file.path(processed, "cross_section", "rentals", "prior_to_rental_rental_site"), rental_source, "rental_id"),
-    spec("within_radius_sales", file.path(processed, "within_radius_panel", "sales"), sale_source, "house_id"),
-    spec("within_radius_rentals", file.path(processed, "within_radius_panel", "rentals"), rental_source, "rental_id"),
-    spec("general_panel_sales", file.path(processed, "general_panel", "sales"), sale_source, "house_id"),
-    spec("general_panel_rentals", file.path(processed, "general_panel", "rentals"), rental_source, "rental_id")
+    spec("spill_house_lookup", file.path(processed, "proximity", "sales_site_group_pairs_within_10km.parquet"), sale_source, "house_id"),
+    spec("spill_rental_lookup", file.path(processed, "proximity", "rentals_site_group_pairs_within_10km.parquet"), rental_source, "rental_id"),
+    spec("repeated_sales", file.path(processed, "analysis_datasets", "repeat_transactions", "sales_repeat_mapping.parquet"), sale_long_run_source, "house_id"),
+    spec("repeated_rentals", file.path(processed, "analysis_datasets", "repeat_transactions", "rentals_repeat_mapping.parquet"), rental_long_run_source, "rental_id"),
+    spec("study_period_sales", file.path(processed, "analysis_datasets", "cross_section", "sales", "study_period"), sale_source, "house_id"),
+    spec("study_period_rentals", file.path(processed, "analysis_datasets", "cross_section", "rentals", "study_period"), rental_source, "rental_id"),
+    spec("study_period_ea_sales", file.path(processed, "analysis_datasets", "cross_section", "sales", "study_period_ea"), sale_source, "house_id"),
+    spec("study_period_ea_rentals", file.path(processed, "analysis_datasets", "cross_section", "rentals", "study_period_ea"), rental_source, "rental_id"),
+    spec("prior_to_sale", file.path(processed, "analysis_datasets", "cross_section", "sales", "prior_to_sale"), sale_source, "house_id"),
+    spec("prior_to_rental", file.path(processed, "analysis_datasets", "cross_section", "rentals", "prior_to_rental"), rental_source, "rental_id"),
+    spec("prior_to_sale_house_site", file.path(processed, "analysis_datasets", "cross_section", "sales", "prior_to_sale_site_group_pairs"), sale_source, "house_id"),
+    spec("prior_to_rental_rental_site", file.path(processed, "analysis_datasets", "cross_section", "rentals", "prior_to_rental_site_group_pairs"), rental_source, "rental_id"),
+    spec("within_radius_sales", file.path(processed, "analysis_datasets", "panels", "sales_site_group_within_radius"), sale_source, "house_id"),
+    spec("within_radius_rentals", file.path(processed, "analysis_datasets", "panels", "rentals_site_group_within_radius"), rental_source, "rental_id"),
+    spec("general_panel_sales", file.path(processed, "analysis_datasets", "panels", "sales_proximity_quarterly"), sale_source, "house_id"),
+    spec("general_panel_rentals", file.path(processed, "analysis_datasets", "panels", "rentals_proximity_quarterly"), rental_source, "rental_id")
   )
 }
 

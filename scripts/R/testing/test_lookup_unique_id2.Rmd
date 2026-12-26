@@ -61,17 +61,17 @@ setup_logging <- function() {
 CONFIG <- list(
   years = 2021:2024,
   data_path = here::here(
-    "data", "processed", "annual_return_edm.parquet"
+    "data", "processed", "spills", "annual_returns.parquet"
   ),
-  output_dir = here::here("data", "processed"),
+  output_dir = here::here("data", "processed", "sites", "annual_return_lookup_audit"),
   lookup_parquet = here::here(
-    "data", "processed", "annual_return_lookup.parquet"
+    "data", "processed", "sites", "annual_return_lookup.parquet"
   ),
   edge_metadata_parquet = here::here(
-    "data", "processed", "annual_return_lookup_edges.parquet"
+    "data", "processed", "sites", "annual_return_lookup_audit", "annual_return_lookup_edges.parquet"
   ),
   excel_output = here::here(
-    "data", "processed", "annual_return_lookup.xlsx"
+    "data", "processed", "sites", "annual_return_lookup.xlsx"
   ),
   rf_model_file = here::here(
     "output", "code_testing", "rf_model_2023_2024.rds"

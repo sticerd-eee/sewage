@@ -21,7 +21,7 @@ initialise_environment()
 ## Load Data
 
 ```{r}
-path_sales <- here::here("data", "processed", "house_price.parquet")
+path_sales <- here::here("data", "processed", "transactions", "sales.parquet")
 sales_og <- import(path_sales)
 ```
 
