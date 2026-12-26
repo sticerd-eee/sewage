@@ -163,13 +163,13 @@ run_for_radius <- function(RAD) {
     ),
     transactions = sales,
     exposure_columns = c(
-      "price", count = "spill_count_weekly_avg", "n_spill_sites"
+      "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "n_spill_sites"
     ),
     required = c("month_id", "qtr_id"),
     month_bounds = c(1L, 48L),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     calendar = "month",
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"
@@ -190,14 +190,14 @@ run_for_radius <- function(RAD) {
     ),
     transactions = rentals,
     exposure_columns = c(
-      "listing_price", count = "spill_count_weekly_avg", "n_spill_sites"
+      "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "n_spill_sites"
     ),
     required = c("month_id", "qtr_id"),
     # No 2024 rental data are available.
     month_bounds = c(1L, 36L),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     calendar = "month",
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"

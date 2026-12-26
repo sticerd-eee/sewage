@@ -128,14 +128,13 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
     window = "prior",
     exposure_path = exposure_path,
     transactions = transactions,
-    exposure_columns = c(count = "spill_count_weekly_avg"),
+    exposure_columns = c(count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"),
     required = "qtr_id",
     month_bounds = c(1L, end_month),
     quarter_data = attention_data,
     quarter_required = measure$attention,
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     calendar = "quarter",
     factor_policy = "controls_msoa"
   )

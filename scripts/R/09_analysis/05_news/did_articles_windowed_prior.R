@@ -134,13 +134,14 @@ prepare_sales_analysis_data <- function(rad, articles, sales) {
     window = "prior",
     exposure_path = CONFIG$sales_cross_section_path,
     transactions = sales,
-    exposure_columns = c("price", count = "spill_count_weekly_avg"),
+    exposure_columns = c(
+      "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
     required = "qtr_id",
     quarter_data = articles,
     quarter_required = article_log_columns(articles),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     before_filter = add_calendar_quarter,
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"
@@ -167,13 +168,14 @@ prepare_rental_analysis_data <- function(rad, articles, rentals) {
     window = "prior",
     exposure_path = CONFIG$rental_cross_section_path,
     transactions = rentals,
-    exposure_columns = c("listing_price", count = "spill_count_weekly_avg"),
+    exposure_columns = c(
+      "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
+    ),
     required = "qtr_id",
     quarter_data = articles,
     quarter_required = article_log_columns(articles),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     before_filter = add_calendar_quarter,
     trend = "since_2021q1",
     factor_policy = "controls_msoa_lsoa"

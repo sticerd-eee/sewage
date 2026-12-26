@@ -91,8 +91,6 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
     ),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    # Spill hours must be observed too, as in hedonic_continuous_prior.R.
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     factor_policy = "controls_msoa"
   )

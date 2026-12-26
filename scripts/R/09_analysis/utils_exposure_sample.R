@@ -17,7 +17,6 @@
 #       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
 #     ),
 #     price_policy = "unchecked", spatial_policy = "any_overflow",
-#     exposure_policy = "count_and_hours_observed",
 #     calendar = "month", trend = "calendar_year", factor_policy = "controls"
 #   )
 #
@@ -71,9 +70,9 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #'   or `study_period`.
 #' @param exposure_path Character path to the exposure cross-section.
 #' @param transactions Data frame with one row per property identifier.
-#' @param exposure_columns Exposure columns to keep, in order. The element named
-#'   `count`, and `hours` where used, are the ones `exposure_policy` checks. When
-#'   the price is among them, the joined prices are suffixed `.x` and `.y`.
+#' @param exposure_columns Exposure columns to keep, in order. The elements named
+#'   `count` and `hours` must be observed together. When the price is among the
+#'   columns, the joined prices are suffixed `.x` and `.y`.
 #' @param required Columns that must be present beyond geography and controls.
 #' @param month_bounds First and last `month_id` to keep, or `NULL` for no date
 #'   rule.
@@ -84,8 +83,6 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param spatial_policy `any_overflow` keeps properties with an overflow within
 #'   the radius. `eligible_any_overflow` also requires `spatially_eligible`,
 #'   which only the study-period cross-section holds.
-#' @param exposure_policy `count_observed` or `count_and_hours_observed`.
-#'   Exposure is NA when any overflow within the radius has unknown evidence.
 #' @param join_left Left table of the join, `exposure` or `transactions`.
 #' @param before_filter Function applied to the joined data, before `log_price`
 #'   is added and any rule below the joins drops a row.
@@ -111,7 +108,6 @@ build_radius_sample <- function(
   quarter_required = character(),
   price_policy,
   spatial_policy,
-  exposure_policy,
   join_left = "exposure",
   before_filter = identity,
   calendar = "none",
@@ -122,9 +118,10 @@ build_radius_sample <- function(
   window <- match.arg(window, c("prior", "prior_12m", "study_period"))
   price_policy <- match.arg(price_policy, c("unchecked", "positive", "finite_log"))
   spatial_policy <- match.arg(spatial_policy, c("any_overflow", "eligible_any_overflow"))
-  exposure_policy <- match.arg(
-    exposure_policy, c("count_observed", "count_and_hours_observed")
-  )
+  measures <- exposure_columns[c("count", "hours")]
+  if (anyNA(measures) || anyDuplicated(measures) > 0L) {
+    stop("Name distinct `count` and `hours` columns in `exposure_columns`.", call. = FALSE)
+  }
   join_left <- match.arg(join_left, c("exposure", "transactions"))
   calendar <- match.arg(calendar, c("none", "month", "quarter"))
   trend <- match.arg(trend, c("none", "calendar_year", "since_2021q1"))
@@ -170,6 +167,11 @@ build_radius_sample <- function(
     dplyr::select(dplyr::all_of(unname(c(spec$id, exposure_columns)))) |>
     dplyr::collect()
   log_step("n_spill_sites > 0", n_eligible, nrow(exposure))
+  count_missing <- is.na(exposure[[measures[["count"]]]])
+  hours_missing <- is.na(exposure[[measures[["hours"]]]])
+  if (any(count_missing != hours_missing)) {
+    stop("Spill counts and hours must be missing together.", call. = FALSE)
+  }
 
   # Joins ----------------------------------------------------------------------
   data <- if (join_left == "exposure") {
@@ -215,8 +217,7 @@ build_radius_sample <- function(
       data$month_id >= month_bounds[[1]] & data$month_id <= month_bounds[[2]]
     )
   }
-  observed <- if (exposure_policy == "count_observed") "count" else c("count", "hours")
-  for (col in exposure_columns[observed]) {
+  for (col in measures) {
     apply_rule(paste(col, "observed"), !is.na(data[[col]]))
   }
   for (col in quarter_required) {

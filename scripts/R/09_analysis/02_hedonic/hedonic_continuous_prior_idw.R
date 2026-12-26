@@ -117,6 +117,19 @@ build_idw_exposure <- function(pair_path, id_col, RAD) {
     as.data.frame()
 }
 
+filter_idw_exposure <- function(rows, market, radius_m) {
+  missing_count <- is.na(rows$spill_count_weekly_avg_idw)
+  missing_hours <- is.na(rows$spill_hrs_weekly_avg_idw)
+  if (any(missing_count != missing_hours)) {
+    stop("Weighted spill counts and hours must be missing together.", call. = FALSE)
+  }
+  log_sample_step(
+    market, radius_m, "prior", "weighted count and hours observed",
+    nrow(rows), sum(!missing_count)
+  )
+  rows[!missing_count, , drop = FALSE]
+}
+
 
 # ==============================================================================
 # 3. Per-Radius Analysis
@@ -148,7 +161,6 @@ run_for_radius <- function(RAD) {
     ),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     trend = "calendar_year",
     factor_policy = "controls"
@@ -168,6 +180,7 @@ run_for_radius <- function(RAD) {
     "sales", RAD, "prior", "distance-weighted exposure joined",
     n_before, nrow(dat_sales_clean)
   )
+  dat_sales_clean <- filter_idw_exposure(dat_sales_clean, "sales", RAD)
 
   cat("  Sales observations:", nrow(dat_sales_clean), "\n")
 
@@ -191,7 +204,6 @@ run_for_radius <- function(RAD) {
     ),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     trend = "calendar_year",
     factor_policy = "controls"
@@ -211,6 +223,7 @@ run_for_radius <- function(RAD) {
     "rentals", RAD, "prior", "distance-weighted exposure joined",
     n_before, nrow(dat_rental_clean)
   )
+  dat_rental_clean <- filter_idw_exposure(dat_rental_clean, "rentals", RAD)
 
   cat("  Rental observations:", nrow(dat_rental_clean), "\n")
 

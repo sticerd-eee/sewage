@@ -107,9 +107,7 @@ quarterly_changes <- function(properties, market, spec, radius_m) {
     ),
     required = "qtr_id",
     price_policy = "positive",
-    spatial_policy = "any_overflow",
-    # Require non-missing hours too to match hedonic_continuous_prior.R.
-    exposure_policy = "count_and_hours_observed"
+    spatial_policy = "any_overflow"
   ) |>
     select(-spill_hrs_weekly_avg, -lsoa, -all_of(spec$price))
 

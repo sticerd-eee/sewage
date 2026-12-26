@@ -154,7 +154,6 @@ run_for_radius <- function(RAD) {
     ),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     trend = "calendar_year",
     factor_policy = "controls"
@@ -182,7 +181,6 @@ run_for_radius <- function(RAD) {
     ),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     trend = "calendar_year",
     factor_policy = "controls"

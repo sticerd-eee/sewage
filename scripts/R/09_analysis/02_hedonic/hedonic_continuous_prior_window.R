@@ -115,8 +115,6 @@ load_market_sample <- function(name, market, radius_m, properties) {
     month_bounds = c(13L, Inf),
     price_policy = "unchecked",
     spatial_policy = "any_overflow",
-    # Spill hours must be observed too, as in hedonic_continuous_prior.R.
-    exposure_policy = "count_and_hours_observed",
     calendar = "month",
     trend = "calendar_year",
     factor_policy = "controls"

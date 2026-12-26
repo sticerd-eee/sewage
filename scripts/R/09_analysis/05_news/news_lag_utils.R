@@ -200,13 +200,13 @@ prepare_intensive_sales_base <- function(
     exposure_path = cross_section_path,
     transactions = sales,
     exposure_columns = c(
-      "price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
+      "price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "annual_returns_na_then_absent"
     ),
     required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     factor_policy = "controls_msoa"
   )
 
@@ -240,13 +240,13 @@ prepare_intensive_rental_base <- function(
     exposure_path = cross_section_path,
     transactions = rentals,
     exposure_columns = c(
-      "listing_price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
+      "listing_price", count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg",
+      "annual_returns_na_then_absent"
     ),
     required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
-    exposure_policy = "count_observed",
     factor_policy = "controls_msoa"
   )
 

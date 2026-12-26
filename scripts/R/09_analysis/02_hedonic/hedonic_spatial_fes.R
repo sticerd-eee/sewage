@@ -110,8 +110,6 @@ common_sample <- function(properties, market, spec, radius_m) {
     ),
     price_policy = "positive",
     spatial_policy = "any_overflow",
-    # Require non-missing hours too to match hedonic_continuous_prior.R.
-    exposure_policy = "count_and_hours_observed",
     calendar = "month"
   ) |>
     select(-spill_hrs_weekly_avg, -log_price, -all_of(spec$price))

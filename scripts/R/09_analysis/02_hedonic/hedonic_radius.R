@@ -139,8 +139,6 @@ estimate_market <- function(market, spec) {
       ),
       price_policy = "positive",
       spatial_policy = "any_overflow",
-      # Require non-missing hours too to match hedonic_continuous_prior.R.
-      exposure_policy = "count_and_hours_observed",
       calendar = "month"
     ) |>
       select(-spill_hrs_weekly_avg, -all_of(spec$price)) |>
