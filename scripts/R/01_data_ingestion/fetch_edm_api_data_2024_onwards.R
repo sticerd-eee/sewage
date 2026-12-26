@@ -2,9 +2,9 @@
 # EDM API Data Batch Downloader
 # ==============================================================================
 #
-# Purpose: Download raw EDM data from ArcGIS Feature/Map Server endpoints for
-#          2024 onwards, handle pagination, reconstruct complete JSON payloads,
-#          and save timestamped compressed responses for downstream processing.
+# Purpose: Query the configured 2024+ EDM feeds. Combine the features
+#          from all pages of each successful query and save a timestamped,
+#          compressed JSON snapshot for the company.
 #
 # Author: Jacopo Olivieri
 # Date: 2025-04-05
@@ -14,7 +14,7 @@
 #   - scripts/config/api_config.R - API endpoint definitions and query params
 #
 # Outputs:
-#   - data/raw/edm_data/raw_api_responses/{company}/{timestamp}_{company}.json.gz
+#   - data/raw/edm/events_and_annual_returns/raw_api_responses/{company}/{timestamp}_{company}.json.gz
 #   - output/log/edm_api_download_log.csv
 #   - output/log/fetch_edm_api_data_2024_onwards.log
 #
@@ -40,7 +40,7 @@ check_required_packages(REQUIRED_PACKAGES)
 
 CONFIG <- list(
   # Base directory for raw downloaded API data
-  base_save_directory = here::here("data", "raw", "edm_data", "raw_api_responses"),
+  base_save_directory = here::here("data", "raw", "edm", "events_and_annual_returns", "raw_api_responses"),
 
   # Path to CSV file used for logging download attempts
   metadata_log_file = here::here("output", "log", "edm_api_download_log.csv"),
@@ -371,7 +371,7 @@ process_single_api <- function(api_id, api_config) {
       output_filename_base <- tolower(output_filename_base)
       output_filename_gz <- file.path(company_subdir, paste0(output_filename_base, ".gz"))
 
-      # Reconstruct complete JSON object
+      # Use first-page metadata and flag a limit on any nonempty page.
       final_json_structure <- fetch_result$metadata_template
       if (is.null(final_json_structure)) {
         logger::log_warn("Metadata template missing for API: {api_id} - JSON structure might be incomplete")
@@ -428,7 +428,7 @@ process_single_api <- function(api_id, api_config) {
 ############################################################
 
 #' Main execution function
-#' @param refresh_config Whether to reload the API configuration
+#' @param refresh_config Unused. Each run loads the API configuration.
 main <- function(refresh_config = FALSE) {
   tryCatch({
     # Setup

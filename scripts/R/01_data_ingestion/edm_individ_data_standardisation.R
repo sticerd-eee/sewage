@@ -2,19 +2,19 @@
 # EDM Spill Data File Standardisation
 # ==============================================================================
 #
-# Purpose: Unzip historical EDM archives, identify year and water company from
-#          raw filenames, and rename supported files into a stable standard
-#          format for downstream ingestion steps.
+# Purpose: Extract historical EDM files with a recognised year and company.
+#          Use the annual_return label for the shared workbook and flag
+#          duplicate matches for the same company and year.
 #
 # Author: Jacopo Olivieri
 # Date: 2024-12-01
 # Date Modified: 2026-03-10
 #
 # Inputs:
-#   - data/raw/edm_data/EDM*.zip - Raw FOI EDM archives from water companies
+#   - data/raw/edm/events_and_annual_returns/EDM*.zip - Raw FOI EDM archives from water companies
 #
 # Outputs:
-#   - data/raw/edm_data/{year}_{company}_edm.{extension} - Standardised files
+#   - data/raw/edm/events_and_annual_returns/{year}_{company}_edm.{extension} - Standardised files
 #   - output/log/edm_individ_data_standardisation.log
 #
 # ==============================================================================
@@ -211,7 +211,7 @@ main <- function(data_path = here::here()) {
 }
 
 if (sys.nframe() == 0) {
-  data_path <- here::here("data", "raw", "edm_data")
+  data_path <- here::here("data", "raw", "edm", "events_and_annual_returns")
   main(data_path)
 }
 ############################################################
