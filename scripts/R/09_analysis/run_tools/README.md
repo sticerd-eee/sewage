@@ -6,6 +6,7 @@ Runs R analysis scripts side by side, each in its own R process with data.table 
     python3 scripts/R/09_analysis/run_tools/run_parallel.py <variant> scripts/R/09_analysis/run_tools/jobs_public_attention.tsv --only did_trends_prior,did_articles_prior
 
 - `<variant>` names the output folder under `temp/analysis_runs/`. `SEWAGE_TIME_FE` sets the time fixed effects of the Post tables of `did_attention_repeat_trend.R`. It defaults to `calendar_quarter`. Prefix the command with `SEWAGE_TIME_FE=year_quarter` to run the year-quarter alternative. No other table or figure reads it.
+- Leave `SEWAGE_RUN_HOOK` unset for regular jobs. Sample comparisons accept only the absolute path to the local `temp/rename-data/phase1/sample_trace_hook.R` in this worktree. The trace script is private and is loaded before the analysis script.
 - Each jobs file lists scripts with their run mode, phase, and memory weight, and an optional sixth column with the script's command-line arguments, quoted as in a shell. The script reads them with `commandArgs(trailingOnly = TRUE)`.
 - The run mode is `main` for a script that defines `main()` behind a `sys.nframe()` guard, and `toplevel` for a script that runs as it is sourced. For a guarded script with another entry point, it is the name of that function.
 - The jobs files are:

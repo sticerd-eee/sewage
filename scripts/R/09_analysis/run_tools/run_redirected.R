@@ -54,7 +54,13 @@ trace("cairo_pdf", where = asNamespace("grDevices"),
 trace("file.rename", tracer = quote(guard_write(to)), print = FALSE)
 
 hook <- Sys.getenv("SEWAGE_RUN_HOOK")
-if (nzchar(hook)) source(hook, local = FALSE)
+if (nzchar(hook)) {
+  trace_path <- file.path(repo, "temp", "rename-data", "phase1", "sample_trace_hook.R")
+  if (!identical(hook, trace_path) || !identical(normalizePath(hook, mustWork = TRUE), trace_path)) {
+    stop("SEWAGE_RUN_HOOK must point to the local sample trace script.", call. = FALSE)
+  }
+  source(trace_path, local = FALSE)
+}
 
 setwd(repo)
 started <- Sys.time()
