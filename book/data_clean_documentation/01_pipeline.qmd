@@ -24,19 +24,19 @@ execute:
 required_packages <- c(
   "DiagrammeR"
 )
-install_if_missing <- function(packages) {
-  new_packages <- packages[!sapply(packages, requireNamespace, quietly = TRUE)]
-  if (length(new_packages) > 0) {
-    install.packages(new_packages)
-  }
-  invisible(sapply(packages, library, character.only = TRUE))
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages)) {
+  stop("Run rv sync from the project root. Missing packages: ",
+       paste(missing_packages, collapse = ", "), call. = FALSE)
 }
-install_if_missing(required_packages)
+invisible(lapply(required_packages, library, character.only = TRUE))
 ```
 
 ## Pipeline Organisation {#sec-01-01-organisation}
 
-The current data cleaning pipeline consists of 20 R scripts that process sewage discharge data, house price data, and spatial relationships to create datasets for analysis. 
+The R pipeline prepares sewage discharge records, property transactions, and spatial data for analysis.
 
 The pipeline is structured across 6 layers:
 
@@ -51,9 +51,9 @@ The pipeline is structured across 6 layers:
 
 ## Flowchart {#sec-01-02-flowchart}
 
-The flowchart below illustrates the data cleaning pipeline, showing how data flows through each layer and the dependencies between scripts. 
+The flowchart shows the main scripts and datasets in each layer.
 
-![](../book_figs/pipeline_flowchart.svg){.lightbox}
+The Site Group merge uses company events for 2021–2024. The API feed remains separate.
 
 ```{r}
 require(DiagrammeR)
