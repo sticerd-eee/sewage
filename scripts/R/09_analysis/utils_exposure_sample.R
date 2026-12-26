@@ -7,8 +7,8 @@
 #          public-attention analyses.
 #
 # The calling script loads the transactions, with their factor controls, and
-# passes the path of the exposure cross-section. Every sample rule is an
-# argument, and each rule prints the rows it drops:
+# passes the path of the exposure cross-section. Each sample rule prints the
+# number of rows it drops:
 #
 #   build_radius_sample(
 #     market = "sales", radius_m = 250L, window = "prior",
@@ -74,7 +74,7 @@ log_sample_step <- function(market, radius_m, window, rule, n_before, n_after) {
 #' @param exposure_columns Exposure columns to keep, in order. The element named
 #'   `count`, and `hours` where used, are the ones `exposure_policy` checks. When
 #'   the price is among them, the joined prices are suffixed `.x` and `.y`.
-#' @param required Columns that must be present, beyond `lsoa` and the controls.
+#' @param required Columns that must be present beyond geography and controls.
 #' @param month_bounds First and last `month_id` to keep, or `NULL` for no date
 #'   rule.
 #' @param quarter_data Data frame with one row per `qtr_id`, or `NULL`.
@@ -136,6 +136,11 @@ build_radius_sample <- function(
   }
 
   spec <- EXPOSURE_MARKETS[[market]]
+  coordinates <- c("latitude", "longitude", "easting", "northing")
+  missing_geo <- setdiff(c("lsoa", "msoa", coordinates), names(transactions))
+  if (length(missing_geo)) {
+    stop("Missing transaction geography: ", paste(missing_geo, collapse = ", "), call. = FALSE)
+  }
   log_step <- function(rule, n_before, n_after) {
     log_sample_step(market, radius_m, window, rule, n_before, n_after)
   }
@@ -217,8 +222,11 @@ build_radius_sample <- function(
   for (col in quarter_required) {
     apply_rule(paste(col, "finite"), is.finite(data[[col]]))
   }
-  for (col in unique(c("lsoa", required, spec$controls))) {
+  for (col in setdiff(c("lsoa", "msoa", required, spec$controls), coordinates)) {
     apply_rule(paste(col, "present"), !is.na(data[[col]]))
+  }
+  for (col in coordinates) {
+    apply_rule(paste(col, "finite"), is.finite(data[[col]]))
   }
   if (price_policy == "positive") {
     apply_rule("price above zero", data[[price_col]] > 0)

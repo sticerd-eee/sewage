@@ -136,7 +136,6 @@ build_intensive_sample <- function(market, rad, transactions) {
     exposure_path = MARKETS[[market]]$cross_section_path,
     transactions = transactions[[market]],
     exposure_columns = c(count = "spill_count_weekly_avg", "n_spill_sites"),
-    required = c("latitude", "longitude"),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
     exposure_policy = "count_observed"

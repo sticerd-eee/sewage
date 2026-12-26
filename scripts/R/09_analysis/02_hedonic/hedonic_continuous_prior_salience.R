@@ -76,7 +76,8 @@ prepare_salience_hedonic <- function(transactions, exposure_path, market) {
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "lsoa", "msoa", "latitude", "longitude", controls
+      id_col, price_col, "region", "month_id", "lsoa", "msoa",
+      "latitude", "longitude", "easting", "northing", controls
     ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   build_radius_sample(

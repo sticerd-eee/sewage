@@ -86,7 +86,10 @@ CONFIG <- list(
 # Load property attributes; include lsoa because the sample requires it, as in
 # hedonic_continuous_prior.R.
 read_market <- function(spec) {
-  columns <- c(spec$key, spec$price, "qtr_id", "lsoa", "msoa", spec$controls)
+  columns <- c(
+    spec$key, spec$price, "qtr_id", "lsoa", "msoa",
+    "latitude", "longitude", "easting", "northing", spec$controls
+  )
   arrow::read_parquet(spec$property_path, col_select = all_of(columns))
 }
 
@@ -102,7 +105,7 @@ quarterly_changes <- function(properties, market, spec, radius_m) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    required = c("msoa", "qtr_id"),
+    required = "qtr_id",
     price_policy = "positive",
     spatial_policy = "any_overflow",
     # Require non-missing hours too to match hedonic_continuous_prior.R.

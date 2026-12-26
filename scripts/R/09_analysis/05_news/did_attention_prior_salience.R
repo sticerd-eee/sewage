@@ -118,7 +118,8 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
   factors <- if (market == "sales") controls else "property_type"
   transactions <- transactions |>
     dplyr::select(dplyr::all_of(c(
-      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa", "latitude", "longitude", controls
+      id_col, price_col, "region", "month_id", "qtr_id", "lsoa", "msoa",
+      "latitude", "longitude", "easting", "northing", controls
     ))) |>
     dplyr::mutate(dplyr::across(dplyr::all_of(factors), forcats::as_factor))
   build_radius_sample(
@@ -128,7 +129,7 @@ prepare_salience_intensive <- function(transactions, exposure_path, attention_da
     exposure_path = exposure_path,
     transactions = transactions,
     exposure_columns = c(count = "spill_count_weekly_avg"),
-    required = c("qtr_id", "latitude", "longitude"),
+    required = "qtr_id",
     month_bounds = c(1L, end_month),
     quarter_data = attention_data,
     quarter_required = measure$attention,

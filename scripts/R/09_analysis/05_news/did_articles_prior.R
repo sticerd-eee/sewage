@@ -162,7 +162,7 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       "price", count = "spill_count_weekly_avg", "n_spill_sites"
     ),
-    required = c("month_id", "latitude", "longitude"),
+    required = "month_id",
     month_bounds = c(1L, 48L),
     quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),
     quarter_required = "log_cumulative_articles",
@@ -190,7 +190,7 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       "listing_price", count = "spill_count_weekly_avg", "n_spill_sites"
     ),
-    required = c("month_id", "latitude", "longitude"),
+    required = "month_id",
     # No 2024 rental data are available.
     month_bounds = c(1L, 36L),
     quarter_data = select(articles, qtr_id, cumulative_articles, log_cumulative_articles),

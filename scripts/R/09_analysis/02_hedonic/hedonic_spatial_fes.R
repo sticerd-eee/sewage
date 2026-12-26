@@ -91,7 +91,7 @@ CONFIG <- list(
 read_market <- function(spec) {
   variables <- c(
     spec$key, spec$price, "month_id", "lsoa", "msoa",
-    "easting", "northing", spec$controls
+    "easting", "northing", "latitude", "longitude", spec$controls
   )
   arrow::read_parquet(spec$property_path, col_select = all_of(variables))
 }
@@ -108,7 +108,6 @@ common_sample <- function(properties, market, spec, radius_m) {
     exposure_columns = c(
       count = "spill_count_weekly_avg", hours = "spill_hrs_weekly_avg"
     ),
-    required = c("msoa", "easting", "northing"),
     price_policy = "positive",
     spatial_policy = "any_overflow",
     # Require non-missing hours too to match hedonic_continuous_prior.R.

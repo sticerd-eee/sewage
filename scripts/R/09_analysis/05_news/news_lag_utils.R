@@ -145,7 +145,7 @@ load_intensive_transactions <- function(
     ) |>
     dplyr::select(
       "house_id", "price", "month_id", "qtr_id", "lsoa", "msoa", "latitude",
-      "longitude", "property_type", "old_new", "duration"
+      "longitude", "easting", "northing", "property_type", "old_new", "duration"
     ) |>
     dplyr::collect() |>
     add_calendar_quarter(base_year) |>
@@ -163,7 +163,8 @@ load_intensive_transactions <- function(
     ) |>
     dplyr::select(
       "rental_id", "listing_price", "month_id", "qtr_id", "lsoa", "msoa",
-      "latitude", "longitude", "property_type", "bedrooms", "bathrooms"
+      "latitude", "longitude", "easting", "northing", "property_type", "bedrooms",
+      "bathrooms"
     ) |>
     dplyr::collect() |>
     add_calendar_quarter(base_year) |>
@@ -182,15 +183,13 @@ load_intensive_transactions <- function(
 #' @param cross_section_path Character path to the prior-exposure cross-section.
 #' @param start_month_id Integer first transaction month to retain.
 #' @param end_month_id Integer last transaction month to retain.
-#' @param drop_missing_msoa Whether to drop transactions without an MSOA code.
 #' @return Tibble of transactions with weekly-average spill exposure.
 prepare_intensive_sales_base <- function(
   radius,
   sales,
   cross_section_path,
   start_month_id,
-  end_month_id,
-  drop_missing_msoa
+  end_month_id
 ) {
   cat(sprintf("Loading %dm sales cross-section...\n", radius))
 
@@ -203,7 +202,7 @@ prepare_intensive_sales_base <- function(
     exposure_columns = c(
       "price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
     ),
-    required = c(if (drop_missing_msoa) "msoa", "month_id", "latitude", "longitude"),
+    required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
@@ -224,15 +223,13 @@ prepare_intensive_sales_base <- function(
 #' @param cross_section_path Character path to the prior-exposure cross-section.
 #' @param start_month_id Integer first transaction month to retain.
 #' @param end_month_id Integer last transaction month to retain.
-#' @param drop_missing_msoa Whether to drop transactions without an MSOA code.
 #' @return Tibble of transactions with weekly-average spill exposure.
 prepare_intensive_rental_base <- function(
   radius,
   rentals,
   cross_section_path,
   start_month_id,
-  end_month_id,
-  drop_missing_msoa
+  end_month_id
 ) {
   cat(sprintf("Loading %dm rental cross-section...\n", radius))
 
@@ -245,7 +242,7 @@ prepare_intensive_rental_base <- function(
     exposure_columns = c(
       "listing_price", count = "spill_count_weekly_avg", "annual_returns_na_then_absent"
     ),
-    required = c(if (drop_missing_msoa) "msoa", "month_id", "latitude", "longitude"),
+    required = "month_id",
     month_bounds = c(start_month_id, end_month_id),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",

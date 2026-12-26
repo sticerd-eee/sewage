@@ -165,7 +165,7 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       "price", count = "spill_count_weekly_avg", "n_spill_sites"
     ),
-    required = c("month_id", "qtr_id", "latitude", "longitude"),
+    required = c("month_id", "qtr_id"),
     month_bounds = c(1L, 48L),
     price_policy = "finite_log",
     spatial_policy = "any_overflow",
@@ -192,7 +192,7 @@ run_for_radius <- function(RAD) {
     exposure_columns = c(
       "listing_price", count = "spill_count_weekly_avg", "n_spill_sites"
     ),
-    required = c("month_id", "qtr_id", "latitude", "longitude"),
+    required = c("month_id", "qtr_id"),
     # No 2024 rental data are available.
     month_bounds = c(1L, 36L),
     price_policy = "finite_log",

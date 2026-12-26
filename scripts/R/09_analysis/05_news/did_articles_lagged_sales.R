@@ -305,16 +305,14 @@ main <- function() {
       transactions$sales,
       cross_section_path = CONFIG$sales_cross_section_path,
       start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$sales_end_month_id,
-      drop_missing_msoa = FALSE
+      end_month_id = CONFIG$sales_end_month_id
     )
     rental_base <- prepare_intensive_rental_base(
       radius,
       transactions$rentals,
       cross_section_path = CONFIG$rental_cross_section_path,
       start_month_id = CONFIG$analysis_start_month_id,
-      end_month_id = CONFIG$rental_end_month_id,
-      drop_missing_msoa = FALSE
+      end_month_id = CONFIG$rental_end_month_id
     )
     results_by_radius[[paste0(radius, "m")]] <- list(
       sales_models = estimate_sales_lag_path(sales_base, articles, radius),
