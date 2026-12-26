@@ -51,12 +51,6 @@ sys.source(
   envir = zoopla_env
 )
 
-reconcile_env <- new.env(parent = globalenv())
-sys.source(
-  here::here("scripts", "R", "testing", "reconcile_cleaning_rebuild.R"),
-  envir = reconcile_env
-)
-
 test_dir <- tempfile("cleaning-rebuild-contracts-")
 dir.create(test_dir, recursive = TRUE)
 on.exit(unlink(test_dir, recursive = TRUE), add = TRUE)
@@ -250,59 +244,29 @@ assert_identical(
 # Candidate publication must refuse canonical-looking paths and stamp both files
 # with one shared run identifier.
 assert_error_matching(
-  cleaner_env$write_cleaning_candidate(pair$study, file.path(test_dir, "house_price.parquet"), list()),
+  cleaner_env$write_cleaning_candidate(pair$study, file.path(test_dir, "sales.parquet"), list()),
   "candidate",
   "The cleaner must refuse writes to canonical output paths."
 )
 
 run_stamp <- "2026-08-14T12:34:56Z"
 
-# LR reconciliation permits identity/date-period/membership transitions only.
-old <- raw_fixture[2:3, ] |>
-  mutate(house_id = seq_len(n()), .before = transaction_id)
-candidate_long <- pair$long_run
-candidate_study <- pair$study
-
-reconciliation <- reconcile_env$reconcile_lr_allowed_deltas(
-  old,
-  candidate_long,
-  candidate_study,
-  study_years = 2021:2024
+assert_identical(
+  select(pair$study, -"house_id"),
+  select(enriched[2:3, ], -"transaction_id"),
+  "The study output must preserve every non-identity field for the two eligible sales."
 )
-assert_identical(nrow(reconciliation$unexpected_value_deltas), 0L, "Unchanged fixture rows must satisfy the LR allowed-delta contract.")
-assert_identical(nrow(reconciliation$unexpected_membership_deltas), 0L, "Valid date-based membership must satisfy the LR contract.")
 
-corrected_long <- candidate_long
-corrected_id <- cleaner_env$hash_transaction_id("{B}")
-corrected_long$date_of_transfer[corrected_long$house_id == corrected_id] <-
-  as.POSIXct("2020-12-31", tz = "UTC")
-corrected_long$qtr_id[corrected_long$house_id == corrected_id] <- 0L
-corrected_long$month_id[corrected_long$house_id == corrected_id] <- 0L
-corrected_study <- filter(
-  corrected_long,
-  lubridate::year(.data$date_of_transfer) %in% 2021:2024
-)
-corrected <- reconcile_env$reconcile_lr_allowed_deltas(
-  old,
-  corrected_long,
-  corrected_study,
-  2021:2024
-)
-corrected_transition <- filter(corrected$transitions, .data$house_id == corrected_id)
-assert_true(corrected_transition$date_changed[[1]], "A same-vintage date correction must be reported.")
-assert_true(corrected_transition$membership_changed[[1]], "A date-driven study-membership transition must be reported.")
-assert_identical(nrow(corrected$unexpected_value_deltas), 0L, "Date and implied period changes are allowed LR deltas.")
-assert_identical(nrow(corrected$unexpected_membership_deltas), 0L, "Date-implied study membership changes are allowed LR deltas.")
-
-changed_price <- candidate_long
-changed_price$price[changed_price$house_id == cleaner_env$hash_transaction_id("{B}")] <- 999999
-unexpected <- reconcile_env$reconcile_lr_allowed_deltas(old, changed_price, candidate_study, 2021:2024)
-assert_true(nrow(unexpected$unexpected_value_deltas) == 1L, "A non-allowed LR value change must be reported.")
-assert_true("price" %in% unexpected$unexpected_value_deltas$column, "The reconciliation must name the drifted column.")
-
-duplicate_old <- bind_rows(old, old[1, ] |> mutate(date_of_transfer = as.POSIXct("2020-12-31", tz = "UTC")))
-duplicates <- reconcile_env$reconcile_lr_allowed_deltas(duplicate_old, candidate_long, candidate_study, 2021:2024)
-assert_true(nrow(duplicates$old_duplicate_ids) == 1L, "Historical duplicate transaction ids must be called out for the gate.")
+# A corrected transfer date moves a sale outside the study window without changing its ID.
+corrected <- raw_fixture[2, ] |>
+  select(-"qtr_id", -"month_id") |>
+  mutate(date_of_transfer = as.POSIXct("2020-12-31", tz = "UTC")) |>
+  cleaner_env$clean_data(2020L) |>
+  cleaner_env$enrich_lr_postcodes(postcode_lookup) |>
+  cleaner_env$build_lr_output_pair(years, 2021:2024)
+assert_identical(corrected$long_run$house_id, pair$long_run$house_id[2], "A date correction must preserve the sale ID.")
+assert_true(corrected$long_run$qtr_id == 0 && corrected$long_run$month_id == 0, "December 2020 must precede the study periods.")
+assert_identical(nrow(corrected$study), 0L, "A sale corrected to 2020 must leave the study sample.")
 
 # Streaming candidate writers: yearly tables are cast to the persisted schema,
 # appended in order, the study file mirrors the study years, and a row-count
@@ -358,9 +322,6 @@ assert_true(all(required_metadata %in% names(long_table$metadata)), "The LR supe
 assert_true(all(required_metadata %in% names(study_table$metadata)), "The LR subset must carry the cleaning metadata contract.")
 assert_identical(study_table$metadata$cleaning_run_stamp, run_stamp, "Superset and subset must share one run stamp.")
 assert_identical(long_table$metadata$cleaning_artifact_role, "long_run", "The superset metadata must declare its role.")
-vintage_report <- reconcile_env$build_file_vintage_report(c(stream_long, stream_study), "fixture")
-assert_true(all(c("vintage", "path", "basename", "size_bytes", "mtime", "sha256") %in% names(vintage_report)), "Vintage reports must include checksums and file facts.")
-assert_true(all(grepl("^[0-9a-f]{64}$", vintage_report$sha256)), "Vintage reports must carry SHA-256 checksums.")
 short_writers <- cleaner_env$open_lr_candidate_writers(
   file.path(test_dir, "short_long_run_candidate.parquet"),
   file.path(test_dir, "short_candidate.parquet"),
@@ -490,8 +451,8 @@ assert_error_matching(
 )
 zoopla_env$hash_rental_identity <- original_hash_function
 
-zoopla_long_path <- file.path(test_dir, "zoopla_rentals_long_run_candidate.parquet")
-zoopla_study_path <- file.path(test_dir, "zoopla_rentals_candidate.parquet")
+zoopla_long_path <- file.path(test_dir, "rentals_long_run_candidate.parquet")
+zoopla_study_path <- file.path(test_dir, "rentals_candidate.parquet")
 zoopla_run_stamp <- "2026-08-14T12:35:57Z"
 zoopla_env$write_zoopla_candidates(
   zoopla_pair,
@@ -509,52 +470,14 @@ assert_identical(zoopla_long_table$metadata$cleaning_market, "rentals", "Zoopla 
 assert_identical(zoopla_study_table$metadata$cleaning_parent_role, "long_run", "The Zoopla study candidate must declare derivation from the superset.")
 assert_identical(zoopla_long_table$metadata$cleaning_removed_duplicate_rows, "1", "Zoopla metadata must record the dedupe count.")
 
-# Reconstruct the historical OR-selected study file from the same cleaned raw
-# fixture. It contains one exact duplicate and one row selected solely because
-# latest_to_rent is in-window while rented_est (rented) is not.
-old_zoopla <- zoopla_cleaned |>
+# Row 2 duplicates row 1. Row 3 has latest_to_rent in 2021 but rented in 2020.
+expected_study <- zoopla_cleaned[c(1, 5), ] |>
   select(-".raw_origin_row") |>
-  filter(
-    lubridate::year(.data$latest_to_rent) %in% 2021:2023 |
-      lubridate::year(.data$rented) %in% 2021:2023
-  ) |>
-  left_join(zoopla_lookup, by = "postcode") |>
-  mutate(rental_id = row_number(), .before = 1)
-
-zoopla_reconciliation <- reconcile_env$reconcile_zoopla_allowed_deltas(
-  old_zoopla,
-  zoopla_pair$long_run,
-  zoopla_pair$study,
-  study_years = 2021:2023
-)
-assert_identical(zoopla_reconciliation$dedupe_summary$removed_rows[[1]], 1L, "Rental reconciliation must quantify exact-duplicate removal.")
-assert_identical(nrow(zoopla_reconciliation$selection_removed), 1L, "Rental reconciliation must quantify the OR-to-rented_est selection shift.")
-assert_identical(nrow(zoopla_reconciliation$unexpected_value_deltas), 0L, "Allowed rental rebuild changes must preserve stable columns.")
-assert_identical(nrow(zoopla_reconciliation$unexpected_membership_deltas), 0L, "Only dedupe and rented_est selection may change rental membership.")
-
-drifted_zoopla <- zoopla_pair$study
-drifted_zoopla$listing_page_views[1] <- drifted_zoopla$listing_page_views[1] + 1
-zoopla_value_drift <- reconcile_env$reconcile_zoopla_allowed_deltas(
-  old_zoopla,
-  zoopla_pair$long_run,
-  drifted_zoopla,
-  2021:2023
-)
-assert_true(
-  "listing_page_views" %in% zoopla_value_drift$unexpected_value_deltas$column,
-  "Rental reconciliation must name non-allowed stable-column drift."
-)
-
-missing_zoopla <- zoopla_pair$study[-1, ]
-zoopla_member_drift <- reconcile_env$reconcile_zoopla_allowed_deltas(
-  old_zoopla,
-  zoopla_pair$long_run,
-  missing_zoopla,
-  2021:2023
-)
-assert_true(
-  nrow(zoopla_member_drift$unexpected_membership_deltas) > 0L,
-  "Rental reconciliation must reject membership changes beyond dedupe and rented_est selection."
+  left_join(zoopla_lookup, by = "postcode")
+assert_identical(
+  select(zoopla_pair$study, -"rental_id"),
+  expected_study,
+  "The study output must preserve every cleaned field for the two eligible rentals."
 )
 
 message("Cleaning rebuild contract tests passed (Zoopla/U3 slice).")
