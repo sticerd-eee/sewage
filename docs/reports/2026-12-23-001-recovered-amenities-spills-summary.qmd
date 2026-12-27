@@ -1002,7 +1002,7 @@ Estimates controlling for log jobs
 
 :::
 
-@tbl-jobs shows that adding log jobs to the regression reduces the magnitude of the estimates in column 3 for all three groups, and none remains significant at the 5% level (see @apptbl-decomposition for the other columns). Differences in local employment therefore account for much of the negative association between spill exposure and residential fundamentals.
+@tbl-jobs shows that adding log jobs to the regression reduces the magnitude of the estimates in column 3 for all three groups, and none remains significant at the 5% level. Differences in local employment therefore account for much of the negative association between spill exposure and residential fundamentals.
 
 This finding raises the question of why the model recovers lower residential fundamentals in MSOAs with more jobs. There are at least two possible explanations:
 
