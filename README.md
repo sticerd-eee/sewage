@@ -14,7 +14,7 @@ The project is organised as follows:
 ├── data/ # All project data
 │   ├── raw/ # Original data inputs
 │   ├── processed/ # Derived data by topic
-│   │   └── analysis_datasets/ # Stage 06 outputs, except the LexisNexis panel
+│   │   └── analysis_datasets/ # Stage 06 outputs, except the LexisNexis panel and two Model Location files
 │   ├── scratch/ # DuckDB working files
 │   └── temp/ # Structural model and travel-time working files
 │
