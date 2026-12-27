@@ -452,8 +452,11 @@ se_tabs <- function(build, align, level = 2) {
 #| include: false
 
 # Equality of the coefficient on exposure across the three groups, from one
-# stacked regression in which every term varies by group.
-equality_p_value <- function(column, vcov = NULL) {
+# stacked regression in which every term varies by group. The Conley matrix of all
+# its coefficients is not positive definite, and fixest's correction of the whole
+# matrix inflates the variance of the two gaps tested here. The Conley test
+# therefore uses the uncorrected matrix of the two gaps, which must be valid itself.
+equality_p_value <- function(column, use_conley = FALSE) {
   long <- sample_d |>
     tidyr::pivot_longer(
       all_of(paste0("fundamentals_", names(GROUPS))),
@@ -469,11 +472,17 @@ equality_p_value <- function(column, vcov = NULL) {
     as.formula(paste0("y ~ ", paste(terms, collapse = " + "), " | ", fixed)),
     data = long, cluster = ~lad11cd
   )
-  if (is.null(vcov)) {
-    wald(stacked, keep = "^group::.*:spill$", print = FALSE)[["p"]]
-  } else {
-    wald(stacked, keep = "^group::.*:spill$", print = FALSE, vcov = vcov)[["p"]]
-  }
+  if (!use_conley) return(wald(stacked, keep = "^group::.*:spill$", print = FALSE)[["p"]])
+
+  gaps <- grep("^group::.*:spill$", names(coef(stacked)), value = TRUE)
+  uncorrected <- vcov_conley(
+    lat = "lat", lon = "lon", cutoff = CONLEY_CUTOFF_KM, vcov_fix = FALSE
+  )
+  gap_vcov <- vcov(stacked, vcov = uncorrected)[gaps, gaps]
+  eigenvalues <- eigen(gap_vcov, symmetric = TRUE, only.values = TRUE)$values
+  stopifnot(length(gaps) == 2, all(eigenvalues > 0))
+  statistic <- drop(coef(stacked)[gaps] %*% solve(gap_vcov, coef(stacked)[gaps]))
+  pchisq(statistic, df = length(gaps), lower.tail = FALSE)
 }
 p_values <- vapply(1:6, equality_p_value, numeric(1))
 
@@ -523,7 +532,7 @@ main_cell <- function(m, vcov) {
   )
 }
 main_table <- function(vcov) {
-  p <- if (is.null(vcov)) p_values else vapply(1:6, equality_p_value, numeric(1), vcov = vcov)
+  p <- if (is.null(vcov)) p_values else vapply(1:6, equality_p_value, numeric(1), use_conley = TRUE)
   out <- rbind(
     c("**Spill exposure (spills per week)**", rep("", 6)),
     do.call(rbind, lapply(
@@ -562,7 +571,7 @@ Summary of results:
 Other observations:
 
 - **Choice of standard errors.** Conley standard errors are `r num(min(se_ratio[1:6, ]), 1)` to `r num(max(se_ratio[1:6, ]), 1)` times as large as district-clustered standard errors. With Conley standard errors, all three estimates remain significant at the 5% level in columns 1, 5, and 6, but in columns 2–4 only those for the low group (columns 2–3) and the middle group (columns 3–4) do.
-- **Differences across groups.** At the 5% level, we reject equality of $\beta_g$ across groups in columns 1–4 with district-clustered standard errors, but only in column 1 with Conley standard errors. We do not reject it in columns 5–6 with either. The ranking of the estimates also varies across specifications. We caution against interpreting these differences as evidence of heterogeneous responses to spills. We assign all groups the same exposure despite potential differences in where they live within an MSOA, and recover residential fundamentals using group-specific parameters.
+- **Differences across groups.** At the 5% level, we reject equality of $\beta_g$ across groups in columns 1–4 with district-clustered standard errors, but only in columns 1 and 2 with Conley standard errors. We do not reject it in columns 5–6 with either. The ranking of the estimates also varies across specifications. We caution against interpreting these differences as evidence of heterogeneous responses to spills. We assign all groups the same exposure despite potential differences in where they live within an MSOA, and recover residential fundamentals using group-specific parameters.
 - **Number of nearby overflows.** In columns 1–4, $\beta_g$ measures the association between residential fundamentals and spill exposure, which depends on both the number of overflows near residents' homes and how frequently they spill. Instead, columns 5–6 ask whether, for a given number of nearby overflows, more frequent spills are associated with lower residential fundamentals. The sign reversal may reflect differences in how the two components of exposure correlate with residential fundamentals. MSOAs with more nearby overflows tend to be denser, with lower residential fundamentals. Conversely, MSOAs with higher average spill rates per overflow tend to be larger and less densely populated, with higher residential fundamentals. The number of nearby overflows accounts for `r pct(n_spec$count_share)`% of the within-district variation in exposure left unexplained by housing composition, which may explain why the first pattern dominates in columns 1–4.
 
 
