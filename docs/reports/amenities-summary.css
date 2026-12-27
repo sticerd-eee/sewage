@@ -1,0 +1,236 @@
+/* Keep the text measure independent of the width needed by regression tables. */
+:root {
+  --ink: #203343;
+  --secondary-ink: #486071;
+  --accent: #086960;
+  --rule: #d3e1e2;
+}
+html { font-size: 18px; }
+body { color: var(--ink); line-height: 1.65; }
+main { min-width: 0; }
+main section > :is(p, ul, ol) {
+  max-width: 39rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.06rem;
+}
+main section > :is(ul, ol) { padding-left: 1.35em; }
+main section > :is(ul, ol) > li { margin-bottom: .7em; }
+main li::marker, main .header-section-number { color: var(--accent); }
+main a:not(.nav-link, .btn, .anchorjs-link) {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: .17em;
+}
+main a:hover { text-decoration-thickness: 2px; }
+main :is(h1, h2, h3, h4) {
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.16;
+  text-wrap: balance;
+  color: var(--ink);
+}
+#title-block-header {
+  border-top: 5px solid var(--accent);
+  padding-top: 1.35rem;
+  margin-bottom: 2rem;
+}
+#title-block-header h1.title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  letter-spacing: -.035em;
+}
+#title-block-header .subtitle {
+  font-size: 1.17rem;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--secondary-ink);
+}
+#title-block-header .quarto-title-meta { grid-template-columns: auto 1fr; gap: 2rem; }
+#title-block-header .quarto-title-meta-heading, nav[role=doc-toc] h2 {
+  font-size: .73rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 1;
+}
+main section[id] { scroll-margin-top: 1rem; }
+main section > h2 {
+  margin: 3.2rem 0 1.1rem;
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  font-size: 1.85rem;
+}
+main #introduction > h2 { margin-top: 0; }
+main section > h3 { margin: 2.4rem 0 1rem; font-size: 1.5rem; }
+main section > h4 { margin: 1.8rem 0 .75rem; font-size: 1.2rem; color: var(--accent); }
+nav#TOC a.nav-link {
+  font-size: .88rem;
+  line-height: 1.35;
+  padding-block: .3rem;
+  color: var(--secondary-ink);
+}
+nav#TOC ul > li > a.nav-link:is(.active, :hover) {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+#TOC-body { display: none; }
+main p:has(.math.display) {
+  overflow-x: auto;
+  background: #f3f8f7;
+  border-left: 3px solid #77aaa4;
+  padding-inline: .75rem;
+  margin-block: 1.4rem;
+  font-size: 1rem;
+}
+main .quarto-figure { margin: 1.8rem 0; }
+main figcaption.quarto-float-caption {
+  text-align: left;
+  font-size: 1.03rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink);
+}
+main p:has(> em:first-child) {
+  font-family: var(--bs-body-font-family);
+  font-size: .91rem;
+  color: var(--secondary-ink);
+  line-height: 1.5;
+  text-align: left;
+  margin: .65rem 0 1.75rem;
+}
+main p > em:first-child { font-style: normal; font-weight: 600; }
+main .panel-tabset .nav-tabs { gap: .15rem; border-color: var(--rule); }
+main .panel-tabset .nav-link {
+  padding: .38rem .65rem;
+  font-size: .88rem;
+  color: var(--secondary-ink);
+  border: none;
+  border-radius: 0;
+}
+main .panel-tabset .nav-link:is(:hover, .active) {
+  color: var(--accent);
+  background: #e7f3ef;
+  box-shadow: inset 0 -2px var(--accent);
+}
+main .panel-tabset .tab-content { padding: .7rem 0 0; border: 0; }
+@media (max-width: 991.98px) {
+  #quarto-margin-sidebar { display: none; }
+  #quarto-content > main { grid-column: page-start / page-end; }
+  nav#TOC-body { display: block; margin-bottom: 1.5rem; }
+  #TOC-body ul { list-style: none; padding: 0; }
+  #TOC-body ul ul { display: none; }
+  #TOC-body a { display: block; padding-block: .2rem; font-size: .93rem; }
+}
+@media (max-width: 600px) {
+  html { font-size: 16px; }
+  main section > h2 { font-size: 1.6rem; }
+  main .panel-tabset .nav-link { padding: .5rem; }
+  #title-block-header .quarto-title-block:has(> div > h1.title) > div {
+    flex-wrap: wrap;
+  }
+  main p:has(.math.display) { font-size: .92rem; padding-inline: .25rem; }
+  main .math.inline {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+  }
+  main #fig-binned figure > div { overflow-x: auto; }
+  main #fig-binned img { min-width: 38rem; }
+}
+
+/* Keep Quarto's semantic tables and scroll their existing containers. */
+main figure.quarto-float-tbl,
+main :is(.panel-tabset, .tab-content, .tab-pane, .cell-output-display, .callout-body-container) {
+  min-width: 0;
+  max-width: 100%;
+}
+main div:has(> table.table) {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-color: #759c99 #edf3f2;
+}
+main div:has(> table.table):focus-visible {
+  outline: 2px solid #086960;
+  outline-offset: -2px;
+}
+main table.table {
+  width: 100%;
+  margin: 0 0 .45rem;
+  border-collapse: collapse;
+  border-block: 1.5px solid #61787f;
+  font-size: .86rem;
+  line-height: 1.38;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: #203343;
+  --bs-table-striped-bg: transparent;
+  --bs-table-striped-color: #203343;
+}
+main table.table > :is(thead, tbody) > tr > * {
+  padding: .44rem .38rem;
+  color: inherit;
+  background: white;
+  box-shadow: none;
+  border: 0;
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+main table.table > thead > tr > th {
+  vertical-align: bottom;
+  font-weight: 650;
+  border-bottom: 1px solid #8da1a7;
+  background: #f2f6f7;
+}
+main table.table tbody tr + tr { border-top: 1px solid #dfe7ea; }
+main table.table tbody tr:hover > td { background: #f3f8f8; }
+main table.table tbody tr:has(> td:first-child > strong:only-child):has(> td:nth-child(2):empty) > td {
+  background: #e7f3ef;
+  color: #086960;
+}
+main table.table td code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: .9em;
+}
+main .tab-pane table.table td:not(:first-child) {
+  white-space: nowrap;
+  font-size: .95em;
+}
+main .tab-pane table.table td:has(br) { color: #526977; }
+main .tab-pane table.table td:has(br)::first-line {
+  color: #203343;
+  font-weight: 600;
+}
+@media screen {
+  main table.table:has(th:nth-child(3)) { min-width: 29rem; }
+  main table.table:has(th:nth-child(5)) { min-width: 35rem; }
+  main table.table:has(th:nth-child(6)) { min-width: 40rem; }
+}
+@media print {
+  main div:has(> table.table) { overflow: visible; }
+  main table.table { font-size: 9pt; }
+  main table.table tr { break-inside: avoid; }
+}
+
+/* Preserve the row context when only a few estimates fit on screen. */
+@media screen and (max-width: 1050px) {
+  main .tab-pane table.table tr > :first-child {
+    position: sticky;
+    left: 0;
+    max-width: 9rem;
+    box-shadow: 1px 0 var(--rule);
+  }
+}
+@media screen and (max-width: 600px) {
+  main .tab-pane:has(> table.table)::before {
+    content: "Scroll sideways for all columns →";
+    display: block;
+    font-size: .85rem;
+    color: var(--secondary-ink);
+    padding-bottom: .35rem;
+  }
+}

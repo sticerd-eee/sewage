@@ -9,23 +9,20 @@ format:
   html:
     toc: true
     toc-depth: 3
-    toc-location: body
+    toc-location: right-body
+    toc-title: "Contents"
+    toc-expand: 1
     embed-resources: true
     self-contained-math: true
     code-fold: true
     code-tools: true
     theme: cosmo
     number-sections: true
-    include-in-header:
-      text: |
-        <style>
-        main table { width: 100%; margin-bottom: 1.5rem; border-collapse: collapse;
-                     font-size: .85rem; font-variant-numeric: tabular-nums; }
-        main th, main td { padding: .45rem .5rem; vertical-align: top; }
-        main thead { border-bottom: 2px solid #b9c4ca; }
-        main tbody tr { border-bottom: 1px solid #dfe5e8; }
-        main tbody tr:nth-child(even) { background: #f5f8f9; }
-        </style>
+    css: amenities-summary.css
+    grid:
+      body-width: 840px
+      margin-width: 265px
+      sidebar-width: 100px
 crossref:
   custom:
     - kind: float
@@ -115,14 +112,18 @@ n <- list(
 We examine whether the residential amenities recovered from the structural model are lower in locations (MSOAs) where residents are more exposed to sewage spills. Following step 2 of slide 60, we estimate the following regression separately for each of the three socioeconomic groups $g$:
 
 $$
-\ln \bar{B}_{gi} = \alpha_g + \beta_g \, \text{Exposure}_i + X_i' \gamma_g + \varepsilon_{gi}.
+\ln \bar{B}_{gi} = \alpha_g + \beta_g \, \text{Spill exposure}_i + X_i' \gamma_g + \varepsilon_{gi}.
 $$
 
-- **Residential fundamentals** --- $\bar{B}_{gi}$. The structural model uses the observed distribution of residents across MSOAs to infer how attractive each MSOA $i$ is to members of each socioeconomic group $g$ as a place to live. Intuitively, if two MSOAs offer identical employment opportunities, wages, housing costs, local prices, and commuting costs, but more members of a given group choose to live in one than the other, the model attributes this difference to more desirable residential amenities, $B_{gi}$. Some residential amenities, such as proximity to the coast, are inherent to a location. Others, such as the variety of shops and restaurants, may depend on how many people live nearby. To distinguish between the two, the model follows Ahlfeldt et al. (2015) in assuming a constant elasticity of residential amenities with respect to surrounding residential density. Their parameter estimates for Berlin allow us to isolate the residential fundamentals, $\bar{B}_{gi}$, which the model treats as independent of where people choose to live and work.
+- **Residential fundamentals** --- $\bar{B}_{gi}$. The structural model uses the observed distribution of residents across MSOAs to infer how attractive each MSOA $i$ is to members of each socioeconomic group $g$ as a place to live. Intuitively, if two MSOAs offer identical employment opportunities, wages, housing costs, local prices, and commuting costs, but more members of a given group choose to live in one than the other, the model attributes this difference to more desirable residential amenities, $B_{gi}$.
+
+  Some residential amenities, such as proximity to the coast, are inherent to a location. Others, such as the variety of shops and restaurants, may depend on how many people live nearby. To distinguish between the two, the model follows Ahlfeldt et al. (2015) in assuming a constant elasticity of residential amenities with respect to surrounding residential density. Their parameter estimates for Berlin allow us to isolate the residential fundamentals, $\bar{B}_{gi}$, which the model treats as independent of where people choose to live and work.
 - **Spill exposure** --- $\text{Exposure}_i$. Measures the exposure of the residents of MSOA $i$ to sewage spills from nearby storm overflows.
 - **Controls** --- $X_i$. Captures characteristics of MSOA $i$ that may be related to both spill exposure and residential fundamentals, such as its housing stock and its geography.
 
-The structural model recovers residential fundamentals without imposing any relationship between sewage spill exposure and these fundamentals. We use the regression above to examine whether these fundamentals are lower in MSOAs with greater spill exposure and whether this relationship varies across socioeconomic groups. The coefficient of interest, $\beta_g$, captures the difference in residential fundamentals for group $g$ (approximately $100\beta_g\%$) associated with one additional spill per week, holding the included controls fixed. This relationship is not necessarily causal because, for example, storm overflows discharge into rivers, so MSOAs with greater spill exposure lie closer to rivers, and proximity to a river affects how attractive a place is to live in through other channels, such as flood risk and views.
+The structural model recovers residential fundamentals without imposing any relationship between sewage spill exposure and these fundamentals. We use the regression above to examine whether these fundamentals are lower in MSOAs with greater spill exposure and whether this relationship varies across socioeconomic groups. The coefficient of interest, $\beta_g$, captures the difference in residential fundamentals for group $g$ (approximately $100\beta_g\%$) associated with one additional spill per week, holding the included controls fixed.
+
+This relationship isn't necessarily causal because, for example, storm overflows discharge into rivers, so MSOAs with greater spill exposure lie closer to rivers, and proximity to a river affects how attractive a place is to live in through other channels, such as flood risk and views.
 
 The remainder of the report has three sections.
 
@@ -154,18 +155,18 @@ We aggregate spill records from `r big(n$with_location)` geolocated storm overfl
 | Aggregation method | Construction | Interpretation |
 |---|---|---|
 | **1. Boundary-based spill count** | Total spill count from overflows within the MSOA (unadjusted or normalised by the area of the MSOA). | Unweighted spill exposure within the MSOA. |
-| **2. Resident-weighted average exposure** | Total spill count from overflows within 1 km of each home, averaged across all residents of the MSOA. | Average exposure of residents to spills near their homes. |
-| **3. Transaction-weighted average exposure** | For each property sold, count spills from overflows within 1 km. Average these counts across properties sold in the MSOA. | Average exposure of sold properties to nearby spills. |
+| **2. Resident-weighted average spill exposure** | Total spill count from overflows within 1 km of each home, averaged across all residents of the MSOA. | Average exposure of residents to spills near their homes. |
+| **3. Transaction-weighted average spill exposure** | For each property sold, count spills from overflows within 1 km. Average these counts across properties sold in the MSOA. | Average exposure of sold properties to nearby spills. |
 
 : Approaches to aggregating spills to the MSOA level {#tbl-options tbl-colwidths="[25,45,30]"}
 
-In this report we use the second approach because it reflects how sewage spills might affect residential fundamentals. The larger the share of an MSOA's residents who live near an overflow, the more we would expect a spill from that overflow to reduce the MSOA's attractiveness as a place to live. The measure therefore weights each spill by the share of the MSOA's residents who live within 1 km of the overflow. It also keeps the definition of local exposure used in the house-price regressions, which sum spills from overflows within 1 km of each property.
+In this report we use the second approach because it reflects how sewage spills might affect residential fundamentals. The larger the share of an MSOA's residents who live near an overflow, the more we would expect a spill from that overflow to reduce the MSOA's attractiveness as a place to live. The measure therefore weights each spill by the share of the MSOA's residents who live within 1 km of the overflow. It also keeps the definition of local spill exposure used in the house-price regressions, which sum spills from overflows within 1 km of each property.
 
 We construct the resident-weighted measure of spill exposure in three steps:
 
-1. **Estimate each overflow's weekly spill rate.** For each overflow, we calculate the average number of spills per week over 2021--2024, excluding years with missing spill counts.^[Spill counts are missing for `r pct(n$unknown_share)` percent of overflow-years, mostly in 2021 and 2022.] This implicitly assumes that the overflow spilled at the same average rate in years with and without data. We exclude overflows with no data in any of the four years, which may lead us to understate exposure in MSOAs where residents live within 1 km of an excluded overflow.^[Of the `r big(n$with_location)` geolocated overflows, `r big(n$known_none)` lack spill counts for all four years. In `r big(n$lower_bound)` MSOAs with a measure of exposure, at least one home lies within 1 km of such an overflow.]
-2. **Calculate spill exposure for each residential postcode.** For each postcode, we sum the weekly spill rates of all overflows within a straight-line distance of 1 km, as in the main house-price regressions. Exposure therefore depends on both the number of nearby overflows and how frequently they spill.
-3. **Compute resident-weighted average exposure for each MSOA.** We average exposure across postcodes within each MSOA, weighting each postcode by its share of the MSOA's population in the 2021 Census. Unfortunately, postcode-level population counts are not disaggregated by socioeconomic group, so we assign the same exposure to all three groups within each MSOA, even though their actual exposure may differ if they live in different parts of the MSOA.
+1. **Estimate each overflow's weekly spill rate.** For each overflow, we calculate the average number of spills per week over 2021--2024, excluding years with missing spill counts.^[Spill counts are missing for `r pct(n$unknown_share)` percent of overflow-years, mostly in 2021 and 2022.] This implicitly assumes that the overflow spilled at the same average rate in years with and without data. We exclude overflows with no data in any of the four years, which may lead us to understate spill exposure in MSOAs where residents live within 1 km of an excluded overflow.^[Of the `r big(n$with_location)` geolocated overflows, `r big(n$known_none)` lack spill counts for all four years. In `r big(n$lower_bound)` MSOAs with a measure of spill exposure, at least one home lies within 1 km of such an overflow.]
+2. **Calculate spill exposure for each residential postcode.** For each postcode, we sum the weekly spill rates of all overflows within a straight-line distance of 1 km, as in the main house-price regressions. Spill exposure therefore depends on both the number of nearby overflows and how frequently they spill.
+3. **Compute resident-weighted average spill exposure for each MSOA.** We average spill exposure across postcodes within each MSOA, weighting each postcode by its share of the MSOA's population in the 2021 Census. Unfortunately, postcode-level population counts aren't disaggregated by socioeconomic group, so we assign the same spill exposure to all three groups within each MSOA, even though their actual spill exposure may differ if they live in different parts of the MSOA.
 
 
 @tbl-exposure summarises the resulting measure across MSOAs:
@@ -206,7 +207,7 @@ rbind(
 ```
 
 
-@apptbl-settings in [the appendix](#app-settings) examines how sensitive our measure of MSOA-level spill exposure is to (i) the spill exposure radius, (ii) how we account for missing spill counts, and (iii) how we weight postcodes when averaging exposure within each MSOA. In @sec-robust, we examine how sensitive our main regression estimates are to these choices.
+@apptbl-settings in [the appendix](#app-settings) examines how sensitive our measure of MSOA-level spill exposure is to (i) the spill exposure radius, (ii) how we account for missing spill counts, and (iii) how we weight postcodes when averaging spill exposure within each MSOA. In @sec-robust, we examine how sensitive our main regression estimates are to these choices.
 
 
 ## Empirical specification {#sec-spec}
@@ -262,7 +263,7 @@ n_spec$district_span_km <- median(vapply(
 Following step 2 on slide 60, we estimate the following regression separately for each socioeconomic group $g$:
 
 $$
-\ln \bar{B}_{gi} = \alpha_g + \beta_g \, \text{Exposure}_i + X_i' \gamma_g + \varepsilon_{gi},
+\ln \bar{B}_{gi} = \alpha_g + \beta_g \, \text{Spill exposure}_i + X_i' \gamma_g + \varepsilon_{gi},
 $$ {#eq-main}
 
 where $\bar{B}_{gi}$ denotes the residential fundamental of MSOA $i$ for group $g$, $\text{Exposure}_i$ is resident-weighted spill exposure in MSOA $i$, measured in spills per week, and $X_i$ is a vector of MSOA characteristics.
@@ -274,7 +275,7 @@ We consider four types of controls $X_i$ (see @apptbl-controls in [the appendix]
 - **Physical geography (columns 4 and 6).** We control for elevation and log distances to the nearest named river and the coast, all measured at the population-weighted centre of MSOA $i$.
 - **Number of nearby overflows (columns 5 and 6).** We count the storm overflows within 1 km of each home and average these counts across all residents of MSOA $i$.
 
-We cluster standard errors by district to allow regression errors to be correlated across MSOAs within the same district. To allow for spatial correlation across district boundaries, we also report Conley (1999) standard errors with a distance cut-off of `r CONLEY_CUTOFF_KM` km. Both approaches treat the structural parameters used to recover residential fundamentals as known.
+We cluster standard errors by district to allow regression errors to be correlated across MSOAs within the same district. To allow for spatial correlation across district boundaries, we also report Conley (1999) standard errors with a distance cut-off of `r CONLEY_CUTOFF_KM` km. (In both approaches we're treating the structural parameters used to recover residential fundamentals as having no uncertainty.)
 
 ## Results {#sec-results}
 
@@ -473,7 +474,9 @@ equality_p_value <- function(column, use_conley = FALSE) {
     as.formula(paste0("y ~ ", paste(terms, collapse = " + "), " | ", fixed)),
     data = long, cluster = ~lad11cd
   )
-  if (!use_conley) return(wald(stacked, keep = "^group::.*:spill$", print = FALSE)[["p"]])
+  if (!use_conley) {
+    return(wald(stacked, keep = "^group::.*:spill$", print = FALSE)[["p"]])
+  }
 
   gaps <- grep("^group::.*:spill$", names(coef(stacked)), value = TRUE)
   uncorrected <- vcov_conley(
@@ -514,11 +517,11 @@ PANEL_LABELS <- c(
 )
 ```
 
-In this section, we estimate @eq-main varying the set of controls $X_i$. Conditional on the controls $X_i$, a difference of one spill per week in residents' average exposure is associated with a difference of approximately $100\beta_g\%$ in residential fundamentals for group $g$. A negative $\beta_g$ therefore implies that, conditional on $X_i$, higher average spill exposure is associated with lower model-implied residential attractiveness for group $g$.
+In this section, we estimate @eq-main varying the set of controls $X_i$. Conditional on the controls $X_i$, a difference of one spill per week in residents' average spill exposure is associated with a difference of approximately $100\beta_g\%$ in residential fundamentals for group $g$. A negative $\beta_g$ therefore implies that, conditional on $X_i$, higher average spill exposure is associated with lower model-implied residential attractiveness for group $g$.
 
 ### Main estimates {#sec-main}
 
-@tbl-main reports estimates of $\beta_g$ by socioeconomic group, with controls varying across columns. One additional spill per week corresponds to `r num(1 / sd(sample_d$spill), 1)` standard deviations of average spill exposure across MSOAs.
+@tbl-main reports estimates of $\beta_g$ by socioeconomic group using different controls. One additional spill per week corresponds to `r num(1 / sd(sample_d$spill), 1)` standard deviations of average spill exposure across MSOAs.
 
 ::: {#tbl-main}
 
@@ -561,7 +564,7 @@ Spill exposure and residential fundamentals
 
 :::
 
-Summary of results:
+#### Summary of results {.unnumbered}
 
 - **Column 1.** Without controls, the estimates are negative for all three socioeconomic groups.
 - **Column 2.** Controlling for housing composition attenuates all three estimates, but they remain negative and, except for the high group, statistically significant.
@@ -569,11 +572,11 @@ Summary of results:
 - **Column 4.** Controlling for physical geography has little effect on any of the estimates.
 - **Columns 5–6.** All three estimates become positive once we control for the number of nearby overflows, with or without controls for physical geography.
 
-Other observations:
+#### Other observations {.unnumbered}
 
 - **Choice of standard errors.** Conley standard errors are `r num(min(se_ratio[1:6, ]), 1)` to `r num(max(se_ratio[1:6, ]), 1)` times as large as district-clustered standard errors. With Conley standard errors, all three estimates remain significant at the 5% level in columns 1, 5, and 6, but in columns 2–4 only those for the low group (columns 2–3) and the middle group (columns 3–4) do.
-- **Differences across groups.** At the 5% level, we reject equality of $\beta_g$ across groups in columns 1–4 with district-clustered standard errors, but only in columns 1 and 2 with Conley standard errors. We do not reject it in columns 5–6 with either. The ranking of the estimates also varies across specifications. We caution against interpreting these differences as evidence of heterogeneous responses to spills. We assign all groups the same exposure despite potential differences in where they live within an MSOA, and recover residential fundamentals using group-specific parameters.
-- **Number of nearby overflows.** In columns 1–4, $\beta_g$ measures the association between residential fundamentals and spill exposure, which depends on both the number of overflows near residents' homes and how frequently they spill. Instead, columns 5–6 ask whether, for a given number of nearby overflows, more frequent spills are associated with lower residential fundamentals. The sign reversal may reflect differences in how the two components of exposure correlate with residential fundamentals. MSOAs with more nearby overflows tend to be denser, with lower residential fundamentals. Conversely, MSOAs with higher average spill rates per overflow tend to be larger and less densely populated, with higher residential fundamentals. The number of nearby overflows accounts for `r pct(n_spec$count_share)`% of the within-district variation in exposure left unexplained by housing composition, which may explain why the first pattern dominates in columns 1–4.
+- **Differences across groups.** At the 5% level, we reject equality of $\beta_g$ across groups in columns 1–4 with district-clustered standard errors, but only in columns 1-2 with Conley standard errors. We don't reject equality of $\beta_g$ across groups in columns 5–6 with either standard error. The ranking of the estimates also varies across specifications. These differences don't necessarily reflect heterogeneous responses to spills, as we recover residential fundamentals using group-specific parameters but assign all groups the same spill exposure despite potential differences in where they live within an MSOA.
+- **Number of nearby overflows.** In columns 1–4, $\beta_g$ measures the association between residential fundamentals and spill exposure, which depends on both the number of overflows near residents' homes and how frequently they spill. Instead, columns 5–6 ask whether, for a given number of nearby overflows, more frequent spills are associated with lower residential fundamentals. The sign reversal may reflect differences in how the two components of spill exposure correlate with residential fundamentals. MSOAs with more nearby overflows tend to be denser, with lower residential fundamentals. Conversely, MSOAs with higher average spill rates per overflow tend to be larger and less densely populated, with higher residential fundamentals. The number of nearby overflows accounts for `r pct(n_spec$count_share)`% of the within-district variation in spill exposure left unexplained by housing composition, which may explain why the first pattern dominates in columns 1–4.
 
 
 ### Robustness {#sec-robust}
@@ -600,9 +603,9 @@ p90 <- quantile(d$exposure_count_1000, 0.9, na.rm = TRUE)
 below_p90 <- d[which(d$exposure_count_1000 <= p90), ]
 shape_versions <- list(
   "Main specification" = list(data = d, extra = NULL),
-  "Zero-exposure indicator added" = list(data = d, extra = "zero_exposure"),
+  "Indicator for zero spill exposure added" = list(data = d, extra = "zero_exposure"),
   "Excluding the most exposed tenth of MSOAs" = list(data = below_p90, extra = NULL),
-  "Excluding the most exposed tenth of MSOAs, zero-exposure indicator added" = list(data = below_p90, extra = "zero_exposure"),
+  "Excluding the most exposed tenth of MSOAs, indicator for zero spill exposure added" = list(data = below_p90, extra = "zero_exposure"),
   "Only the most exposed tenth of MSOAs" = list(data = d[which(d$exposure_count_1000 > p90), ], extra = NULL)
 )
 shape_models <- lapply(shape_versions, function(version) {
@@ -624,8 +627,8 @@ shape_panel <- function(column, vcov = NULL) {
 
 checks <- list(
   "Main specification" = list(),
-  "1. Reduce the exposure radius to 500 m" = list(spill = "exposure_count_500", n_overflows = "overflow_count_500"),
-  "1. Reduce the exposure radius to 250 m" = list(spill = "exposure_count_250", n_overflows = "overflow_count_250"),
+  "1. Reduce the spill exposure radius to 500 m" = list(spill = "exposure_count_500", n_overflows = "overflow_count_500"),
+  "1. Reduce the spill exposure radius to 250 m" = list(spill = "exposure_count_250", n_overflows = "overflow_count_250"),
   "2a. Impute missing spill rates using the five nearest overflows with data" = list(spill = "exposure_count_1000_neighbour"),
   "2b. Exclude MSOAs with incomplete spill records" = list(spill = "exposure_count_1000_strict"),
   "3. Weight residential postcodes equally" = list(spill = "exposure_count_1000_equal", n_overflows = "overflow_count_1000_equal"),
@@ -637,7 +640,7 @@ checks <- list(
   "Control for log MSOA land area" = list(extra = "log_area")
 )
 names(checks)[names(checks) == "Exposure capped"] <- paste0(
-  "Cap exposure at the ", 100 * CAP_PERCENTILE, "th percentile"
+  "Cap spill exposure at the ", 100 * CAP_PERCENTILE, "th percentile"
 )
 robustness_fits <- lapply(checks, function(check) {
   check <- modifyList(
@@ -664,13 +667,13 @@ density_drop <- 1 - vapply(seq_along(GROUPS), function(k) {
 # tenth, the three checks that change a conclusion, and the land area control.
 sensitivity_fits <- c(
   robustness_fits["Main specification"],
-  list("Exclude the top decile of exposure" = list(
+  list("Exclude the top decile of spill exposure" = list(
     n = nrow(estimation_sample(below_p90)),
     scale = sd(sample_d$spill),
     models = shape_models[["Excluding the most exposed tenth of MSOAs"]]
   )),
   robustness_fits[c(
-    "1. Reduce the exposure radius to 500 m", "1. Reduce the exposure radius to 250 m",
+    "1. Reduce the spill exposure radius to 500 m", "1. Reduce the spill exposure radius to 250 m",
     "2b. Exclude MSOAs with incomplete spill records",
     "Control for log MSOA land area"
   )]
@@ -695,26 +698,33 @@ column_tabs <- function(build, align, columns = 1:6) {
 check_tabs <- function(fits) column_tabs(\(column, vcov) check_panel(fits, column, vcov), "lrrrr")
 ```
 
-@fig-binned plots mean log residential fundamentals across 20 equal-sized bins of MSOAs with positive exposure, and separately for MSOAs with zero exposure, without controls. Spill exposure is highly right-skewed: it's $<1$ spill per week in most MSOAs but $>$ `r num(p90, 1)` spills per week in the top decile. Residential fundamentals are substantially lower in the top decile but show no clear decline with exposure across the remaining MSOAs.
+@fig-binned plots mean log residential fundamentals across 20 equal-sized bins of MSOAs with positive spill exposure, and separately for MSOAs with zero spill exposure, without controls. Spill exposure is right-skewed. Residential fundamentals are substantially lower in the top decile but show no clear relationship with spill exposure across the remaining MSOAs.
 
 ```{r}
 #| label: fig-binned
 #| fig-cap: "Residential fundamentals by bin of spill exposure"
 #| fig-width: 9
-#| fig-height: 3.4
+#| fig-height: 3.8
+#| fig-alt: "Across all three groups, log residential fundamentals are lower in the most exposed tenth of MSOAs. There is no clear pattern below that threshold."
 
 ggplot(binned, aes(x, y)) +
   geom_vline(xintercept = p90, linetype = "dashed", colour = "grey60") +
   geom_line(aes(y = fitted), colour = "grey40") +
-  geom_point(aes(shape = zero), colour = "#3b6e8f", size = 2) +
+  geom_point(aes(shape = zero), colour = "#086960", size = 2.2) +
   scale_shape_manual(values = c(`TRUE` = 1, `FALSE` = 16), guide = "none") +
   facet_wrap(~group) +
-  labs(x = "Spill exposure (spills per week)", y = "Log residential fundamentals")
+  labs(x = "Spill exposure (spills per week)", y = "Log residential fundamentals") +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    strip.text = element_text(face = "bold", colour = "#203343"),
+    axis.text = element_text(colour = "#405767")
+  )
 ```
 
-*Notes:* Each panel plots mean log residential fundamentals by spill exposure bin for one socioeconomic group. The sample is the same as in @tbl-main. The hollow point represents MSOAs with zero exposure and the solid points represent `r N_POSITIVE_BINS` equally sized bins of MSOAs with positive exposure. The solid line shows the fitted relationship from column 1 of @tbl-main. The dashed line marks the 90th percentile of spill exposure (`r num(p90, 1)` spills per week).
+*Notes:* Each panel plots mean log residential fundamentals by spill exposure bin for one socioeconomic group. The sample is the same as in @tbl-main. The hollow point represents MSOAs with zero spill exposure and the solid points represent `r N_POSITIVE_BINS` equally sized bins of MSOAs with positive spill exposure. The solid line shows the fitted relationship from column 1 of @tbl-main. The dashed line marks the 90th percentile of spill exposure (`r num(p90, 1)` spills per week).
 
-@tbl-sensitivity examines how the estimates in columns 1 and 3–6 of @tbl-main change when we (i) exclude the most exposed 10% of MSOAs (@fig-binned), (ii) vary how we measure spill exposure (@apptbl-settings), or (iii) control for log MSOA land area. We make one change at a time and report coefficients per standard deviation of exposure to facilitate comparisons across measures. @apptbl-robust reports additional robustness checks.
+@tbl-sensitivity examines how the estimates in columns 1 and 3–6 of @tbl-main change when we (i) exclude the most exposed 10% of MSOAs (@fig-binned), (ii) vary how we measure spill exposure (@apptbl-settings), or (iii) control for log MSOA land area. We report coefficients per standard deviation of spill exposure to facilitate comparisons across measures. @apptbl-robust reports additional robustness checks.
 
 ::: {#tbl-sensitivity}
 
@@ -724,18 +734,18 @@ ggplot(binned, aes(x, y)) +
 check_tabs(sensitivity_fits)
 ```
 
-*Notes:* Each tab corresponds to a column of @tbl-main and row numbers refer to @apptbl-settings. The dependent variable is log residential fundamentals for group $g$. Exposure is measured in standard deviations across MSOAs in each row's sample, except in the row excluding the top decile of exposure, which uses the standard deviation from the main specification. In columns 5 and 6, nearby overflows are counted within each row's exposure radius. `r SE_NOTE`
+*Notes:* Each tab corresponds to a column of @tbl-main and row numbers refer to @apptbl-settings. The dependent variable is log residential fundamentals for group $g$. Spill exposure is measured in standard deviations across MSOAs in each row's sample, except in the row excluding the top decile of spill exposure, which uses the standard deviation from the main specification. In columns 5 and 6, nearby overflows are counted within each row's spill exposure radius. `r SE_NOTE`
 
 Sensitivity of the estimates to the sample and the measure of spill exposure
 
 :::
 
-Summary of results:
+#### Robustness results {.unnumbered}
 
-- The estimates of $\beta_g$ in columns 1-4 turn positive for all three groups once we exclude the most exposed 10% of MSOAs. Consistent with @fig-binned, this suggests that the negative estimates in these columns are driven by the most exposed MSOAs. @apptbl-shape in [Appendix A.4](#app-nonlinearity) reports further checks on the top decile and on MSOAs with zero exposure.
-- Restricting the sample to MSOAs with complete spill records leaves no statistically significant estimates in columns 1-4. This restriction may be too stringent. Although spill counts are missing for only `r pct(n$unknown_share)`% of overflow-years, excluding MSOAs with even one missing count at a nearby overflow removes roughly half the sample. It also disproportionately excludes the most exposed MSOAs, as those with more nearby overflows are more likely to have at least one incomplete record.
-- As we reduce the exposure radius, the estimates in columns 1-3 generally become smaller in magnitude and lose statistical significance.
-- In columns 1 and 2, controlling for land area reduces the magnitude of the estimates in column 1 and increases it in column 2, potentially reflecting urban–rural differences (urban MSOAs tend to be smaller given their higher population density). In columns 3 and 4, the estimates remain largely unchanged, as land area and spill exposure are only weakly correlated within districts. In columns 5 and 6, the magnitude of the estimates falls but they remain positive, consistent with larger MSOAs having, for a given number of nearby overflows, both higher spill rates per overflow and higher residential fundamentals (@apptbl-characteristics).
+- The estimates of $\beta_g$ in columns 1-4 become positive for all three groups once we exclude the most exposed 10% of MSOAs. Consistent with @fig-binned, this suggests that the negative estimates in these columns are driven by the most exposed MSOAs. @apptbl-shape in [Appendix A.4](#app-nonlinearity) reports further checks on the top decile and on MSOAs with zero spill exposure.
+- Restricting the sample to MSOAs with complete spill records makes the estimates in columns 1-4 not statistically significant. This restriction may be too stringent. Although spill counts are missing for only `r pct(n$unknown_share)`% of overflow-years, excluding MSOAs with even one missing count at a nearby overflow removes roughly half the sample. It also disproportionately excludes the most exposed MSOAs, as those with more nearby overflows are more likely to have at least one incomplete record.
+- As we reduce the spill exposure radius, the estimates in columns 1-3 generally become smaller in magnitude and lose statistical significance.
+- In columns 1-2, controlling for land area reduces the magnitude of the estimates in column 1 and increases it in column 2, potentially reflecting urban–rural differences (urban MSOAs tend to be smaller given their higher population density). In columns 3-4, the estimates remain largely unchanged, as land area and spill exposure are only weakly correlated within districts. In columns 5-6, the magnitude of the estimates falls but they remain positive, consistent with larger MSOAs having, for a given number of nearby overflows, both higher spill rates per overflow and higher residential fundamentals (@apptbl-characteristics).
 
 We report additional robustness checks in @apptbl-robust.
 
@@ -970,7 +980,11 @@ travel_time_panel <- function(column, vcov = NULL) {
 The model expresses log residential fundamentals as the sum of four terms:
 
 $$
-\ln \bar{B}_{gi} = \text{Resident share}_{gi} + \text{Land price}_{gi} + \text{Commuting access and price of goods}_{gi} + \text{Density adjustment}_{i}.
+\begin{aligned}
+\ln \bar{B}_{gi} &= \text{Resident share}_{gi} + \text{Land price}_{gi} \\
+  &\quad + \text{Commuting access and price of goods}_{gi} \\
+  &\quad + \text{Density adjustment}_{i}.
+\end{aligned}
 $$
 
 To assess how much each term contributes to our estimates of $\beta_g$, we re-estimate each specification using the four terms in turn as the dependent variable. By linearity of OLS, the resulting four coefficients on spill exposure sum to the original estimate of $\beta_g$. The contribution of each term depends on the model's calibration (see [Appendix A.6](#app-decomposition) for details). @tbl-decomposition reports this decomposition for column 3 of @tbl-main.
@@ -990,6 +1004,8 @@ Decomposition of the column 3 estimates
 :::
 
 The commuting access and price of goods term appears to drive the negative estimates in columns 1–4 of @tbl-main. In column 3, it accounts for `r pct(min(rest_to_total))` to `r pct(max(rest_to_total))` percent of the overall estimate of $\beta_g$ across the three socioeconomic groups. In comparison, the contributions of the resident share and land price terms are each smaller in absolute value, and their combined contribution is positive for all three groups.
+
+#### Local employment {.unnumbered}
 
 One possible explanation for the negative contribution of the commuting access and price of goods term is the positive correlation between spill exposure and local employment. Within districts, holding housing composition fixed, one additional spill per week is associated with `r log_pct(characteristic_coef("Log jobs in the MSOA", 3))` percent more jobs in the MSOA (@apptbl-characteristics). Since MSOAs with more jobs have better commuting access, and the model predicts that such MSOAs attract more residents, it infers lower residential fundamentals in these MSOAs for a given resident share and land price.
 
@@ -1021,6 +1037,8 @@ This finding raises the question of why the model recovers lower residential fun
 
 We focus on the second explanation because the model assumes, as a provisional value, that all commutes within an MSOA take one minute (`inversion.m`). Since the weight assigned to a potential workplace in the measure of commuting access falls rapidly with travel time, this assumption gives jobs within a resident's own MSOA considerably more weight than equally paid jobs just a few minutes away in neighbouring MSOAs.^[For residents of MSOA $i$ in socioeconomic group $g$, the model measures commuting access as $\sum_j w_{gj}^{\epsilon_g} \tau_{ij}^{-\nu \epsilon_g}$, where $w_{gj}$ is the wage of group $g$ in MSOA $j$, $\tau_{ij}$ is the rush-hour travel time from $i$ to $j$ in minutes, $\nu$ is the elasticity of commuting costs with respect to travel time, and $\epsilon_g$ is the shape parameter of the Fréchet distribution. For the high socioeconomic group, $\nu \epsilon_g$ is `r num(MODEL_PARAMETERS$nu * MODEL_PARAMETERS$epsilon[["high"]], 1)`, implying that a job five minutes away receives only `r pct(5^(-MODEL_PARAMETERS$nu * MODEL_PARAMETERS$epsilon[["high"]]), 1)`% of the weight of an equally paid job one minute away.]
 
+#### Within-MSOA commuting times {.unnumbered}
+
 To assess the plausibility of the one-minute assumption, we compute the share of workers that the model's commuting equation predicts to live and work in the same MSOA and compare it with the share observed in the 2011 Census:
 
 - The model substantially overpredicts the share of workers who live and work in the same MSOA across all three socioeconomic groups. Predicted shares range from `r pct(min(own_msoa_all(1)$predicted))`% to `r pct(max(own_msoa_all(1)$predicted))`%, compared with `r pct(min(own_msoa_all(1)$observed))`% to `r pct(max(own_msoa_all(1)$observed))`% in the Census.
@@ -1047,9 +1065,9 @@ Estimates under alternative within-MSOA travel times
 
 ### A.1 Sensitivity of spill exposure to alternative settings {#app-settings .unnumbered}
 
-We construct alternative measures of MSOA-level spill exposure by varying (i) the spill exposure radius, (ii) how we account for missing spill counts, and (iii) how we weight postcodes when averaging exposure within each MSOA. We vary one choice at a time, holding the others fixed.
+We construct alternative measures of MSOA-level spill exposure by varying (i) the spill exposure radius, (ii) how we account for missing spill counts, and (iii) how we weight postcodes when averaging spill exposure within each MSOA. We vary one choice at a time, holding the others fixed.
 
-For each alternative, @apptbl-settings reports the number of MSOAs with a non-missing exposure value and the correlation with the main measure.
+For each alternative, @apptbl-settings reports the number of MSOAs with a non-missing spill exposure value and the correlation with the main measure.
 
 ::: {#apptbl-settings tbl-colwidths="[22,24,32,10,12]"}
 
@@ -1058,16 +1076,16 @@ For each alternative, @apptbl-settings reports the number of MSOAs with a non-mi
 settings <- tibble::tribble(
   ~column, ~setting, ~main, ~alternative,
   "exposure_count_500",
-  "1. Exposure radius",
+  "1. Spill exposure radius",
   "1 km",
   "500 m",
   "exposure_count_250",
-  "1. Exposure radius",
+  "1. Spill exposure radius",
   "1 km",
   "250 m",
   "exposure_count_1000_neighbour",
   "2a. Spill counts missing in all four years",
-  "Omit the overflow when calculating exposure",
+  "Omit the overflow when calculating spill exposure",
   "Estimate its weekly spill rate as the average of the weekly spill rates of the five nearest overflows with at least one year of data",
   "exposure_count_1000_strict",
   "2b. MSOA inclusion criteria",
@@ -1193,7 +1211,7 @@ Spill exposure and gaps in residential fundamentals between groups
 
 ### A.4 Nonlinearity in spill exposure {#app-nonlinearity .unnumbered}
 
-Building on @fig-binned, we examine whether the estimates in columns 1 and 3 of @tbl-main are driven by MSOAs with no spill exposure or by those in the top decile of the exposure distribution. For each specification, @apptbl-shape reports four variants. We (i) include an indicator for zero exposure to allow the intercept to differ for unexposed MSOAs, (ii) exclude the most exposed 10% of MSOAs, (iii) combine both adjustments, and (iv) restrict the sample to the most exposed 10% of MSOAs.
+Building on @fig-binned, we examine whether the estimates in columns 1 and 3 of @tbl-main are driven by MSOAs with no spill exposure or by those in the top decile of the spill exposure distribution. For each specification, @apptbl-shape reports four variants. We (i) include an indicator for zero spill exposure to allow the intercept to differ for unexposed MSOAs, (ii) exclude the most exposed 10% of MSOAs, (iii) combine both adjustments, and (iv) restrict the sample to the most exposed 10% of MSOAs.
 
 ::: {#apptbl-shape}
 
@@ -1206,15 +1224,15 @@ se_tabs(
 )
 ```
 
-*Notes:* The sample matches @tbl-main, except rows 3–4 of each panel exclude MSOAs above the 90th percentile of exposure (across all MSOAs with non-missing exposure) and row 5 restricts to them; single-MSOA districts are dropped in both panels, so subsamples do not sum to the full sample. The dependent variable is log residential fundamentals for group $g$. `r EXPOSURE_NOTE` Unlike @tbl-sensitivity, estimates are per spill per week rather than per standard deviation. `r SE_NOTE`
+*Notes:* The sample matches @tbl-main, except rows 3–4 of each panel exclude MSOAs above the 90th percentile of spill exposure (across all MSOAs with non-missing spill exposure) and row 5 restricts to them; single-MSOA districts are dropped in both panels, so subsamples don't sum to the full sample. The dependent variable is log residential fundamentals for group $g$. `r EXPOSURE_NOTE` Unlike @tbl-sensitivity, estimates are per spill per week rather than per standard deviation. `r SE_NOTE`
 
-Sensitivity of the estimates to zero exposure and the most exposed MSOAs
+Sensitivity of the estimates to zero spill exposure and the most exposed MSOAs
 
 :::
 
-The negative estimates appear to be driven primarily by the most exposed 10% of MSOAs. Including an indicator for zero exposure leaves all estimates negative, whereas excluding the top decile turns all estimates positive. In column 1, the positive estimates are significant at the 5% level for all three groups with district-clustered standard errors but not with Conley standard errors. In column 3, only the estimate for the high socioeconomic group is significant at the 5% level under both approaches.
+The negative estimates appear to be driven primarily by the most exposed 10% of MSOAs. Including an indicator for zero spill exposure leaves all estimates negative, whereas excluding the top decile turns all estimates positive. In column 1, the positive estimates are significant at the 5% level for all three groups with district-clustered standard errors but not with Conley standard errors. In column 3, only the estimate for the high socioeconomic group is significant at the 5% level under both approaches.
 
-When we both exclude the top decile and control for zero exposure, the estimates in column 1 turn negative again, and none of the estimates in either column is significant at the 5% level. With Conley standard errors, only the estimate for the high socioeconomic group in column 3 is significant at the 10% level.
+When we both exclude the top decile and control for zero spill exposure, the estimates in column 1 turn negative again, and none of the estimates in either column is significant at the 5% level. With Conley standard errors, only the estimate for the high socioeconomic group in column 3 is significant at the 10% level.
 
 Restricting the sample to the top decile yields a negative association between spill exposure and residential fundamentals in column 1 but little evidence of an association in column 3.
 
@@ -1235,7 +1253,7 @@ Restricting the sample to the top decile yields a negative association between s
 check_tabs(robustness_fits[setdiff(names(robustness_fits), names(sensitivity_fits)[-1])])
 ```
 
-*Notes:* Each tab corresponds to a column of @tbl-main and row numbers refer to @apptbl-settings. Each row retains all MSOAs with non-missing exposure, excluding single-MSOA districts. The dependent variable is log residential fundamentals for group $g$, except in the residential amenities row (log residential amenities). Exposure is in standard deviations across each row's sample. In columns 5–6, the overflow-count control uses equal postcode weights in the equal-weights row and counts all overflows within each 250 m extended MSOA boundary (in total or per km² of the extended area) in the boundary-based rows. `r SE_NOTE`
+*Notes:* Each tab corresponds to a column of @tbl-main and row numbers refer to @apptbl-settings. Each row retains all MSOAs with non-missing spill exposure, excluding single-MSOA districts. The dependent variable is log residential fundamentals for group $g$, except in the residential amenities row (log residential amenities). Spill exposure is in standard deviations across each row's sample. In columns 5–6, the overflow-count control uses equal postcode weights in the equal-weights row and counts all overflows within each 250 m extended MSOA boundary (in total or per km² of the extended area) in the boundary-based rows. `r SE_NOTE`
 
 Sensitivity of the estimates to further measures of spill exposure and the density adjustment
 
@@ -1243,11 +1261,11 @@ Sensitivity of the estimates to further measures of spill exposure and the densi
 
 ### A.6 Decomposition of the estimates and MSOA characteristics {#app-decomposition .unnumbered}
 
-The structural model expresses log residential fundamentals as the sum of four terms, up to a group-specific normalisation constant. Since these constants do not vary across MSOAs, they do not affect the estimated regression coefficients on spill exposure. We incorporate them into the third and fourth terms so that the four terms sum exactly to log residential fundamentals.
+The structural model expresses log residential fundamentals as the sum of four terms, up to a group-specific normalisation constant. Since these constants don't vary across MSOAs, they don't affect the estimated regression coefficients on spill exposure. We incorporate them into the third and fourth terms so that the four terms sum exactly to log residential fundamentals.
 
 - **Resident share.** We use the 2011 Census commuting flows to calculate the share of all workers in group $g$ who live in MSOA $i$. We then divide the log of this share by the group-specific Fréchet shape parameter $\epsilon_g$, which takes values of `r num(MODEL_PARAMETERS$epsilon[["high"]])`, `r num(MODEL_PARAMETERS$epsilon[["mid"]])`, and `r num(MODEL_PARAMETERS$epsilon[["low"]])` for the high, middle, and low socioeconomic groups, respectively.
 - **Land price.** We multiply the log land price in MSOA $i$ (measured using the hedonic fixed-effect index) by the share of expenditure that group $g$ allocates to housing, $h_g$. This parameter, denoted `beta` in the model code, takes values of `r num(MODEL_PARAMETERS$beta[["high"]], 3)`, `r num(MODEL_PARAMETERS$beta[["mid"]], 3)`, and `r num(MODEL_PARAMETERS$beta[["low"]], 3)` for the high, middle, and low socioeconomic groups, respectively.
-- **Commuting access and price of goods.** We subtract the resident share and land price terms from log residential amenities to recover the combined contribution of commuting access and the local price of goods, which the model does not report separately. All else equal, this term decreases with better commuting access and increases with higher local goods prices.
+- **Commuting access and price of goods.** We subtract the resident share and land price terms from log residential amenities to recover the combined contribution of commuting access and the local price of goods, which the model doesn't report separately. All else equal, this term decreases with better commuting access and increases with higher local goods prices.
 - **Density adjustment.** We subtract log residential amenities from log residential fundamentals to recover the adjustment for the effect of surrounding residential density on amenities, following Ahlfeldt et al. (2015). This adjustment is common to all socioeconomic groups and is larger in MSOAs with a lower surrounding density of working residents.
 
 @apptbl-decomposition extends @tbl-decomposition to all six columns of @tbl-main.
