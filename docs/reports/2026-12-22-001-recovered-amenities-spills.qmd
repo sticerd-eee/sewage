@@ -1,0 +1,1486 @@
+---
+title: "Recovered amenities and sewage spills"
+subtitle: "Do Model Locations with more spills near homes have lower recovered amenities?"
+author: "Jacopo Olivieri"
+date: 2026-12-22
+params:
+  exposure_dir: ""
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    embed-resources: true
+    code-fold: true
+    code-tools: true
+    theme: cosmo
+    number-sections: true
+    include-in-header:
+      text: |
+        <style>
+        main table { width: 100%; margin-bottom: 1.5rem; border-collapse: collapse;
+                     font-size: .85rem; font-variant-numeric: tabular-nums; }
+        main th, main td { padding: .45rem .5rem; vertical-align: top; }
+        main thead { border-bottom: 2px solid #b9c4ca; }
+        main tbody tr { border-bottom: 1px solid #dfe5e8; }
+        main tbody tr:nth-child(even) { background: #f5f8f9; }
+        </style>
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+source(here::here("scripts", "R", "utils", "script_setup.R"), local = TRUE)
+check_required_packages(c("data.table", "dplyr", "fixest", "ggplot2", "here", "knitr", "sf", "tidyr"))
+
+suppressPackageStartupMessages({
+  library(data.table)
+  library(dplyr)
+  library(fixest)
+  library(ggplot2)
+})
+
+# Model parameters, copied from scripts/model/model_estimation/master.m. Update
+# them after a recalibration.
+MODEL_PARAMETERS <- list(
+  epsilon = c(high = 4.77, mid = 5.25, low = 5.33),
+  beta = c(high = 0.188, mid = 0.209, low = 0.234),
+  nu = 0.540
+)
+
+GROUPS <- c(high = "High", mid = "Middle", low = "Low")
+HOUSING <- c("share_semi", "share_terraced", "share_flat", "share_other")
+GEOGRAPHY <- c("log_dist_river", "log_dist_coast", "elevation_m")
+CONLEY_CUTOFF_KM <- 50
+CAP_PERCENTILE <- 0.99
+N_POSITIVE_BINS <- 20
+
+theme_set(theme_minimal(base_size = 11))
+```
+
+```{r}
+#| label: data
+
+exposure_dir <- if (nzchar(params$exposure_dir)) {
+  here::here(params$exposure_dir)
+} else {
+  here::here("data", "processed", "model_estimation")
+}
+amenity_dir <- here::here("output", "model_estimation", "recovered_amenities")
+
+read_amenity <- function(file, prefix, label) {
+  fread(file.path(amenity_dir, file)) |>
+    as.data.frame() |>
+    rename_with(\(x) sub(prefix, paste0(label, "_"), x), -msoa11cd)
+}
+
+model_dir <- here::here("data", "processed", "model_estimation")
+flows <- fread(file.path(model_dir, "OD_matrix_NSSEC_2011_MSOA_tidy.csv"))
+residents <- flows[
+  , .(residents_high = sum(high), residents_mid = sum(mid), residents_low = sum(low)),
+  by = .(msoa11cd = origin)
+]
+jobs <- flows[, .(jobs = sum(high + mid + low)), by = .(msoa11cd = destination)]
+own_area_share <- flows[, sum((high + mid + low)[origin == destination]) / sum(high + mid + low)]
+land_price <- fread(file.path(model_dir, "msoa_fixed_effects.csv"), col.names = c("msoa11cd", "land_price"))
+
+d <- fread(file.path(exposure_dir, "msoa_spill_exposure.csv")) |>
+  as.data.frame() |>
+  left_join(as.data.frame(fread(file.path(exposure_dir, "msoa_characteristics.csv"))), by = "msoa11cd") |>
+  left_join(as.data.frame(residents), by = "msoa11cd") |>
+  left_join(as.data.frame(jobs), by = "msoa11cd") |>
+  left_join(as.data.frame(land_price), by = "msoa11cd") |>
+  left_join(read_amenity("amenities_exogenous_ARSW.csv", "log_exog_amenity_", "arsw"), by = "msoa11cd") |>
+  left_join(read_amenity("amenities_composite.csv", "log_amenity_", "composite"), by = "msoa11cd") |>
+  left_join(read_amenity("amenities_exogenous_RS.csv", "log_exog_amenity_", "rs"), by = "msoa11cd") |>
+  mutate(
+    log_dist_river = log1p(dist_river_m / 100),
+    log_dist_coast = log1p(dist_coast_m / 100),
+    density_term = composite_high - arsw_high,
+    log_jobs = log(jobs),
+    log_land_price = log(land_price),
+    log_density = log(residents_2021 / area_hectares),
+    zero_exposure = as.numeric(exposure_count_1000 == 0),
+    in_london = startsWith(lad11cd, "E09"),
+    exposure_count_1000_capped = pmin(
+      exposure_count_1000,
+      quantile(exposure_count_1000, CAP_PERCENTILE, na.rm = TRUE)
+    ),
+    area_site_group_density = area_site_groups / area_footprint_km2
+  )
+
+centres <- sf::st_as_sf(d, coords = c("centre_easting", "centre_northing"), crs = 27700) |>
+  sf::st_transform(4326) |>
+  sf::st_coordinates()
+d$lon <- centres[, "X"]
+d$lat <- centres[, "Y"]
+```
+
+```{r}
+#| label: helpers
+
+# Model Locations with a non-missing measure, less any that is the only one in
+# its district, so that every column is estimated on the same sample.
+estimation_sample <- function(data, spill = "exposure_count_1000", overflows = "overflow_count_1000") {
+  data <- data[!is.na(data[[spill]]), ]
+  data <- data[ave(seq_len(nrow(data)), data$lad11cd, FUN = length) > 1, ]
+  data$spill <- data[[spill]]
+  data$overflows <- data[[overflows]]
+  data
+}
+
+# The four nested columns. `spill` is the exposure measure and `overflows` the
+# matching count of nearby overflows. `extra` adds controls to every column.
+fit_columns <- function(data, outcome, spill = "exposure_count_1000",
+                        overflows = "overflow_count_1000", extra = NULL) {
+  data <- estimation_sample(data, spill, overflows)
+  rhs <- list(
+    c("spill", extra),
+    c("spill", extra, HOUSING),
+    c("spill", extra, HOUSING),
+    c("spill", extra, HOUSING, GEOGRAPHY, "overflows")
+  )
+  fixed <- c("", "", " | lad11cd", " | lad11cd")
+  lapply(1:4, function(k) {
+    feols(
+      as.formula(paste0(outcome, " ~ ", paste(rhs[[k]], collapse = " + "), fixed[k])),
+      data = data, cluster = ~lad11cd
+    )
+  })
+}
+
+stars <- function(p) {
+  ifelse(p < 0.01, "***", ifelse(p < 0.05, "**", ifelse(p < 0.10, "*", "")))
+}
+
+cell <- function(estimate, se, digits = 3) {
+  p <- 2 * pnorm(-abs(estimate / se))
+  sprintf("%.*f%s (%.*f)", digits, estimate, stars(p), digits, se)
+}
+
+spill_cell <- function(model, scale = 1, digits = 3) {
+  cell(scale * coef(model)[["spill"]], scale * se(model)[["spill"]], digits)
+}
+
+column_table <- function(models_by_row, row_header) {
+  rows <- lapply(models_by_row, \(models) vapply(models, spill_cell, character(1)))
+  out <- data.frame(names(models_by_row), do.call(rbind, rows), row.names = NULL)
+  names(out) <- c(row_header, "(1)", "(2)", "(3)", "(4)")
+  out
+}
+
+# Formatting for numbers quoted in the text.
+num <- function(x, digits = 2) sprintf("%.*f", digits, x)
+pct <- function(x, digits = 0) sprintf("%.*f", digits, 100 * x)
+big <- function(x) format(x, big.mark = ",")
+spill_coef <- function(model) coef(model)[["spill"]]
+
+COLUMN_NOTE <- paste(
+  "All columns use the same Model Locations. Column 1 has no controls. Column 2 adds the 2011 Census shares of household",
+  "spaces that are semi-detached, terraced, flats and other, with detached omitted.",
+  "Column 3 adds district effects. Column 4 adds log distance to the nearest named",
+  "river, log distance to the coast (the tidal shoreline, which includes",
+  "estuaries and tidal rivers) and elevation, all measured from the",
+  "population-weighted centre, and the resident-weighted average number of Site",
+  "Groups within 1 km of a home. Standard errors clustered by district are in",
+  "parentheses. Stars mark significance at the 10, 5 and 1 percent levels."
+)
+SE_NOTE <- "Standard errors clustered by district are in parentheses."
+```
+
+## How recovered amenities vary with spills near homes {#sec-headline}
+
+```{r}
+#| label: headline
+
+main_models <- lapply(names(GROUPS), \(g) fit_columns(d, paste0("arsw_", g)))
+names(main_models) <- GROUPS
+headline_sample <- estimation_sample(d)
+n_missing <- sum(is.na(d$exposure_count_1000))
+r2_high <- vapply(main_models$High, \(m) r2(m, "r2")[["r2"]], numeric(1))
+```
+
+The project's spatial model assigns each neighbourhood a residential amenity:
+how attractive it must be, beyond its prices and its access to jobs, to explain
+how many people live there. A neighbourhood is a Model Location, which is a 2011
+Census area (MSOA). The model recovers an amenity separately for three
+socioeconomic groups: high, middle and low. The outcome in this report is the
+log Fundamental Amenity, which also removes the appeal that the model attributes
+to residential density, following Ahlfeldt, Redding, Sturm and Wolf (the ARSW
+variant). @sec-amenity explains it.
+
+The regressor is Model-Location Spill Exposure: the average weekly number of
+spills from 2021 to 2024 at overflows within 1 km of a home, averaged across the
+residents of the Model Location. The project records overflows as Site Groups,
+and this report uses the two words for the same thing. @sec-measure explains the
+measure.
+
+**These regressions do not show whether spills lower amenity.** The table
+reports four regressions for each group, called columns 1 to 4, which add
+controls from left to right. Model Locations with more exposure mostly have a
+lower recovered amenity in columns 1 to 3, although the high group shows no
+clear difference in column 2. They have a higher one in column 4, which holds
+the number of nearby overflows fixed. The sign changes because each column
+compares different places, and those places differ in more than spills.
+
+Each cell is the coefficient on exposure from a separate regression. A
+coefficient of −0.01 means that one more spill a week near the average resident
+goes with an amenity about 1 percent lower. One spill a week is a large
+difference. It is about one standard deviation of exposure
+(`r num(sd(headline_sample$spill))`). The median Model Location has
+`r num(median(headline_sample$spill))` spills a week and the 90th percentile has
+`r num(quantile(headline_sample$spill, 0.9))`.
+
+```{r}
+#| label: headline-table
+
+knitr::kable(
+  column_table(main_models, "Group"),
+  align = "lrrrr",
+  caption = "Spill exposure and log Fundamental Amenity, by group."
+)
+```
+
+`r COLUMN_NOTE`
+
+The regressions use `r big(nrow(headline_sample))` of the `r big(nrow(d))` Model
+Locations, in `r length(unique(headline_sample$lad11cd))` districts. They leave
+out `r n_missing` with missing exposure and
+`r nrow(d) - n_missing - nrow(headline_sample)` that is alone in its district.
+Every Model Location counts equally.
+
+The rest of the report supports six points.
+
+- **The coefficients describe places.** The recovered amenity is a residual
+  that absorbs whatever the model leaves out (@sec-amenity), and overflows sit
+  in particular kinds of place. No column separates a dislike of spills from the
+  other ways in which these places differ (@sec-causal).
+- **Column 1 partly reflects cheaper land and the type of housing.** The land
+  price is the largest term of the coefficient, or close to it, for every group,
+  and the coefficient shrinks when the type of housing is held
+  fixed (@sec-sources). The relation is also not a straight line. Amenity falls
+  with exposure only among the tenth of Model Locations with the most
+  exposure (@sec-columns).
+- **Column 3 comes from the part of the amenity that combines commuting access
+  and the price of goods.** Within a district, Model Locations with more
+  exposure hold more jobs, and the model gives a lower amenity to Model
+  Locations that hold many jobs. With local jobs held fixed, more than half of
+  the coefficient goes (@sec-sources). The coefficient is also close to zero for
+  spill hours, mostly disappears at shorter radii (@sec-robustness), and is less
+  precise under spatial standard errors (@sec-inference).
+- **One provisional value in the model lies behind column 3.** The model sets
+  the travel time within a Model Location to one minute. This makes local jobs
+  weigh very heavily in a place's access to work, which is why the model gives
+  a lower amenity to places with many jobs. Column 3 may change when that value
+  is replaced, so the regressions are worth rerunning then (@sec-amenity).
+- **Column 4 does not show that spills raise amenity.** Among Model Locations
+  with the same number of overflows near homes, those whose overflows spill
+  more often are sparser, and the model gives sparse places a higher amenity.
+  This accounts for part of the coefficient. Most of the rest comes from the
+  commuting access and price of goods term, and this report does not establish
+  why (@sec-sources).
+- **These regressions could not detect an effect of a plausible size.** The
+  project's house-price regressions imply an amenity difference that is smaller
+  than the standard error of column 3 (@sec-causal).
+
+## What the recovered amenity is {#sec-amenity}
+
+The coefficients can only be read once it is clear what the model counts as
+amenity. This section explains how the amenity is recovered, what a coefficient
+means in money terms, and which places the model gives a low amenity by
+construction.
+
+### The model treats amenity as a residual
+
+The model divides England into `r big(nrow(d))` Model Locations and has three
+socioeconomic groups, defined from the Census occupational classification
+(NS-SEC). Each person chooses where to live and where to work. The model takes
+three things as data: where people lived and worked in the 2011 Census commuting
+flows, a land price for each Model Location, and travel times between Model
+Locations. The land price is the Model Location's house price level in sales
+from 1995 to 2026, holding fixed the type of property, whether it is new, its
+tenure and the year of sale.
+
+Amenity is not observed. It is what each Model Location must offer, beyond its
+prices and its access to jobs, for the number of people who live there to make
+sense. It is a residual, so it also absorbs whatever the model leaves out or
+measures badly.
+
+The model builds the log amenity of each group as a sum of terms. The table
+gives the direction in which each ingredient moves the amenity when the others
+are held fixed.
+
+| Ingredient | Recovered amenity | Reasoning |
+|---|---|---|
+| More residents of the group | Higher | People chose to live there |
+| Higher land price | Higher | People pay to live there |
+| Higher price of goods | Higher | People stay despite the cost |
+| Better commuting access to well-paid jobs | Lower | Access already explains why people live there |
+| Higher residential density | Lower | The Fundamental Amenity removes the appeal that the model attributes to density itself |
+
+The first four ingredients make up the Composite Amenity. The Fundamental
+Amenity subtracts a density term, which is the same for the three groups.
+Subtracting it is called the density adjustment below.
+
+Commuting access and the price of goods are not data. The model infers a wage
+for each workplace from the number of people who work there, and it computes
+both ingredients from those wages and the travel times.
+
+Two parameters scale the terms, and both differ by group. β is the share of
+spending that goes on housing. ε measures how strongly people respond to
+differences between places. When ε is large, a small difference in amenity is
+enough to explain a large difference in the number of residents.
+
+### A coefficient can be read in money terms
+
+In the model, utility is amenity times the wage, divided by commuting and living
+costs. With everything else held fixed, an amenity 1 percent lower is therefore
+worth about the same as a wage 1 percent lower. Housing takes about a fifth of
+spending, so it is also worth about the same as housing that costs
+`r num(min(1 / MODEL_PARAMETERS$beta), 1)` to
+`r num(max(1 / MODEL_PARAMETERS$beta), 1)` percent more, depending on the group.
+This converts a coefficient into familiar units. It does not make the
+coefficient an effect of spills.
+
+### The model gives a lower amenity to places with many jobs
+
+```{r}
+#| label: amenity-facts
+
+nearby_workplace_weight <- 10^(-MODEL_PARAMETERS$nu * MODEL_PARAMETERS$epsilon[["high"]])
+```
+
+A Model Location with many jobs gets a lower amenity, because the model sets the
+travel time within a Model Location to one minute. The model code notes that
+this value is to be improved.
+
+Commuting cost rises steeply with travel time. For the high group, a workplace
+ten minutes away gets `r pct(nearby_workplace_weight, 1)` percent of the weight
+of a workplace inside the Model Location that pays the same wage. The model
+therefore treats residents as if the jobs in their own Model Location were on
+their doorstep and all other jobs were far away. In the Census flows only
+`r pct(own_area_share)` percent of workers work in the Model Location where they
+live.
+
+The lower amenity follows in three steps. The model infers a high wage for a
+workplace where many people work. With one-minute travel, the residents of a
+job-rich Model Location appear to have those wages available at almost no
+commuting cost, so the model expects many people to want to live there. When no
+more people live there than elsewhere, the model concludes that the place must
+be unattractive in other ways.
+
+@sec-sources shows how closely the commuting access term follows local jobs. The
+same one-minute value also enters the price of goods and the density term.
+
+### The model gives a lower amenity to small, dense places
+
+The Fundamental Amenity is lower for small, dense Model Locations and higher for
+large, sparse ones, whatever else is true of them. Two facts produce this.
+
+The first is that density mostly reflects land area. Model Locations are Census
+areas drawn to hold similar populations. Across the Model Locations in the
+regressions, the standard deviation of log residents in 2021 is
+`r num(sd(log(headline_sample$residents_2021)))`, against
+`r num(sd(headline_sample$log_density))` for log residents per hectare. A dense
+Model Location is therefore mostly a small one.
+
+The second is that the density term is in practice the Model Location's own
+density. It is an average of residents per hectare over Model Locations weighted
+by travel time, and nearby Model Locations get almost no weight in it. The
+correlation between the density term and the log of the Model Location's own
+residents per hectare is
+`r num(cor(headline_sample$density_term, headline_sample$log_density))`.
+
+## How exposure is measured {#sec-measure}
+
+This section explains what the exposure measure counts, how it treats missing
+records, and where exposure is high.
+
+### Exposure averages nearby spills over residents
+
+Model-Location Spill Exposure is built in three steps. Each Site Group gets an
+average weekly spill count over the years from 2021 to 2024 in which its
+evidence is known (Known-Years Averaging). Each residential postcode gets the
+sum of those averages over the Site Groups within 1 km. The Model Location gets
+the mean over its postcodes, weighted by Census 2021 usual residents.
+
+A Site Group is the project's unit of record for an overflow. It links the
+event, location and annual-return records that belong together, and it can cover
+more than one physical outlet.
+
+Exposure is therefore the product of two things: how many Site Groups are near
+homes, and how often each one spills. The first dominates. The correlation
+between exposure and the resident-weighted number of Site Groups within 1 km is
+`r num(cor(headline_sample$spill, headline_sample$overflows))`. This matters for
+column 4, which holds that number fixed.
+
+The measure counts recorded spills near homes. Distances are straight lines
+between postcode and Site Group coordinates. The measure says nothing about the
+volume discharged or about whether sewage reaches the places that residents use.
+
+### Years without evidence are left out of the average
+
+Under Known-Years Averaging a year is known in three cases. The first is an
+Annual Status of `reported_zero` or `reported_positive` with matched events. The
+second is `reported_positive` with no matched events, where the annual-returns
+figure is used. The third is a closed year, which counts as zero. A year is
+closed when every member of the Site Group is by then recorded as no longer
+operational and the Site Group's last positive return lies in an earlier year.
+
+A Site Group with no known year contributes nothing, and nothing adjusts for its
+absence. A Model Location is missing only when every Site Group near its homes
+has no known year. In `r big(sum(headline_sample$site_groups_never_known_1000 > 0))`
+of the Model Locations in the regressions at least one nearby Site Group has no
+known year, so their exposure is a lower bound.
+
+This rule departs from the NA-Propagation Convention used for the project's
+property-level exposure, under which one unknown year makes the whole measure
+missing. @sec-robustness shows three alternatives.
+
+### Exposure is skewed and concentrated in the north and south-west
+
+The table summarises the headline measure and the alternatives used in
+@sec-robustness.
+
+```{r}
+#| label: measure-summary
+
+summary_row <- function(label, x) {
+  data.frame(
+    Measure = label,
+    Mean = mean(x, na.rm = TRUE),
+    SD = sd(x, na.rm = TRUE),
+    Median = median(x, na.rm = TRUE),
+    P90 = quantile(x, 0.9, na.rm = TRUE),
+    P99 = quantile(x, 0.99, na.rm = TRUE),
+    Max = max(x, na.rm = TRUE),
+    Zero = sum(x == 0, na.rm = TRUE),
+    Missing = sum(is.na(x))
+  )
+}
+
+measures <- c(
+  "Weekly spills within 1 km of a home (headline)" = "exposure_count_1000",
+  "Weekly spill hours within 1 km" = "exposure_hours_1000",
+  "Weekly spills within 500 m" = "exposure_count_500",
+  "Weekly spills within 250 m" = "exposure_count_250",
+  "Site Groups within 1 km of a home" = "overflow_count_1000",
+  "Share of residents within 1 km of a Site Group with recorded spills" = "share_homes_near_spilling_1000",
+  "Area Spill Density (weekly spills per km²)" = "area_spill_density",
+  "Area spill total (weekly spills)" = "area_spill_total"
+)
+
+bind_rows(Map(\(label, column) summary_row(label, d[[column]]), names(measures), measures)) |>
+  knitr::kable(digits = 2, row.names = FALSE, caption = "Spill measures across all Model Locations.")
+
+n_zero <- sum(d$exposure_count_1000 == 0, na.rm = TRUE)
+n_zero_no_site_group <- sum(d$exposure_count_1000 == 0 & d$overflow_count_1000 == 0, na.rm = TRUE)
+```
+
+The first four rows are the headline measure and its variants in hours and at
+shorter radii. The fifth is the count that column 4 holds fixed. The share of
+residents near a Site Group with recorded spills treats the `r n_missing` Model
+Locations with missing exposure as zero. The two area measures ignore where
+homes are. The area spill total sums the weekly spills of the Site Groups inside
+the Model Location's boundary extended by 250 m, and Area Spill Density divides
+that total by the area of the extended boundary.
+
+Zero exposure mostly means that no Site Group is listed nearby. Of the
+`r big(n_zero)` Model Locations with zero exposure, `r big(n_zero_no_site_group)`
+have no Site Group within 1 km of any home. Their zero is not a measured low
+spill rate. The remaining `r n_zero - n_zero_no_site_group` have Site Groups
+nearby with no recorded spills.
+
+The map shows where exposure is high. It is highest in the north of England and
+in the south-west, and lowest in and around London and in the east. Large rural
+Model Locations dominate the map, so the coloured area is not a share of the
+population.
+
+```{r}
+#| label: fig-map
+#| fig-cap: "Model-Location Spill Exposure. Classes are the zero group and quintiles of positive exposure. Grey areas have missing exposure or are outside the model."
+#| fig-width: 7
+#| fig-height: 8
+
+boundaries <- sf::st_read(
+  here::here("data", "raw", "shapefiles", "MSOA_shapefile_2011", "MSOA_2011_EW_BGC_V3.shp"),
+  quiet = TRUE
+) |>
+  filter(startsWith(MSOA11CD, "E")) |>
+  left_join(select(d, msoa11cd, exposure_count_1000), by = c("MSOA11CD" = "msoa11cd"))
+
+positive_breaks <- quantile(d$exposure_count_1000[which(d$exposure_count_1000 > 0)], seq(0, 1, 0.2))
+boundaries$class <- cut(
+  boundaries$exposure_count_1000,
+  breaks = c(-Inf, 0, positive_breaks[-1]),
+  labels = c("0", sprintf("up to %.2f", positive_breaks[-1]))
+)
+
+ggplot(boundaries) +
+  geom_sf(fill = "grey85", colour = NA) +
+  geom_sf(aes(fill = class), colour = NA, data = filter(boundaries, !is.na(class))) +
+  scale_fill_brewer(palette = "YlOrRd", name = "Weekly spills\nnear homes") +
+  theme_void()
+```
+
+The histogram shows how skewed exposure is among the Model Locations with some
+exposure. Most have low values and a few have very high ones.
+
+```{r}
+#| label: fig-histogram
+#| fig-cap: "Distribution of Model-Location Spill Exposure among the Model Locations with positive exposure."
+#| fig-width: 7
+#| fig-height: 3.2
+
+ggplot(filter(d, exposure_count_1000 > 0), aes(exposure_count_1000)) +
+  geom_histogram(bins = 80, boundary = 0, fill = "#3b6e8f") +
+  labs(
+    x = "Average weekly spills within 1 km of a home", y = "Model Locations",
+    subtitle = paste(big(n_zero), "Model Locations with zero exposure are not shown")
+  )
+```
+
+## What each column compares {#sec-columns}
+
+The four columns compare different sets of Model Locations, so they answer
+different questions.
+
+| Column | Model Locations compared | Differences in exposure that remain |
+|---|---|---|
+| 1 | Anywhere in England | All of them, including those between regions and types of town |
+| 2 | Same housing mix | Those between places with similar housing |
+| 3 | Same district and housing mix | Those between neighbourhoods of one district, which mostly reflect how many Site Groups are near homes |
+| 4 | Same district, housing mix, geography and number of Site Groups near homes | How often the nearby Site Groups spill |
+
+### Housing type and district account for most of the variation in amenity
+
+The three tables below give every coefficient behind the headline table, one
+group at a time. Two things stand out in them.
+
+- **Exposure explains little on its own.** For the high group it accounts for
+  `r pct(r2_high[1])` percent of the variation in amenity in column 1. The
+  housing shares raise this to `r pct(r2_high[2])` percent and district effects
+  to `r pct(r2_high[3])` percent.
+- **Housing type matters a great deal.** The housing shares are fractions
+  between 0 and 1, measured against detached housing. Model Locations with more
+  flats and terraces have a much lower recovered amenity. Exposed Model
+  Locations have more of the housing types that go with a low amenity, so the
+  coefficient on exposure shrinks once the type of housing is held fixed in
+  column 2.
+
+The housing shares need care in one respect. The land price inside the amenity
+already holds the type of each sold property fixed. The shares therefore capture
+differences between neighbourhoods with different housing, and columns 2 to 4
+should not be read as correcting for the type of property.
+
+```{r}
+#| label: main-tables
+#| results: asis
+
+setFixest_dict(c(
+  spill = "Spill exposure",
+  share_semi = "Share semi-detached",
+  share_terraced = "Share terraced",
+  share_flat = "Share flats",
+  share_other = "Share other",
+  log_dist_river = "Log distance to river",
+  log_dist_coast = "Log distance to coast",
+  elevation_m = "Elevation (m)",
+  overflows = "Site Groups within 1 km",
+  lad11cd = "District"
+))
+
+for (g in GROUPS) {
+  table <- etable(
+    main_models[[g]],
+    digits = "r3", fitstat = ~ n + r2,
+    signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10),
+    depvar = FALSE
+  )
+  is_blank <- rowSums(trimws(as.matrix(table[, -1])) != "") == 0
+  table <- table[!grepl("^(_+|Fixed-Effects:)$", table[[1]]) & !is_blank, ]
+  print(knitr::kable(
+    table, row.names = FALSE, col.names = c("", paste0("(", 1:4, ")")), align = "lrrrr",
+    caption = paste0(g, " group: log Fundamental Amenity (ARSW).")
+  ))
+  cat("\n\n")
+}
+```
+
+### The negative coefficients come from the most exposed tenth of Model Locations
+
+```{r}
+#| label: binned-scatter-helpers
+
+scatter_data <- estimation_sample(d)
+raw_bin <- ifelse(scatter_data$spill == 0, 0L, NA_integer_)
+raw_bin[scatter_data$spill > 0] <- ntile(scatter_data$spill[scatter_data$spill > 0], N_POSITIVE_BINS)
+
+adjust <- function(variable) {
+  fit <- feols(
+    as.formula(paste0(variable, " ~ ", paste(c(HOUSING, GEOGRAPHY, "overflows"), collapse = " + "), " | lad11cd")),
+    data = scatter_data
+  )
+  resid(fit) + mean(scatter_data[[variable]])
+}
+
+# The raw version bins on exposure, with the zero group apart. The adjusted
+# version bins on adjusted exposure.
+binned_scatter <- function(adjusted) {
+  x <- if (adjusted) adjust("spill") else scatter_data$spill
+  bin <- if (adjusted) ntile(x, N_POSITIVE_BINS) else raw_bin
+  points <- bind_rows(lapply(names(GROUPS), function(g) {
+    outcome <- paste0("arsw_", g)
+    y <- if (adjusted) adjust(outcome) else scatter_data[[outcome]]
+    slope <- spill_coef(main_models[[GROUPS[[g]]]][[if (adjusted) 4 else 1]])
+    data.frame(bin = bin, x = x, y = y) |>
+      summarise(x = mean(x), y = mean(y), .by = bin) |>
+      mutate(
+        group = GROUPS[[g]],
+        fitted = mean(scatter_data[[outcome]]) + slope * (x - mean(scatter_data$spill)),
+        zero = !adjusted & bin == 0
+      )
+  }))
+  points$group <- factor(points$group, levels = GROUPS)
+  suffix <- if (adjusted) ", adjusted" else ""
+  ggplot(points, aes(x, y)) +
+    geom_line(aes(y = fitted), colour = "grey40") +
+    geom_point(aes(shape = zero), colour = "#3b6e8f", size = 2) +
+    scale_shape_manual(values = c(`TRUE` = 1, `FALSE` = 16), guide = "none") +
+    facet_wrap(~group) +
+    labs(
+      x = paste0("Average weekly spills within 1 km of a home", suffix),
+      y = paste0("Log Fundamental Amenity (ARSW)", suffix)
+    )
+}
+
+raw_bins <- data.frame(bin = raw_bin, spill = scatter_data$spill, amenity = scatter_data$arsw_high) |>
+  summarise(spill = mean(spill), amenity = mean(amenity), .by = bin) |>
+  arrange(bin)
+london_share <- tapply(scatter_data$in_london, scatter_data$spill == 0, mean)
+density_median <- tapply(exp(scatter_data$log_density), scatter_data$spill == 0, median)
+```
+
+The relation between exposure and amenity is not a straight line. The figure
+puts the Model Locations with zero exposure in one bin, shown as a hollow point,
+and splits the rest into `r N_POSITIVE_BINS` bins of equal size, ordered by
+exposure. The line is the column 1 regression.
+
+```{r}
+#| label: fig-binned-raw
+#| fig-cap: "Mean log Fundamental Amenity by bin of exposure, with the column 1 regression line. The hollow point is the zero-exposure bin."
+#| fig-width: 9
+#| fig-height: 3.4
+
+binned_scatter(adjusted = FALSE)
+```
+
+The line fits the points poorly. For the high group, the mean log amenity is
+`r num(raw_bins$amenity[1])` in the zero-exposure bin. It is higher in every bin
+with some exposure up to about one spill a week, and as high as
+`r num(max(raw_bins$amenity))`. It falls only in the top bins, to
+`r num(raw_bins$amenity[nrow(raw_bins)])` in the last one, where exposure
+averages `r num(raw_bins$spill[nrow(raw_bins)], 1)` spills a week.
+
+The zero-exposure Model Locations are a particular set of places.
+`r pct(london_share[["TRUE"]])` percent of them are in London, against
+`r pct(london_share[["FALSE"]])` percent of the others, and their median density
+is `r num(density_median[["TRUE"]], 0)` residents per hectare against
+`r num(density_median[["FALSE"]], 0)`. Their low Fundamental Amenity is what
+@sec-amenity leads us to expect for dense places with good access to jobs.
+
+The table shows what this shape does to the coefficients in columns 1 and 3. The
+second row adds an indicator for zero exposure, so that the coefficient compares
+only Model Locations with some exposure. The third row keeps only the Model
+Locations at or below the 90th percentile of exposure.
+
+```{r}
+#| label: shape
+
+p90 <- quantile(d$exposure_count_1000, 0.9, na.rm = TRUE)
+shape_versions <- list(
+  "Headline" = list(data = d, extra = NULL),
+  "Indicator for zero exposure added" = list(data = d, extra = "zero_exposure"),
+  "Exposure at or below the 90th percentile" = list(data = d[which(d$exposure_count_1000 <= p90), ], extra = NULL)
+)
+
+shape_table <- bind_rows(lapply(names(shape_versions), function(name) {
+  version <- shape_versions[[name]]
+  models <- lapply(names(GROUPS), \(g) fit_columns(version$data, paste0("arsw_", g), extra = version$extra))
+  cells <- unlist(lapply(c(1, 3), \(column) vapply(models, \(m) spill_cell(m[[column]]), character(1))))
+  data.frame(name, nobs(models[[1]][[1]]), t(cells))
+}))
+names(shape_table) <- c("Sample and controls", "N", paste(GROUPS, "(1)"), paste(GROUPS, "(3)"))
+
+knitr::kable(
+  shape_table, align = "lrrrrrrr", format.args = list(big.mark = ","),
+  caption = "Spill coefficient in columns 1 and 3 when the zero-exposure Model Locations are set apart and when the top tenth of exposure is dropped."
+)
+```
+
+`r SE_NOTE`
+
+Setting the zero-exposure Model Locations apart leaves the negative coefficients
+in place. Dropping the top tenth removes them: among the nine tenths of Model
+Locations with exposure at or below `r num(p90, 1)` spills a week, no
+coefficient is negative. The negative coefficients in columns 1 and 3 therefore
+come from the contrast between the tenth of Model Locations with the most
+exposure and the rest.
+
+### Column 4 separates how many Site Groups there are from how often they spill
+
+```{r}
+#| label: column-4-reading
+
+average_rate <- mean(headline_sample$spill) / mean(headline_sample$overflows)
+
+fit_district <- function(outcome, controls) {
+  feols(
+    as.formula(paste0(outcome, " ~ ", paste(c("spill", HOUSING, controls), collapse = " + "), " | lad11cd")),
+    data = headline_sample, cluster = ~lad11cd
+  )
+}
+
+residual_variance <- function(controls) {
+  fit <- feols(
+    as.formula(paste0("spill ~ ", paste(c(HOUSING, controls), collapse = " + "), " | lad11cd")),
+    data = headline_sample
+  )
+  var(resid(fit))
+}
+count_share <- 1 - residual_variance(c(GEOGRAPHY, "overflows")) / residual_variance(GEOGRAPHY)
+
+reading <- bind_rows(lapply(names(GROUPS), function(g) {
+  outcome <- paste0("arsw_", g)
+  full <- fit_district(outcome, c(GEOGRAPHY, "overflows"))
+  weights <- c(overflows = 1, spill = average_rate)
+  net <- sum(weights * coef(full)[names(weights)])
+  net_se <- sqrt(drop(weights %*% vcov(full)[names(weights), names(weights)] %*% weights))
+  data.frame(
+    Group = GROUPS[[g]],
+    "Column 3" = spill_cell(fit_district(outcome, NULL)),
+    "Plus geography" = spill_cell(fit_district(outcome, GEOGRAPHY)),
+    "Plus Site Group count" = spill_cell(fit_district(outcome, "overflows")),
+    "Column 4" = spill_cell(full),
+    "One more Site Group at the average rate" = cell(net, net_se),
+    check.names = FALSE
+  )
+}))
+
+break_even <- vapply(main_models, \(m) -coef(m[[4]])[["overflows"]] / coef(m[[4]])[["spill"]], numeric(1))
+```
+
+Column 4 adds the number of Site Groups near homes as a control, and this
+changes the question. The coefficient on exposure now compares Model Locations
+with the same number of Site Groups near homes whose Site Groups spill more or
+less often. The coefficient on the number of Site Groups is the difference that
+goes with one more Site Group at the same recorded exposure, for example one
+with no recorded spills.
+
+Exposure and the number of Site Groups move closely together. The number
+accounts for `r pct(count_share)` percent of the variation in exposure that the
+district effects and the other column 4 controls leave.
+
+The table adds the two blocks of column 4 controls to column 3 one at a time.
+Its last column combines the two column 4 coefficients into the difference that
+goes with one more Site Group near the average resident that spills at the
+average rate. That rate is `r num(average_rate)` spills a week, the ratio of
+mean exposure to the mean number of Site Groups.
+
+```{r}
+#| label: column-4-table
+
+knitr::kable(
+  reading, align = "lrrrrr",
+  caption = "Spill coefficient as the column 4 controls are added to column 3, and the combined difference for one more Site Group."
+)
+```
+
+`r SE_NOTE` The table supports three readings.
+
+- **The number of Site Groups changes the sign.** With geography alone the
+  coefficient stays negative and is only somewhat smaller.
+- **The negative sign in column 3 comes from the number of Site Groups.**
+  Exposure is higher mainly where there are more Site Groups, and one more Site
+  Group that spills at the average rate goes with a lower amenity for every
+  group.
+- **More frequent spilling does not go with a lower amenity.** With the number
+  of Site Groups fixed, the coefficient on exposure is positive. The two column
+  4 coefficients cancel when a Site Group spills `r num(min(break_even), 1)` to
+  `r num(max(break_even), 1)` times a week, depending on the group, which is
+  more than twice the average rate. Below that rate, one more Site Group goes
+  with a lower amenity. Above it, one more goes with a higher amenity.
+
+The figure below shows the column 4 relation directly. It removes the column 4
+controls and district effects from both the amenity and the exposure, adds back
+their means, and splits the Model Locations into `r N_POSITIVE_BINS` bins of
+equal size, ordered by adjusted exposure. The slope of the line is the column 4
+coefficient.
+
+```{r}
+#| label: fig-binned-adjusted
+#| fig-cap: "Mean adjusted log Fundamental Amenity by bin of adjusted exposure, with the column 4 regression line."
+#| fig-width: 9
+#| fig-height: 3.4
+
+binned_scatter(adjusted = TRUE)
+```
+
+The points rise with adjusted exposure and lie around the line. Most Model
+Locations sit in a narrow range of adjusted exposure, so the slope rests
+largely on the bins at the two ends.
+
+A dislike of spills would lead us to expect the opposite pattern, in which
+amenity falls with how often Site Groups spill. @sec-sources shows how much of
+the positive coefficient comes from lower density.
+
+## Where each coefficient comes from {#sec-sources}
+
+The previous section showed how the coefficient changes between columns. This
+section shows which parts of the recovered amenity produce it, and which
+characteristics of places lie behind them.
+
+```{r}
+#| label: terms
+
+TERMS <- c(
+  resident = "Resident share",
+  land = "Land price",
+  rest = "Commuting access and price of goods",
+  density_adjustment = "Density adjustment",
+  arsw = "Fundamental Amenity (sum)"
+)
+
+for (g in names(GROUPS)) {
+  group_residents <- d[[paste0("residents_", g)]]
+  d[[paste0("log_residents_", g)]] <- log(group_residents)
+  d[[paste0("resident_", g)]] <- log(group_residents / sum(group_residents)) / MODEL_PARAMETERS$epsilon[[g]]
+  d[[paste0("land_", g)]] <- MODEL_PARAMETERS$beta[[g]] * d$log_land_price
+  d[[paste0("rest_", g)]] <- d[[paste0("composite_", g)]] - d[[paste0("resident_", g)]] - d[[paste0("land_", g)]]
+  d[[paste0("density_adjustment_", g)]] <- -d$density_term
+  d[[paste0("priced_", g)]] <- d[[paste0("resident_", g)]] + d[[paste0("land_", g)]]
+}
+
+term_models <- lapply(names(GROUPS), function(g) {
+  setNames(lapply(names(TERMS), \(term) fit_columns(d, paste0(term, "_", g))), TERMS)
+})
+names(term_models) <- names(GROUPS)
+
+column_4_terms <- vapply(term_models$high, \(models) spill_coef(models[[4]]), numeric(1))
+column_4_share <- function(term) pct(column_4_terms[[TERMS[[term]]]] / column_4_terms[[TERMS[["arsw"]]]])
+```
+
+### The amenity splits into four terms
+
+The log Fundamental Amenity is a sum of four terms, so the spill coefficient on
+the amenity is the sum of the spill coefficients on the terms.
+
+- **Resident share.** The log share of the group's residents who live in the
+  Model Location, divided by the group's ε.
+- **Land price.** The group's β times the log land price.
+- **Commuting access and price of goods.** What remains of the Composite
+  Amenity. The model code does not save commuting access or the price of goods,
+  so this report cannot separate them.
+- **Density adjustment.** The Fundamental Amenity minus the Composite Amenity,
+  which is the negative of the density term. A positive coefficient means that
+  more exposure goes with lower density.
+
+The split is accounting. It shows which term carries each coefficient and does
+not by itself say why. It uses ε and β values copied by hand from the model
+code, so it must be updated if the model is recalibrated.
+
+The four tables below show the split for each column. The term that matters
+differs by column.
+
+- **Column 1.** The land price term is negative and is the largest or close to
+  it for each group. The commuting access and price of goods term is also
+  negative.
+- **Column 2.** The land price term and the commuting access and price of goods
+  term stay negative. The density adjustment turns positive and offsets part
+  of them.
+- **Column 3.** The resident share and land price terms are close to zero. The
+  whole negative coefficient is the commuting access and price of goods term.
+- **Column 4.** The resident share and land price terms are close to zero. The
+  positive coefficient is the commuting access and price of goods term and the
+  density adjustment. For the high group they account for
+  `r column_4_share("rest")` and `r column_4_share("density_adjustment")`
+  percent of it.
+
+```{r}
+#| label: decomposition
+#| results: asis
+
+column_labels <- c("no controls", "housing", "housing and district effects", "all controls")
+for (column in 1:4) {
+  cells <- sapply(term_models, \(models) vapply(models, \(m) spill_cell(m[[column]]), character(1)))
+  out <- data.frame(TERMS, cells, row.names = NULL)
+  names(out) <- c("Term", GROUPS)
+  print(knitr::kable(
+    out, align = "lrrr",
+    caption = paste0("Spill coefficient by term of the amenity, column ", column, " (", column_labels[column], ").")
+  ))
+  cat("\n\n")
+}
+```
+
+Each cell is the coefficient on spill exposure with the term as the outcome. The
+first four rows of a table sum to the last, up to rounding. `r SE_NOTE`
+
+### Model Locations with more exposure differ in land prices, jobs and density
+
+The next table explains these patterns. It uses characteristics of the Model
+Location as outcomes in the same four regressions.
+
+```{r}
+#| label: characteristics
+
+characteristics <- c(
+  "Log land price" = "log_land_price",
+  "Log jobs in the Model Location" = "log_jobs",
+  "Log residents per hectare" = "log_density",
+  "Log residents, high group" = "log_residents_high",
+  "Log residents, middle group" = "log_residents_mid",
+  "Log residents, low group" = "log_residents_low"
+)
+characteristic_models <- lapply(characteristics, \(outcome) fit_columns(d, outcome))
+
+knitr::kable(
+  column_table(characteristic_models, "Outcome"), align = "lrrrr",
+  caption = "Spill coefficient with characteristics of the Model Location as outcomes."
+)
+
+characteristic_coef <- function(outcome, column) spill_coef(characteristic_models[[outcome]][[column]])
+```
+
+`r SE_NOTE` Jobs in the Model Location, or local jobs, are the workers in the
+2011 commuting flows whose workplace is in the Model Location. Residents per
+hectare use Census 2021 residents.
+
+Each column has its own pattern.
+
+- **Across England (column 1), exposed places have cheaper land.** One more
+  weekly spill goes with a land price
+  `r pct(-characteristic_coef("Log land price", 1), 1)` percent lower.
+  Multiplied by β, this is the land price term of column 1.
+- **Within a district (column 3), exposed places hold more jobs.** One more
+  weekly spill goes with `r pct(characteristic_coef("Log jobs in the Model Location", 3), 1)`
+  percent more local jobs. Land prices and density hardly differ.
+- **With the number of Site Groups fixed (column 4), exposed places are
+  sparser.** One more weekly spill goes with
+  `r pct(-characteristic_coef("Log residents per hectare", 4), 1)` percent fewer
+  residents per hectare. Local jobs and land prices do not differ.
+
+### Column 3 follows the number of local jobs
+
+```{r}
+#| label: jobs
+
+within_district <- function(x) x - ave(x, headline_sample$lad11cd)
+term_values <- estimation_sample(d)
+access_jobs_correlation <- cor(within_district(term_values$rest_high), within_district(term_values$log_jobs))
+
+jobs_models <- lapply(names(GROUPS), \(g) fit_columns(d, paste0("arsw_", g), extra = "log_jobs"))
+names(jobs_models) <- names(GROUPS)
+jobs_coefficient <- vapply(jobs_models, \(m) coef(m[[3]])[["log_jobs"]], numeric(1))
+
+jobs_table <- bind_rows(lapply(names(GROUPS), function(g) {
+  data.frame(
+    Group = GROUPS[[g]],
+    "Column 3" = spill_cell(main_models[[GROUPS[[g]]]][[3]]),
+    "Column 3, local jobs held fixed" = spill_cell(jobs_models[[g]][[3]]),
+    "Column 4" = spill_cell(main_models[[GROUPS[[g]]]][[4]]),
+    "Column 4, local jobs held fixed" = spill_cell(jobs_models[[g]][[4]]),
+    check.names = FALSE
+  )
+}))
+```
+
+@sec-amenity explains why the model gives a lower amenity to Model Locations
+that hold many jobs. Within districts, the correlation between the commuting
+access and price of goods term for the high group and the log number of local
+jobs is `r num(access_jobs_correlation)`. Column 3 compares Model Locations that
+differ in local jobs, so it picks this up. The table adds the log number of
+local jobs as a control.
+
+```{r}
+#| label: jobs-table
+
+knitr::kable(
+  jobs_table, align = "lrrrr",
+  caption = "Spill coefficient with and without the log number of jobs in the Model Location as a control."
+)
+```
+
+`r SE_NOTE`
+
+With local jobs held fixed, more than half of each column 3 coefficient goes,
+and what is left cannot be told from zero at the 5 percent level. Column 4
+hardly changes, as expected, because exposure in column 4 is unrelated to local
+jobs. In these regressions a Model Location with 10 percent more local jobs has
+a recovered amenity `r num(-10 * max(jobs_coefficient), 1)` to
+`r num(-10 * min(jobs_coefficient), 1)` percent lower.
+
+This fits with @sec-columns, which traced column 3 to the number of Site Groups.
+Exposure goes with more local jobs in column 3 but not in column 4, so it is the
+Model Locations with more Site Groups near homes that hold more jobs.
+
+This check cannot say whether the model is wrong about job-rich places, because
+of the one-minute travel time, or whether such places really are less pleasant
+to live in. In either case, column 3 is tied to local jobs and not to spills.
+
+### Low density explains part of column 4
+
+With the number of Site Groups fixed, the Model Locations whose Site Groups
+spill more often are sparser. The density adjustment raises the Fundamental
+Amenity of sparse Model Locations (@sec-amenity), and it carries
+`r column_4_share("density_adjustment")` percent of the column 4 coefficient for
+the high group. The commuting access and price of goods term carries most of the
+rest. This report does not establish why that term rises with exposure in column
+4. Local jobs do not explain it.
+
+@sec-robustness shows that the sign of column 4 does not depend on the density
+adjustment.
+
+## Whether the groups differ {#sec-groups}
+
+```{r}
+#| label: group-gaps
+
+amenity_correlations <- cor(headline_sample[paste0("arsw_", names(GROUPS))])
+amenity_correlations <- amenity_correlations[upper.tri(amenity_correlations)]
+
+gaps <- list(
+  "High minus low" = c("high", "low"),
+  "High minus middle" = c("high", "mid"),
+  "Middle minus low" = c("mid", "low")
+)
+gap_data <- d
+for (name in names(gaps)) {
+  gap_data[[make.names(name)]] <- d[[paste0("arsw_", gaps[[name]][1])]] - d[[paste0("arsw_", gaps[[name]][2])]]
+}
+gap_models <- lapply(names(gaps), \(name) fit_columns(gap_data, make.names(name)))
+names(gap_models) <- names(gaps)
+
+# Equality of the spill coefficient across the three groups, from one stacked
+# regression in which every term varies by group.
+equality_p_value <- function(column) {
+  long <- estimation_sample(d) |>
+    tidyr::pivot_longer(starts_with("arsw_"), names_to = "group", names_prefix = "arsw_", values_to = "y")
+  controls <- list(NULL, HOUSING, HOUSING, c(HOUSING, GEOGRAPHY, "overflows"))[[column]]
+  terms <- c("spill", "i(group, spill, ref = 'low')", sprintf("i(group, %s)", controls))
+  fixed <- if (column >= 3) "group^lad11cd" else "group"
+  stacked <- feols(
+    as.formula(paste0("y ~ ", paste(terms, collapse = " + "), " | ", fixed)),
+    data = long, cluster = ~lad11cd
+  )
+  wald(stacked, keep = "^group::.*:spill$", print = FALSE)[["p"]]
+}
+
+gap_table <- column_table(gap_models, "Gap in log amenity")
+p_values <- vapply(1:4, equality_p_value, numeric(1))
+p_values <- ifelse(p_values < 0.001, "< 0.001", sprintf("%.3f", p_values))
+gap_table <- rbind(gap_table, c("Equal across the three groups (p-value)", p_values))
+```
+
+The headline table gives a coefficient for each group, but it cannot show
+whether the three differ. The three amenities are highly correlated across Model
+Locations, with correlations from `r num(min(amenity_correlations))` to
+`r num(max(amenity_correlations))`, so the standard errors of the separate
+coefficients say nothing about the differences between them.
+
+Each row of the next table uses the gap in log amenity between two groups as the
+outcome. A negative coefficient means that the first group's amenity falls more
+with exposure than the second group's. The density adjustment is the same for
+every group, so the gaps are identical for the Composite Amenity and the
+Fundamental Amenity.
+
+```{r}
+#| label: group-gaps-table
+
+knitr::kable(gap_table, align = "lrrrr", caption = "Spill exposure and the gaps in log amenity between groups.")
+```
+
+Columns, standard errors and stars are as in the headline table. The last row is
+the p-value of a Wald test that the spill coefficient is the same for the three
+groups, from one stacked regression in which every control and the district
+effects vary by group, with standard errors clustered by district.
+
+The groups have no stable ordering. In column 1 the coefficient is more negative
+for the high group than for the low group. In columns 2 and 3 it is the reverse.
+In column 4 the groups cannot be told apart, which is not the same as showing
+that they are equal.
+
+These gaps are not differences in how much each group dislikes spills. Every
+group is assigned the same exposure, the average over all residents of the Model
+Location. The gaps reflect where the residents of each group live, together with
+the different ε and β with which the terms enter each group's amenity.
+
+## How sensitive the results are to measurement choices {#sec-robustness}
+
+This section asks whether the coefficients survive other reasonable ways of
+measuring amenity and exposure. It takes the density adjustment first, because
+@sec-sources showed that it carries part of column 4.
+
+### The density adjustment changes sizes and not signs
+
+The density adjustment could itself be producing the results. Its strength is
+taken from a study of Berlin and may be wrong for England, and exposure is
+related to density. The tables therefore compare three versions of columns 1 and
+4. The first uses the Composite Amenity, which has no adjustment. The second is
+the headline. The third adds the density term as a control, so that the data and
+not the Berlin parameters decide how much density matters.
+
+```{r}
+#| label: density
+
+density_versions <- list(
+  "Composite Amenity" = list(outcome = "composite_", extra = NULL),
+  "Fundamental Amenity (ARSW), headline" = list(outcome = "arsw_", extra = NULL),
+  "Density term as a control (either outcome)" = list(outcome = "arsw_", extra = "density_term")
+)
+
+density_table <- function(column) {
+  cells <- sapply(names(GROUPS), function(g) {
+    vapply(density_versions, function(v) {
+      spill_cell(fit_columns(d, paste0(v$outcome, g), extra = v$extra)[[column]])
+    }, character(1))
+  })
+  out <- data.frame(names(density_versions), cells, row.names = NULL)
+  names(out) <- c("Outcome", GROUPS)
+  out
+}
+
+knitr::kable(density_table(1), align = "lrrr", caption = "Spill coefficient with and without the density adjustment, column 1 (no other controls).")
+knitr::kable(density_table(4), align = "lrrr", caption = "Spill coefficient with and without the density adjustment, column 4 (all controls).")
+```
+
+`r SE_NOTE` The third version gives the same spill coefficient whichever of the
+two amenities is the outcome, because they differ only by the density term.
+
+The adjustment creates neither sign. In column 1 the coefficient is negative and
+of similar size in all three versions. In column 4 the coefficient stays
+positive without the adjustment, but it is between about a third and a half
+smaller and is no longer distinguishable from zero for the low group.
+
+### The negative coefficients depend on the measure and the positive one does not
+
+The three tables below change one thing at a time relative to the headline, for
+columns 1, 3 and 4. The rows measure exposure in different units, so every cell
+is the difference in log amenity that goes with a one-standard-deviation
+increase in that row's measure, with the standard deviation taken over the row's
+own sample. The count of Site Groups in column 4 follows the row's measure: it
+uses the row's radius, weighting or area.
+
+Four sets of rows need a definition.
+
+- **Missing evidence.** The low scenario counts the unknown years of a partly
+  known Site Group as zero. Neighbour imputation gives a Site Group with no
+  known year the mean of its five nearest known Site Groups. The strict sample
+  applies the NA-Propagation Convention, so it drops a Model Location when any
+  Site Group near its homes has an unknown year in the event-based record.
+- **Outcomes.** The RS variant follows Redding and Sturm. It removes a
+  different adjustment from the Composite Amenity: the socioeconomic mix of the
+  Model Location's own residents, with a weight that differs by group.
+- **Area measures.** These are defined in @sec-measure and ignore where homes
+  are.
+- **Share of residents.** This row counts the Model Locations with missing
+  exposure as zero.
+
+```{r}
+#| label: robustness
+#| results: asis
+
+checks <- list(
+  "Headline" = list(),
+  "Radius 250 m" = list(spill = "exposure_count_250", overflows = "overflow_count_250"),
+  "Radius 500 m" = list(spill = "exposure_count_500", overflows = "overflow_count_500"),
+  "Spill hours" = list(spill = "exposure_hours_1000"),
+  "Postcodes weighted equally" = list(spill = "exposure_count_1000_equal", overflows = "overflow_count_1000_equal"),
+  "Exposure capped at an upper percentile" = list(spill = "exposure_count_1000_capped"),
+  "Outcome: Composite Amenity" = list(outcome = "composite_"),
+  "Outcome: Fundamental Amenity (RS)" = list(outcome = "rs_"),
+  "Density term as a control" = list(extra = "density_term"),
+  "Area Spill Density" = list(spill = "area_spill_density", overflows = "area_site_group_density"),
+  "Area spill total" = list(spill = "area_spill_total", overflows = "area_site_groups"),
+  "Missing evidence: neighbour imputation" = list(spill = "exposure_count_1000_neighbour"),
+  "Missing evidence: low scenario" = list(spill = "exposure_count_1000_low"),
+  "Missing evidence: strict sample" = list(spill = "exposure_count_1000_strict"),
+  "Share of residents near a Site Group with recorded spills" = list(spill = "share_homes_near_spilling_1000")
+)
+names(checks)[names(checks) == "Exposure capped at an upper percentile"] <- paste0(
+  "Exposure capped at the ", 100 * CAP_PERCENTILE, "th percentile"
+)
+
+robustness_fits <- lapply(checks, function(check) {
+  check <- modifyList(
+    list(outcome = "arsw_", spill = "exposure_count_1000", overflows = "overflow_count_1000", extra = NULL),
+    check
+  )
+  sample <- estimation_sample(d, check$spill)
+  list(
+    n = nrow(sample),
+    scale = sd(sample$spill),
+    models = lapply(names(GROUPS), \(g) fit_columns(d, paste0(check$outcome, g), check$spill, check$overflows, check$extra))
+  )
+})
+
+for (column in c(1, 3, 4)) {
+  rows <- lapply(names(robustness_fits), function(name) {
+    fit <- robustness_fits[[name]]
+    data.frame(name, fit$n, t(vapply(fit$models, \(m) spill_cell(m[[column]], scale = fit$scale), character(1))))
+  })
+  out <- do.call(rbind, rows)
+  names(out) <- c("Check", "N", GROUPS)
+  print(knitr::kable(
+    out, align = "lrrrr", row.names = FALSE, format.args = list(big.mark = ","),
+    caption = paste0(
+      "Difference in log amenity that goes with a one-standard-deviation increase in exposure, column ",
+      column, " (", column_labels[column], ")."
+    )
+  ))
+  cat("\n\n")
+}
+
+strict_sample <- estimation_sample(d, "exposure_count_1000_strict")
+```
+
+`r SE_NOTE` The tables support six conclusions.
+
+- **The results do not depend on weighting, capping or how missing years are
+  filled in.** Weighting postcodes equally, capping exposure, the low scenario
+  and neighbour imputation leave every sign in place and the sizes similar.
+- **Dropping Model Locations with missing years does change the results.** The
+  strict sample changes the Model Locations and not the measure. In the Model
+  Locations that it keeps, strict exposure is identical to headline exposure.
+  It keeps `r big(nrow(strict_sample))` of them, of which
+  `r pct(mean(strict_sample$spill == 0))` percent have zero exposure against
+  `r pct(mean(headline_sample$spill == 0))` percent in the headline sample, and
+  the standard deviation of exposure falls to `r num(sd(strict_sample$spill))`.
+  In that sample the negative coefficients in columns 1 and 3 disappear and the
+  estimates are less precise.
+- **The negative coefficient in column 1 depends on the radius and the unit.**
+  It is about half the size at 500 m, small and imprecise at 250 m, and absent
+  for spill hours.
+- **The negative coefficient in column 3 depends on the measure.** It is close
+  to zero for spill hours, and at 250 m and 500 m it remains only for the low
+  group. Area Spill Density, which ignores where homes are, also gives a
+  negative coefficient for every group.
+- **The area spill total has the opposite sign in columns 1 and 3.** It is
+  larger where a Model Location covers more land, and the model gives large,
+  sparse places a higher amenity.
+- **The positive coefficient in column 4 is the most stable result.** It is
+  positive in every row. It is close to zero only for Area Spill Density, and
+  it is smaller for the Composite Amenity and the RS variant.
+
+## How much spatial dependence matters for inference {#sec-inference}
+
+Neighbouring Model Locations share Site Groups and have similar commuting
+access, so they are not independent. The tables in this report cluster by
+district. The table below sets that choice beside standard errors that treat
+Model Locations as independent and spatial standard errors that allow dependence
+within `r CONLEY_CUTOFF_KM` km. Its last row for each group is the t-ratio with
+the spatial standard error.
+
+```{r}
+#| label: standard-errors
+
+se_versions <- setNames(
+  list("hetero", ~lad11cd, vcov_conley(lat = "lat", lon = "lon", cutoff = CONLEY_CUTOFF_KM)),
+  c(
+    "Model Location (heteroskedasticity-robust)",
+    "District cluster (used throughout)",
+    paste0("Spatial, ", CONLEY_CUTOFF_KM, " km")
+  )
+)
+
+se_table <- bind_rows(lapply(names(GROUPS), function(g) {
+  models <- main_models[[GROUPS[[g]]]]
+  rows <- lapply(names(se_versions), function(version) {
+    vapply(models, \(m) sprintf("%.4f", se(m, vcov = se_versions[[version]])[["spill"]]), character(1))
+  })
+  t_ratio <- vapply(
+    models, \(m) sprintf("%.2f", spill_coef(m) / se(m, vcov = se_versions[[3]])[["spill"]]), character(1)
+  )
+  out <- data.frame(
+    c("Coefficient", names(se_versions), "t-ratio with the spatial standard error"),
+    rbind(vapply(models, \(m) sprintf("%.4f", spill_coef(m)), character(1)), do.call(rbind, rows), t_ratio),
+    row.names = NULL
+  )
+  names(out) <- c("Row", "(1)", "(2)", "(3)", "(4)")
+  cbind(Group = c(GROUPS[[g]], rep("", length(se_versions) + 1)), out)
+}))
+
+knitr::kable(se_table, align = "llrrrr", col.names = c("Group", "", "(1)", "(2)", "(3)", "(4)"), caption = "Headline spill coefficients with three kinds of standard error.")
+```
+
+With spatial standard errors, columns 1 and 4 stay significant at the 5 percent
+level for every group, but column 3 does not for the high group. The stars in
+the headline table therefore overstate how precisely column 3 is estimated.
+
+The spatial standard errors are larger than the clustered ones in columns 1 to 3
+and about the same in column 4. Standard errors that treat Model Locations as
+independent are much smaller than either.
+
+All of these standard errors take the recovered amenities as given. They do not
+include the uncertainty in the model's parameters or in the land prices.
+
+## Why these are not estimates of what spills do {#sec-causal}
+
+The regressions do not estimate the effect of spills. They may contain some real
+dislike of spills, but they cannot isolate it. The previous two sections showed
+that column 3 is sensitive to the measure and imprecise under spatial standard
+errors. This section gives four further reasons.
+
+### The comparison is between places that differ in other ways
+
+@sec-sources shows that Model Locations with more exposure have cheaper land
+across England, more jobs within districts, and lower density when the number of
+Site Groups is fixed. The model turns each of these into a difference in
+recovered amenity that has nothing to do with spills. Other differences are not
+observed. Older neighbourhoods tend to have older combined sewers, and the
+project has no data on the age of buildings.
+
+### The terms that reflect residents' choices show no discount within districts
+
+```{r}
+#| label: priced-terms
+
+priced_models <- lapply(names(GROUPS), \(g) fit_columns(d, paste0("priced_", g)))
+names(priced_models) <- names(GROUPS)
+```
+
+Suppose that residents dislike spills and that spills change nothing else about
+a place. People would then pay less to live near spills, or fewer would live
+there. In the model this would appear in two terms: the land price and the
+resident share. Commuting access, the price of goods and the density adjustment
+would not move.
+
+Within districts the two terms taken together do not fall with exposure. Their
+combined coefficient in column 3 is not negative for any group (second column of
+the table in the next subsection). Taken separately, the land price is slightly
+higher where exposure is higher, and resident numbers differ
+little (@sec-sources).
+
+This is not evidence that people are indifferent to spills. The more exposed
+Model Locations of a district hold more jobs, and land near jobs costs more. The
+result shows that the comparison between Model Locations is confounded even
+within a district.
+
+### The house-price estimate implies a difference too small to detect here
+
+```{r}
+#| label: hedonic
+
+hedonic_lines <- readLines(here::here("output", "tables", "hedonic_radius.tex"))
+hedonic_row <- grep("^Spills per week &", hedonic_lines)[1]
+table_numbers <- function(line) as.numeric(regmatches(line, gregexpr("-?[0-9]+\\.[0-9]+", line))[[1]])
+hedonic <- list(
+  estimate = table_numbers(hedonic_lines[hedonic_row])[3] / 100,
+  se = table_numbers(hedonic_lines[hedonic_row + 1])[3] / 100
+)
+
+price_to_amenity <- MODEL_PARAMETERS$beta + 1 / MODEL_PARAMETERS$epsilon
+implied <- price_to_amenity * hedonic$estimate
+column_3 <- lapply(names(GROUPS), \(g) main_models[[GROUPS[[g]]]][[3]])
+names(column_3) <- names(GROUPS)
+column_3_ratio <- vapply(names(GROUPS), \(g) spill_coef(column_3[[g]]) / implied[[g]], numeric(1))
+se_ratio <- vapply(names(GROUPS), \(g) se(column_3[[g]])[["spill"]] / abs(implied[[g]]), numeric(1))
+
+hedonic_table <- bind_rows(lapply(names(GROUPS), function(g) {
+  interval <- price_to_amenity[[g]] * (hedonic$estimate + c(-1.96, 1.96) * hedonic$se)
+  data.frame(
+    Group = GROUPS[[g]],
+    "Implied by the house-price estimate" = sprintf("%.4f [%.4f, %.4f]", implied[[g]], interval[1], interval[2]),
+    "Column 3: resident share and land price terms" = spill_cell(priced_models[[g]][[3]], digits = 4),
+    "Column 3: Fundamental Amenity" = spill_cell(column_3[[g]], digits = 4),
+    "Column 3: Fundamental Amenity, local jobs held fixed" = spill_cell(jobs_models[[g]][[3]], digits = 4),
+    check.names = FALSE
+  )
+}))
+```
+
+The project's house-price regressions give a benchmark for the size of a
+plausible effect. They compare the sale prices of homes within the same MSOA,
+among homes sold from 2021 to 2024 that have an overflow within 1 km with
+complete spill records. Their coefficient on weekly spills within 1 km is
+`r num(hedonic$estimate, 4)` in log price, with a standard error of
+`r num(hedonic$se, 4)`.
+
+A price difference can be converted into an amenity difference. If the supply of
+housing is fixed and wages, commuting access and the price of goods do not
+change, a fall of x in the log price of housing corresponds to a fall of
+(β + 1/ε) times x in the log Composite Amenity. The β part is what residents
+save on housing. The 1/ε part allows for the residents who leave. The factor is
+`r num(min(price_to_amenity))` to `r num(max(price_to_amenity))`, depending on
+the group.
+
+This factor is larger than the one in @sec-amenity, which valued a change in
+housing costs alone. Here residents can also leave, and their leaving is part of
+the evidence of a lower amenity. The conversion also assumes that the price
+difference is permanent, so that sale prices and the cost of housing move in the
+same proportion.
+
+The table sets the implied difference beside three column 3 coefficients. The
+point to look for is its size against the standard errors in parentheses.
+
+```{r}
+#| label: hedonic-table
+
+knitr::kable(
+  hedonic_table, align = "lrrrr",
+  caption = "Amenity difference per weekly spill implied by the house-price estimate, beside three column 3 coefficients."
+)
+```
+
+The interval in brackets uses 1.96 standard errors of the house-price estimate.
+`r SE_NOTE`
+
+- **The implied difference is small.** It is an amenity about
+  `r pct(-mean(implied), 1)` percent lower for one more weekly spill.
+- **These regressions could not detect it.** The standard error of column 3 is
+  about `r num(mean(se_ratio), 1)` times the implied difference.
+- **Column 3 is `r num(min(column_3_ratio), 1)` to
+  `r num(max(column_3_ratio), 1)` times the implied difference.** The excess is
+  the commuting access and price of goods term, which the conversion holds
+  fixed. With local jobs held fixed, column 3 cannot be told apart from the
+  implied difference.
+
+This is a check on plausibility and not a test. The house-price estimate is
+itself an association between prices and spills among nearby homes, and it is
+sensitive to the radius used.
+
+### The timing limits what the amenity can reflect
+
+The residents and commuting flows are from the 2011 Census, so those inputs
+cannot reflect reactions to the spill data published from 2021. The land price
+pools sales from 1995 to 2026, so recent reactions enter it only weakly. The
+amenity can reflect long-standing exposure, but only if spill rates from 2021 to
+2024 resemble earlier ones.
+
+## What limits how far the numbers can be relied on {#sec-limitations}
+
+The earlier sections explain why the estimates are not effects of spills. The
+limitations below affect how far the numbers themselves can be relied on.
+
+- **The commuting access term depends on a provisional value.** Travel within a
+  Model Location is set to one minute, and the same value enters the price of
+  goods and the density term. Column 3 could change when that value is
+  replaced, and this report does not show by how much.
+- **The amenity depends on parameters taken from other settings.** The density
+  adjustment uses values estimated for Berlin. @sec-robustness shows that they
+  change the size of column 4.
+- **The age of housing is not controlled for.** Older neighbourhoods tend to
+  have older combined sewers, so any column may partly reflect the age of
+  buildings.
+- **Exposure is incomplete where records are missing.** Site Groups with no
+  known year contribute nothing, so exposure is too low in the Model Locations
+  near them.
+- **Every group is assigned the same exposure.** The groups may live in
+  different parts of a Model Location, so differences between their
+  coefficients cannot be read as differences in exposure or in preferences.
+- **The standard errors treat the amenities as data.** They leave out the
+  uncertainty in the model's parameters and land prices, so the true
+  uncertainty is probably larger.

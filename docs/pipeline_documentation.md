@@ -88,7 +88,7 @@ The main analysis scripts live separately in `scripts/R/09_analysis/`, while val
 
 ### 06_analysis_datasets
 
-Stage 06 writes to `data/processed/analysis_datasets/`, except for `data/processed/lexis_nexis/district_month.parquet`. Stages 01 to 05 must never read these outputs. The [dataset manifest](dataset_manifest.tsv) identifies each producer.
+Stage 06 writes to `data/processed/analysis_datasets/`, except for `data/processed/lexis_nexis/district_month.parquet` and the two Model Location files in `data/processed/model_estimation/`, `msoa_spill_exposure.csv` and `msoa_characteristics.csv`. Stages 01 to 05 must never read these outputs. The [dataset manifest](dataset_manifest.tsv) identifies each producer.
 
 - `build_lexis_nexis_district_month.R` combines district assignments with national classified coverage to build the monthly panel used by the local repeat-property regression.
 - `house_site_spills.R` and `rental_site_spills.R`: publish the unmasked measurement layer — one row per eligible transaction × nearby Site Group within the maximum radius, carrying the window-clipped spill hours, the 12/24-rule spill count, the pair distance, and the four atomic evidence flags, with no missingness masking. The published prior-exposure datasets are derivations over these tables; the tables publish through the staged gate but stay off the public enumerated list, with their schemas pinned in `test_prior_exposure_contracts.R`.
@@ -113,6 +113,8 @@ Stage 06 writes to `data/processed/analysis_datasets/`, except for `data/process
 - `house_panel_within_radius.R` and `rental_panel_within_radius.R`: build within-radius property panels.
 - `sale_panel_exp.R` and `rental_panel_exp.R`: export the general panel datasets.
 - `grid_long_difference_sales.R` and `grid_long_difference_rentals.R`: build grid-level long-difference datasets at 250, 500, and 1,000 m, partitioned on `radius`, at `data/processed/analysis_datasets/long_difference/sales_grid_yearly/` and `data/processed/analysis_datasets/long_difference/rentals_grid_yearly/`.
+- `msoa_spill_exposure.R`: builds one row per Model Location (2011 MSOA in the structural model) at `data/processed/model_estimation/msoa_spill_exposure.csv`. It holds Model-Location Spill Exposure at 250, 500 and 1,000 m under Known-Years Averaging, its missing-evidence variants, the matching counts of nearby Site Groups, and Area Spill Density. Besides pipeline outputs it reads Census 2021 postcode resident counts (`data/raw/census/postcode_estimates_2021/pcd_p001.csv`, Nomis table P001), the ONS postcode directory (`data/raw/geography/uk_postcodes/2602_uk_postcodes.csv`) and the 2011 MSOA boundaries (`data/raw/shapefiles/MSOA_shapefile_2011/`). It keeps small-user postcodes only, so residents of large-user postcodes, such as some colleges and campuses, are not counted. It takes the list of Model Locations from `data/processed/model_estimation/PW_centroids_MSOA_2011_tidy.csv`. An optional first argument names a different output folder.
+- `msoa_characteristics.R`: builds one row per Model Location at `data/processed/model_estimation/msoa_characteristics.csv`, with its district, land area, population-weighted centre, distance to the nearest named river and to the coast, elevation, and 2011 Census shares of household spaces by accommodation type (`data/raw/census/accommodation_type_2011/ks401ew_msoa_2011.csv`, Nomis table KS401EW for 2011 MSOAs). District and land area come from `data/raw/model_estimation/SAM_MSOA_DEC_2011_EW.csv`, the coast from `data/raw/shapefiles/UK_Nations/`, and rivers and elevation from `data/raw/rivers/`. It reads no spill data. An optional first argument names a different output folder.
 - `repeat_sales.R` and `repeat_rentals.R`: thin market-specific entries over
   `scripts/R/utils/repeat_transactions_utils.R`. They build deterministic
   transaction-to-`repeat_id` mappings from the long-run cleaned supersets and
@@ -719,6 +721,8 @@ The Site Group merge runs at step 13, after the annual return lookup and before 
 44. `grid_long_difference_rentals.R` — build the rental long-difference grid dataset at three radii.
 45. `repeat_sales.R` — build the long-run sales repeat mapping and review tables.
 46. `repeat_rentals.R` — build the long-run rental repeat mapping and review tables.
+47. `msoa_spill_exposure.R` — build spill exposure for the structural model's Model Locations.
+48. `msoa_characteristics.R` — build district, housing-stock and geography characteristics for the Model Locations.
 
 ## Dependency Notes
 

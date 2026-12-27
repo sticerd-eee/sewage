@@ -85,6 +85,8 @@ These are produced by the code from the sources above. Locations are relative to
 | `ITL1_straight_line_distances.xlsx` | `data/processed/planar distances/` | `digimap_01.py`. | `trade_cost_elasticity_ILT1.do` reads distance instruments. |
 | `NUTS2_2006_travel_cost_od_block_01.csv` | `data/processed/travel times/NUTS2 times/` | `digimap_02.py`. | `trade_cost_elasticity_NUTS2.do` reads NUTS2 road travel measures. |
 | `NUTS2_2006_straight_line_distances.xlsx` | `data/processed/planar distances/` | `digimap_01.py`. | `trade_cost_elasticity_NUTS2.do` reads distance instruments. |
+| `msoa_spill_exposure.csv` | `data/processed/model_estimation/` | `scripts/R/06_analysis_datasets/msoa_spill_exposure.R`, from the spill pipeline and Census 2021 postcode resident counts. | Spill exposure keyed on `msoa11cd`. No model script reads it. `docs/reports/2026-12-22-001-recovered-amenities-spills.qmd` and `docs/reports/2026-12-23-001-recovered-amenities-spills-summary.qmd` join it to the recovered amenities. |
+| `msoa_characteristics.csv` | `data/processed/model_estimation/` | `scripts/R/06_analysis_datasets/msoa_characteristics.R`, from the population-weighted centroids, the 2011 Census housing stock, and river, coast and elevation data. | District, land area, housing shares and geography keyed on `msoa11cd`. No model script reads it. The same reports use it for controls. |
 
 Parameter-estimation tables and figures are written under `output/parameter_estimation/results/` and `output/parameter_estimation/figures/`; model maps and figures are written under `output/model_estimation/`.
 
