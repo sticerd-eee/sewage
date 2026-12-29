@@ -26,9 +26,10 @@ The only data source here which is not publicly available is the `OD_matrix_NSSE
 
 | Dataset / file | Location from project root | Source | Use in code |
 | --- | --- | --- | --- |
-| `familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx` | `data/raw/beta_estimation/` | ONS Family Spending Workbook 4, financial year ending 2019; [download](https://www.ons.gov.uk/peoplepopulationandcommunity/personalandhouseholdfinances/expenditure/datasets/familyspendingworkbook4expenditurebyhouseholdcharacteristic/fye2001tofye2019). | `beta_estimation.do` reads table A22 and writes estimates to `output/parameter_estimation/results/beta_estimates.csv`. |
+| `familyspendingworkbook4expenditurebyhouseholdcharacteristics.xlsx` | `data/raw/beta_estimation/` | ONS Family Spending Workbook 4, financial year ending 2019; [download](https://www.ons.gov.uk/peoplepopulationandcommunity/personalandhouseholdfinances/expenditure/datasets/familyspendingworkbook4expenditurebyhouseholdcharacteristic/fye2001tofye2019). | In the old version, `beta_estimation.do` reads table A22 and estimates beta with that: it has now been superseded by the 2011 data below |
+| `a22final2011_tcm77-282470.xls` | `data/raw/beta_estimation/` | Table A22 from ONS Family Spending Workbook 4, financial year ending 2011; [download](https://webarchive.nationalarchives.gov.uk/ukgwa/20160204094749/http:/ons.gov.uk/ons/rel/family-spending/family-spending/family-spending-2012-edition/rft---table-a22.xls) (as stated in the Annex sheet of the file above). | `beta_estimation.do` reads the table and writes estimates to `output/parameter_estimation/results/beta_estimates.csv`. |
 | `NS-SEC classifications.xls` | `data/raw/beta_estimation/` | ONS [NS-SEC classifications](https://www.ons.gov.uk/methodology/classificationsandstandards/otherclassifications/thenationalstatisticssocioeconomicclassificationnssecrebasedonsoc2010). | Reference for the mapping to three skill groups; the mapping is coded in `beta_estimation.do`. |
-
+| `table26final2011_tcm77-284617.xls` | `data/raw/beta_estimation/` | Table 2.6 (Housing expenditure by socio-economic classification of household reference person) from ONS Family Spending Workbook 4, 2011; [download](https://webarchive.nationalarchives.gov.uk/ukgwa/20160204094749/http:/ons.gov.uk/ons/rel/family-spending/family-spending/family-spending-2012-edition/rft---table-2-6.xls) (as stated in the Annex sheet of the first file) | `beta_estimation_alt.do` reads the file and writes estimates to `output/parameter_estimation/results/beta_estimates_alt.csv`. |
 
 ## Digimap road travel and trade-cost estimation
 
@@ -73,7 +74,7 @@ These are produced by the code from the sources above. Locations are relative to
 | `OD_matrix_NSSEC_2011_MSOA_tidy.csv` | `data/processed/model_estimation/` | `preliminary_processing.do`, from Census WU05BUK flows. | `inversion.m` and the Fréchet scripts read grouped commuting flows. |
 | `PW_centroids_MSOA_2011_tidy.csv` | `data/processed/model_estimation/` | `preliminary_processing.do`, from the raw centroid CSV. | The coordinate-based distance calculation in `inversion.m` is commented out. |
 | `msoa_fixed_effects.csv` | `data/processed/model_estimation/` | `preliminary_processing.do`, from Price Paid Data and the postcode lookup. | `inversion.m` reads housing-cost proxies. |
-| `places_lookup.csv` | `data/processed/model_estimation/` | `preliminary_processing.do`, from the commuting flows. | MSOA lookup; the script uses Stata `save`, so the file is a Stata dataset despite its `.csv` extension (NEED TO FIX - will do asap) |
+| `places_lookup.csv` | `data/processed/model_estimation/` | `preliminary_processing.do`, from the commuting flows. | A lookup for the MSOAs used in the analysis |
 | `postcode_lookup_2011.dta` | `data/temp/` | `preliminary_processing.do`, from the postcode CSV. | Intermediate lookup for its property-transaction merge. |
 | `parameters.mat` | `data/temp/` | `master.m`, using values set in the script. | Loaded by `inversion.m`; estimated parameter outputs are not automatically imported (NEED TO FIX - will do asap) |
 | `transport_network.gpkg`, `RAMI.gpkg` | `data/temp/combined gpkgs/` | `digimap_00.py`, merging the downloaded OS tiles. | `digimap_01.py` reads road links and speed attributes. |
