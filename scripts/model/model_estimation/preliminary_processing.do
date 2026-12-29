@@ -47,19 +47,22 @@ cd "C:\Users\jpmcl\sewage"
 *read in the raw OD data
 import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
 
-*remove Irish SOAs, Welsh MSOAs and Scottish IZs - keep if the origin and destination are both in England
-/* count if substr(v1, 1, 2) == "95"
-count if substr(v1, 1, 1) == "S"
-count if substr(v1, 1, 1) == "W" */
+*remove Irish SOAs, Welsh MSOAs and Scottish IZs
+*also remove all those with quasi-workplaces, apart from those who work from home (i.e. have destination code OD0000001)
+*i.e. keep if the origin and destination are both in England (i.e. have destination code starting with E) or origin is in England and destination has code OD0000001
+*note that those who work from home should be assigned the destination MSOA of their residence, so we can make this change then keep all flows with origin and destination starting with E
+replace v2 = v1 if v2 == "OD0000001"
 keep if substr(v1, 1, 1) == "E" & substr(v2, 1, 1) == "E"
+
+*flows from an MSOA to itself now have two observations - one for those who actually commute to somewhere in their MSOA, and one for those who WFH
+*sum these
+collapse (sum) v3-v17, by(v1 v2)
 
 *now drop all MSOAs on the Isle of Wight or Scilly Isles, for which travel times cannot be computed
 *do this by just running through the relevant MSOA codes
 foreach msoa in E02003581 E02003582 E02003583 E02003584 E02003585 E02003586 E02003587 E02003588 E02003589 E02003590 E02003591 E02003592 E02003593 E02003594 E02003595 E02003596 E02003597 E02003598 E02006781 {
     drop if v1 == "`msoa'" | v2 == "`msoa'"
 }
-    *20m recorded commutes in total
-
 
 *group together different NS-SEC categories, according to the official three group classification
 *we also include the long term unemployed in the low group but not full time students, in line with Redding and Sturm
@@ -67,11 +70,29 @@ foreach msoa in E02003581 E02003582 E02003583 E02003584 E02003585 E02003586 E020
     *intermediate occupations to own account workers = mid
     *lower supervisory to long term unemployed = low
 egen high = rowtotal(v4-v9)
-    *8.2m total
 egen mid = rowtotal(v10-v12)
-    *4.2m total
 egen low = rowtotal(v13-v17)
-    *7.1m total
+*however, there are no observations of a flow of a long-term unemployed person in the data (intuitively, given that we use commuting flows)
+*as such, we are effectively omitting them too
+
+*display the total number of commutes in each group, and in total, across all retained pairs
+foreach group in high mid low {
+    quietly summarize `group', meanonly
+    display as text "Total `group' commutes: " as result %15.0fc r(sum)
+}
+quietly summarize high, meanonly
+local total_commutes = r(sum)
+quietly summarize mid, meanonly
+local total_commutes = `total_commutes' + r(sum)
+quietly summarize low, meanonly
+local total_commutes = `total_commutes' + r(sum)
+display as text "Total commutes across all groups: " as result %15.0fc `total_commutes'
+*counts:
+    * high = 9.3m
+    * mid = 5.4m
+    * low = 7.4m
+    * total = 22.1m
+
 keep v1 v2 high mid low
 rename v1 origin
 rename v2 destination
@@ -107,7 +128,7 @@ save `places'
 *also save this explicitly as a lookup
 gen label = _n
 * save "data\input\places_lookup.csv", replace
-save "data\processed\model_estimation\places_lookup.csv", replace
+export delimited using "data\processed\model_estimation\places_lookup.csv", replace
 
 
 
@@ -208,35 +229,3 @@ sort place
 export delimited using "data\processed\model_estimation\msoa_fixed_effects.csv", replace
 restore
 
-
-
-
-/* ***********************************************
-
-*temporary - compare flows with and without exclusion of quasi workplaces
-
-*once we keep only origins and destinations with first character E, the counts are the same
-
-*clean the data without quasi workplaces without refinement, and save
-* import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv", clear
-import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv", clear
-* tempfile flows_excl
-tempfile flows_excl
-save `flows_excl'
-
-*compare with the data with quasi workplaces included
-* import delimited "data\pre-processing\OD_matrix_NSSEC_2011_MSOA.csv", clear
-import delimited "data\raw\model_estimation\OD_matrix_NSSEC_2011_MSOA.csv", clear
-
-*now merge on origin and destination
-merge 1:1 v1 v2 using `flows_excl'
-sort _merge
-
-*keep if the destination is a quasi workplace (first two characters OD) and the origin is England
-keep if substr(v2, 1, 2) == "OD" & substr(v1, 1, 1) == "E"
-
-*get total of all commutes by each QWP
-bysort v2: egen qwp_total = total(v3)
-keep v2 qwp_total
-duplicates drop 
-*/

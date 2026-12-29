@@ -20,7 +20,7 @@ Reference for datasets used by `scripts/model`. Unless otherwise stated, locatio
 | `SAM_MSOA_DEC_2011_EW.csv` | `data/raw/model_estimation/` | Land area measurements for 2011 MSOAs; downloaded (as a .zip file with other files too) from [here](https://open-geography-portalx-ons.hub.arcgis.com/datasets/c842615ec98b44209b655dd74a19dbdd/about) | Used by `inversion.m` to recover fundamental amenities following Ahlfeldt et al (2015) |
 <!-- | `OD_matrix_NSSEC_2011_MSOA_qwp_excl.csv` | **Not currently supplied** | 2011 Census **WU05AUK_msoa**, identified by the original project's codebook; [UK Data Service/WICID][census]. | Comparison of flows excluding quasi-workplaces at the end of `preliminary_processing.do`; not required by its main processing section. | -->
 
-The only data source here which is not publicly available is the `OD_matrix_NSSEC_2011_MSOA.csv` file. This is obtained from WICID (i.e. the UK Data Service) using an LSE login.
+The only data source here which is not publicly available is the `OD_matrix_NSSEC_2011_MSOA.csv` file. This is obtained from WICID (i.e. the UK Data Service) using an LSE login, then going to the section titled '2011 Census United Kingdom - Safeguarded' and downloading the 'WU05BUK_msoa' file.
 
 ## Housing expenditure shares
 
