@@ -17,7 +17,7 @@ The results are written to CSV files in the "processed/travel times" folder.
 # - the network solver function does the solving in blocks (of customisable size) given that there are 6772 MSOAs so 6772^2 travel times to calculate
     # - to do it all in one go, ensure in the function that start_at = 1 and block_size * break_after >= 6772
 # - we ensure (with searchSources) that centroids snap only to parts of the road network where both direction travel is allowed
-    # - this stops both snapping to one way dead ends (2 centroids have this issue) and also snapping to motorways
+    # - this stops both snapping to one way dead ends (2 centroids have this issue) and also snapping to motorways (since these are generally digitised as separate one-way links)
     # - all centroids snap to the network within our 2km tolerance - this is shown by the fact the checking function at the end passes
 # - reruns can mix old blocks with new ones unless we replace all at once - be aware of this when rerunning
     # - in particular, we must run all at once, under the same block size (which could be achieved just by setting block size very large)
@@ -51,7 +51,6 @@ import glob
 
 # Set paths 
 root = r"C:\Users\jpmcl\sewage"
-digimap_fol = os.path.join(root, "data", "raw", "travel_time_computation", "digimap_2026")
 gdb_fol = os.path.join(root, "data", "temp", "GDBs")
 time_fol = os.path.join(root, "data", "processed", "travel times")
 

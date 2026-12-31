@@ -127,8 +127,8 @@ generate double trade_flow = intermediate + final_demand
 *reintroduce names using the destination-name lookup, then tidy up
 merge m:1 destination using `destination_names', assert(match) nogen
 keep origin destination trade_flow origin_name destination_name
-label variable origin "Origin NUTS2 code (2010 classification)"
-label variable destination "Destination NUTS2 code (2010 classification)"
+label variable origin "Origin NUTS2 code (2006 classification)"
+label variable destination "Destination NUTS2 code (2006 classification)"
 label variable origin_name "Origin NUTS2 region name"
 label variable destination_name "Destination NUTS2 region name"
 label variable trade_flow "2010 IO intermediate plus final-demand flows (source units)"

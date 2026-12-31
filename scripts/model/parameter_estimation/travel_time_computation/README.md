@@ -47,22 +47,31 @@ The scripts in `arcgis/` use the following data:
 - 2025 ITL1 regions shapefile (`data/raw/shapefiles/ITL1_JAN_2025_UK_BUC/ITL1_JAN_2025_UK_BUC.shp`)
 - 2006 NUTS2 regions shapefile (`data/raw/shapefiles/NUTS_RG_20M_2006_3035.shp/NUTS_RG_20M_2006_3035.shp`)
 
-For more details on the sources and contents, see the data README (NOTE - need to find a place to put this!)
+For more details on the sources and contents, see the data README in docs > model_readmes
 
 The scripts store intermediate geopackages and geodatabases in `data/temp/combined gpkgs` and `data/temp/GDBs`.
 
-In each case, we take the version of the data available closest to our benchmark calibration year of 2011. Often this is not possible - for example, getting data on the road network and recorded average speeds for each road link at any time before 2026 is challenging.
+In each case, we take the version of the data available closest to our benchmark calibration year of 2011.
 
 Note also the following about the Digimap data: 
 - the Transport Network geopackages include information on Road Junctions and Road Nodes as well as Road Links - they are unnecessary for the travel time computation, so are unused.
 - as well as this, the geopackages include other parts of the transport network: Streets, Ferries, Trains etc. The RAMI speed information is only given for Road Links, so I omit Streets (which are small, local, and overlap heavily with the road network). The public transport modes don't include times or speeds, instead just giving the network itself, so I exclude them - they are unlikely to help with multimodal time computation.
+- we use the road network and recorded road speeds from May 2026 from EDINA Digimap, and pair them with 2011 commuting flows. This is not ideal, but getting the 2011 road network and recorded speeds is challenging so this appears the best option. An alternative would be to use an old road network from OSM and speed limits as speeds, but this is likely to be very inaccurate and lots of speed limits are missing. We rely on the road network and speeds not experiencing substantial changes between 2011-2026; we expect this to be the case.
 
-The scripts in this folder rely on an ArcGIS installation, and are to be run in a python environment with arcpy installed (with the Network Analyst extension). They run as follows:
+The scripts in this folder rely on an ArcGIS installation, and are to be run in a python environment with arcpy installed (with the Network Analyst extension). The following versions are the ones being used:
+- ArcGIS Pro: 3.6.0 (which the corresponding Network Analyst version)
+- Python: 3.13.7 (run through the Python interpreter downloaded with ArcGIS Pro; for me, `c:\Program Files\ArcGIS\Pro\bin\Python\envs\arcgispro-py3\python.exe`)
+- packages:
+    - NumPy 2.2.0
+    - pandas 2.3.0
+    - openpyxl 3.1.5
+
+The scripts run as follows:
 
 **`digimap_00.py`** merges the Digimap Transport Network road link tiles (each of which are 100km x 100km, and form a grid over the UK) together to create a single file containing the road network data for all tiles covering England and nearby parts of Wales and Scotland, having taken only the variables relevant for the next two scripts. It then does the same for the Digimap RAMI data.
 
 **`digimap_01.py`** prepares the data inputs for calculation of bilateral transport costs between MSOAs in England. It does the following:
-    - removes restricted access roads from the network (for computational speed)
+    - removes restricted access roads from the network (to reflect the usable network, as well as for computational speed)
     - removes road links that are not open or temporarily closed (i.e. under construction, prospective, permanently closed)
     - removes disconnected fragments from the network, leaving only the largest connected component
     - joins the average recorded speeds (both at midday and rush hour) to each road link
@@ -77,7 +86,9 @@ The scripts in this folder rely on an ArcGIS installation, and are to be run in 
     - sets up a general function to compute the travel times
     - runs it on each of the three sets of centroids at standard speeds, and the MSOA centroids at rush hour speeds, outputting sets of CSVs for each
 
-Note that when running these files, we need ArcPy and the Network Analyst package from ArcGIS. I run the code using the Python interpreter downloaded with ArcGIS Pro: `c:\Program Files\ArcGIS\Pro\bin\Python\envs\arcgispro-py3\python.exe`
+
+**Note**: when running `digimap_02`, ensure to regenerate all blocks with the same network, so that there are no stale or mixed blocks from prior runs with different network settings. The blocks are only there so that if the code fails (eg due to memory issues) then some progress is saved, as well as for testing; otherwise we would run them all at once.
+
 ---
 
 Decisions worth flagging throughout the digimap sequence:
