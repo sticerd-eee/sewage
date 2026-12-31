@@ -63,6 +63,7 @@ The scripts in this folder rely on an ArcGIS installation, and are to be run in 
 
 **`digimap_01.py`** prepares the data inputs for calculation of bilateral transport costs between MSOAs in England. It does the following:
     - removes restricted access roads from the network (for computational speed)
+    - removes road links that are not open or temporarily closed (i.e. under construction, prospective, permanently closed)
     - removes disconnected fragments from the network, leaving only the largest connected component
     - joins the average recorded speeds (both at midday and rush hour) to each road link
     - calculates travel time on each link in each direction from its length and recorded average speed, both at midday and rush hour. If these speeds are unavailable, it uses the analogous speed in the opposite direction at that time; if this isn't available then the speed limit, and if this isn't available then a fallback option of 32kmh (20mph)

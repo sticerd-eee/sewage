@@ -16,6 +16,9 @@ This must be done manually due to significant bugs when automating.
 # - when we create NUTS2 centroids, we specify that they must fall within the relevant polygon (to help ensure they can be snapped to the road network, and to make the centroid a more sensible reflection of the polygon)
 # - when we filter out all but the largest connected component of the road network, that component is 99.6% of the network, with the bulk of the rest being the Isle of Wight
 # - run this code using the Python interpreter downloaded with ArcGIS: e.g. c:\Program Files\ArcGIS\Pro\bin\Python\envs\arcgispro-py3\python.exe
+# - software used:
+    # - ArcGIS Pro 3.6.0
+    # - Python 3.13.7, via the ArcGIS interpreter (path given above)
 
 # SCRIPT SUMMARY:
     # settings
@@ -54,6 +57,10 @@ root = r"C:\Users\jpmcl\sewage"
 gpkg_fol = os.path.join(root, "data", "temp", "combined gpkgs")
 gdb_fol = os.path.join(root, "data", "temp", "GDBs")
 processed_fol = os.path.join(root, "data", "processed")
+
+# create output folders needed on a clean checkout
+os.makedirs(gdb_fol, exist_ok=True)
+os.makedirs(os.path.join(processed_fol, "planar distances"), exist_ok=True)
 
 # Get the appropriate proected coordinate system (British National Grid)
 PCS = 27700
@@ -114,6 +121,25 @@ with arcpy.da.UpdateCursor(edges, ["routehierarchy"]) as cursor:
         if i % 500_000 == 0:
             print(f"  {i:,} edges scanned; {removed_restricted:,} restricted access road edges removed")
 print(f"Removed {removed_restricted:,} restricted access road edges.")
+
+
+
+
+
+
+#### REMOVE ROADS THAT ARE NEITHER OPEN NOR TEMPORARILY CLOSED
+
+# retain open and temporarily closed links before calculating connected components
+print("Removing roads that are neither open nor temporarily closed...")
+removed_not_open = 0
+with arcpy.da.UpdateCursor(edges, ["operationalstate"]) as cursor:
+    for i, (operational_state,) in enumerate(cursor, start=1):
+        if operational_state not in {"Open", "Temporarily Closed"}:
+            cursor.deleteRow()
+            removed_not_open += 1
+        if i % 500_000 == 0:
+            print(f"  {i:,} edges scanned; {removed_not_open:,} edges removed")
+print(f"Removed {removed_not_open:,} edges.")
 
 
 
